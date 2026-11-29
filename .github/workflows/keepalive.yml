@@ -1,0 +1,66 @@
+# Keeps the Supabase project awake.
+#
+# Supabase pauses a Free Plan project when it sees too little database
+# activity over a week ("Typically a few user requests to the database each
+# day over the previous week is enough to keep the project from being
+# paused"). Axolotl is used in bursts, so a quiet fortnight is normal and
+# would otherwise put the database to sleep.
+#
+# This calls public.ping() — a function that returns the server clock and
+# reads nothing — on Monday, Wednesday, Friday and Sunday. It uses the same
+# repository variable and secret the deploy already uses, so there is nothing
+# new to set up. Never put the service_role key here.
+#
+# GitHub turns scheduled workflows off in a repository with no activity for
+# 60 days, and emails the owner when it does. If that happens, open the
+# Actions tab and press "Enable workflow", or run this one by hand with
+# "Run workflow".
+name: Keep Supabase awake
+
+on:
+  schedule:
+    # 07:17 UTC — an odd minute, because GitHub's scheduler is busiest on the hour.
+    - cron: '17 7 * * 1,3,5,0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: keepalive
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call public.ping()
+        env:
+          URL: ${{ vars.VITE_SUPABASE_URL }}
+          KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$URL" ] || [ -z "$KEY" ]; then
+            echo "::error::Add the VITE_SUPABASE_URL variable and the VITE_SUPABASE_ANON_KEY secret (SETUP.md, Part 8.2)."
+            exit 1
+          fi
+          base="${URL%/}"
+          base="${base%/rest/v1}"
+          for attempt in 1 2 3; do
+            code=$(curl -sS -o response.txt -w '%{http_code}' --max-time 30 \
+              -X POST "$base/rest/v1/rpc/ping" \
+              -H "apikey: $KEY" \
+              -H "Authorization: Bearer $KEY" \
+              -H 'Content-Type: application/json' \
+              -d '{}' || echo 000)
+            if [ "$code" = "200" ]; then
+              echo "Database answered at $(cat response.txt)"
+              exit 0
+            fi
+            echo "Attempt $attempt: HTTP $code"
+            # A paused project answers 540/503 and takes a while to wake.
+            sed -e 's/[A-Za-z0-9_-]\{30,\}/<redacted>/g' response.txt || true
+            sleep 20
+          done
+          echo "::error::The database did not answer. If the project is paused, resume it at supabase.com/dashboard."
+          exit 1

@@ -545,3 +545,48 @@ their own data.
 | Lost your phone | Sign in with your password → *Lost your phone? Use a recovery code* → set up a new authenticator. |
 | "Invalid API key" on the online app | The GitHub secret `VITE_SUPABASE_ANON_KEY` is wrong. Settings → Secrets and variables → Actions → Secrets → the pencil icon → paste again → **Update secret**. Then Actions → **Run workflow**, and close every Axolotl window before reopening. |
 | Supabase project paused | Free projects pause after 7 days unused. Dashboard → **Restore project**. Nothing is lost. |
+
+---
+
+## Part 12 · Keeping the database awake
+
+Supabase puts a **Free Plan** project to sleep when it sees too little
+database activity over a week. Their own wording: *"Typically a few user
+requests to the database each day over the previous week is enough to keep
+the project from being paused."* Axolotl gets used in bursts, so a quiet
+fortnight is perfectly normal — and would otherwise pause the database and
+leave the app unable to sync until you woke it up by hand.
+
+So the repository now runs a tiny scheduled job. Four mornings a week
+(Monday, Wednesday, Friday and Sunday) GitHub calls one function on your
+database, `public.ping()`, which returns the server's clock and reads nothing
+at all. That is a real query, which is what Supabase counts.
+
+**There is nothing to set up.** It uses the same `VITE_SUPABASE_URL` variable
+and `VITE_SUPABASE_ANON_KEY` secret you added in Part 8.2. Merging the branch
+and running the migration is all it needs.
+
+### Checking it is working
+
+1. Go to your repository on github.com and click the **Actions** tab.
+2. In the list on the left, click **Keep Supabase awake**.
+3. You should see a run every couple of days with a green ✓. Click one and
+   open the step to see the time your database answered with.
+4. To test it now, click **Run workflow** → **Run workflow**. It takes a few
+   seconds.
+
+### Two things worth knowing
+
+- **GitHub switches scheduled jobs off in a repository nobody has touched for
+  60 days**, and emails you when it does. If that happens, open the Actions
+  tab, click **Keep Supabase awake**, and press **Enable workflow**.
+- **This is a nudge, not a guarantee.** Supabase does not publish the exact
+  threshold and says a few requests a day is *usually* enough. They email the
+  project owner about a week before a pause and again once it happens, so
+  read anything from Supabase rather than binning it. If a project ever does
+  pause, nothing is lost: open supabase.com/dashboard, click the project and
+  press **Resume project**, and it comes back with its data and settings.
+
+If Axolotl ever becomes something you cannot have down for an afternoon, the
+Pro plan ($25/month) is never paused — but for one person's lab book, the
+scheduled ping plus reading Supabase's warning emails is the sensible answer.
