@@ -51,13 +51,7 @@ npm run build
 
 ## Connect Supabase
 
-1. Create a project (EU / Frankfurt). Auth → Providers → Email: on. Auth → MFA: TOTP on.
-2. Run the migration: `npx supabase link --project-ref <ref>` then `npx supabase db push`
-   (or paste `supabase/migrations/*.sql` into the SQL editor).
-3. Deploy the recovery-code function: `npx supabase functions deploy redeem-recovery-code`.
-4. `cp .env.example .env.local` and fill in the project URL and anon key.
-5. Optional: `LIVE_SUPABASE_URL=… LIVE_SUPABASE_ANON_KEY=… LIVE_SUPABASE_SERVICE_ROLE_KEY=… npm run test:live`
-   runs a real sign-up → TOTP → RLS check. Use a separate test project for this.
+Follow **SETUP.md** Parts 4–6: create the project, run `supabase/migrations/*.sql` in the SQL editor, deploy the `redeem-recovery-code` function, and put the URL and publishable key in `.env.local`.
 
 ## Code map
 
