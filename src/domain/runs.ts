@@ -1,4 +1,4 @@
-import type { Module, TableModule } from './modules'
+import { groupSteps, type CalcSaved, type Module, type TableModule } from './modules'
 import { toVersion, versionRow, type ProtocolVersion } from './protocols'
 
 // A run is one execution of a locked protocol version.
@@ -92,7 +92,10 @@ export const snapshotOf = (r: Run): ProtocolVersion => toVersion(r.protocol_snap
 export interface Step {
   /** Position among steps, from 0. Day markers are not steps. */
   index: number
-  module: Module
+  /** Step id used in run entries (step done / undone). */
+  key: string
+  /** One or more modules shown together. */
+  modules: Module[]
   /** The day marker this step falls under, if any. */
   day: string | null
 }
@@ -100,15 +103,19 @@ export interface Step {
 export function stepsOf(v: ProtocolVersion): Step[] {
   const out: Step[] = []
   let day: string | null = null
-  for (const m of v.modules) {
-    if (m.type === 'day') {
-      day = m.label || `Day ${m.day}`
+  for (const g of groupSteps(v.modules)) {
+    const first = g.modules[0]
+    if (first.type === 'day') {
+      day = first.label || `Day ${first.day}`
       continue
     }
-    out.push({ index: out.length, module: m, day })
+    out.push({ index: out.length, key: g.key, modules: g.modules, day })
   }
   return out
 }
+
+/** The step that holds a module. */
+export const stepOfModule = (steps: Step[], moduleId: string | null) => steps.find((s) => s.modules.some((m) => m.id === moduleId))
 
 // ------------------------------------------------------------------ replay
 
@@ -130,11 +137,13 @@ export interface RunState {
   checks: Record<string, boolean[]>
   /** step id → table values entered during the run */
   tables: Record<string, string[][]>
+  /** module id → calculator result worked out during the run */
+  calcs: Record<string, CalcSaved>
   timers: TimerState[]
 }
 
 export function replay(entries: Entry[]): RunState {
-  const s: RunState = { done: new Set(), notes: [], checks: {}, tables: {}, timers: [] }
+  const s: RunState = { done: new Set(), notes: [], checks: {}, tables: {}, calcs: {}, timers: [] }
   const sorted = [...entries].sort((a, b) => a.recorded_at.localeCompare(b.recorded_at) || a.id.localeCompare(b.id))
   for (const e of sorted) {
     const step = e.step_id ?? ''
@@ -156,6 +165,8 @@ export function replay(entries: Entry[]): RunState {
           s.checks[step] = list
         } else if (e.body.kind === 'table' && Array.isArray(e.body.rows)) {
           s.tables[step] = e.body.rows as string[][]
+        } else if (e.body.kind === 'calc' && e.body.result) {
+          s.calcs[step] = e.body.result as CalcSaved
         }
         break
       case 'timer': {

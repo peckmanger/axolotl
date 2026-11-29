@@ -13,6 +13,11 @@ interface Base {
   id: string
   /** Optional heading shown above the module. */
   title?: string
+  /**
+   * Modules next to each other with the same step key form one step (e.g. a
+   * text and a plate layout shown together). Missing = a step of its own.
+   */
+  step?: string
 }
 
 export interface TextModule extends Base { type: 'text'; body: string }
@@ -28,7 +33,23 @@ export interface PlateModule extends Base {
   wells: Record<string, string>
 }
 export interface ReagentModule extends Base { type: 'reagent'; name: string; amount: string; unit: string; note?: string }
-export interface CalculatorModule extends Base { type: 'calculator'; calc: CalcKind; inputs: Record<string, string>; note?: string }
+export interface CalcSaved {
+  calc: CalcKind
+  /** The inputs behind the result, so the calculator opens where you left it. */
+  inputs: Record<string, unknown>
+  summary: string
+  rows: { label: string; value: string }[]
+  table?: { columns: string[]; rows: string[][]; total?: string[] }
+  savedAt: string
+}
+export interface CalculatorModule extends Base {
+  type: 'calculator'
+  calc: CalcKind
+  inputs: Record<string, unknown>
+  note?: string
+  /** Worked out in the calculator and shown in the step. */
+  result?: CalcSaved
+}
 export interface EquipmentModule extends Base { type: 'equipment'; name: string; leadDays: number; note?: string }
 export interface DayModule extends Base { type: 'day'; label: string; day: number }
 export interface CalloutModule extends Base { type: 'callout'; tone: CalloutTone; body: string }
@@ -57,6 +78,7 @@ export const CALC_KINDS = [
   { id: 'pcr', label: 'PCR master mix' },
   { id: 'gibson', label: 'Gibson assembly' },
   { id: 'master_mix', label: 'Master mix (generic)' },
+  { id: 'medium', label: 'Medium / buffer' },
 ] as const
 export type CalcKind = (typeof CALC_KINDS)[number]['id']
 
@@ -118,6 +140,7 @@ export function newModule(type: ModuleType, id: string = newId()): Module {
 export function cloneModule(m: Module): Module {
   const copy = JSON.parse(JSON.stringify(m)) as Module
   copy.id = newId()
+  if (m.type !== 'day') copy.step = stepKey(m) // the copy joins the same step
   if (copy.type === 'plate') {
     const map = new Map(copy.conditions.map((c) => [c.id, newId()]))
     copy.conditions = copy.conditions.map((c) => ({ ...c, id: map.get(c.id)! }))
@@ -216,7 +239,7 @@ export function moduleSummary(m: Module): string {
     case 'reagent':
       return [m.name || 'Reagent', [m.amount, m.unit].filter(Boolean).join(' ')].filter(Boolean).join(' · ')
     case 'calculator':
-      return t || CALC_KINDS.find((c) => c.id === m.calc)?.label || 'Calculator'
+      return m.result?.summary || t || CALC_KINDS.find((c) => c.id === m.calc)?.label || 'Calculator'
     case 'equipment':
       return `${m.name || 'Equipment'} · book ${m.leadDays} day${m.leadDays === 1 ? '' : 's'} ahead`
     case 'day':
@@ -231,4 +254,75 @@ export function readModules(raw: unknown): Module[] {
   if (!Array.isArray(raw)) return []
   const types = new Set(MODULE_INFO.map((m) => m.type))
   return raw.filter((m): m is Module => !!m && typeof m === 'object' && types.has((m as Module).type) && typeof (m as Module).id === 'string')
+}
+
+// ------------------------------------------------------------------ steps
+
+export const stepKey = (m: Module) => m.step ?? m.id
+
+export interface StepGroup {
+  key: string
+  /** Index in the flat module list of the first module. */
+  start: number
+  modules: Module[]
+}
+
+/** Splits the flat module list into steps. Day markers are always on their own. */
+export function groupSteps(modules: Module[]): StepGroup[] {
+  const out: StepGroup[] = []
+  modules.forEach((m, i) => {
+    const last = out[out.length - 1]
+    if (last && m.type !== 'day' && last.modules[0].type !== 'day' && last.key === stepKey(m)) last.modules.push(m)
+    else out.push({ key: m.type === 'day' ? m.id : stepKey(m), start: i, modules: [m] })
+  })
+  return out
+}
+
+/**
+ * Makes step keys consistent after any edit: each step gets a key no other
+ * step uses, and a module that is a step on its own carries no key.
+ */
+export function normaliseSteps(modules: Module[]): Module[] {
+  const used = new Set<string>()
+  const out: Module[] = []
+  for (const g of groupSteps(modules)) {
+    let key = g.key
+    if (used.has(key)) key = g.modules[0].id
+    if (used.has(key)) key = newId()
+    used.add(key)
+    for (const m of g.modules) {
+      const copy = { ...m } as Module
+      if (m.type === 'day' || (g.modules.length === 1 && key === m.id)) delete copy.step
+      else copy.step = key
+      out.push(copy)
+    }
+  }
+  return out
+}
+
+/** Puts module `index` and the rest of its step into a new step of their own. */
+export function splitStepAt(modules: Module[], index: number): Module[] {
+  const key = stepKey(modules[index])
+  const newKey = modules[index].id
+  return normaliseSteps(modules.map((m, i) => (i >= index && stepKey(m) === key && groupOf(modules, i) === groupOf(modules, index) ? { ...m, step: newKey } : m)))
+}
+
+/** Joins the step starting at module `index` onto the step before it. */
+export function joinStepAbove(modules: Module[], index: number): Module[] {
+  if (index === 0 || modules[index - 1].type === 'day' || modules[index].type === 'day') return modules
+  const target = stepKey(modules[index - 1])
+  const g = groupOf(modules, index)
+  return normaliseSteps(modules.map((m, i) => (groupOf(modules, i) === g ? { ...m, step: target } : m)))
+}
+
+function groupOf(modules: Module[], index: number): number {
+  return groupSteps(modules).findIndex((g) => index >= g.start && index < g.start + g.modules.length)
+}
+
+/** Step key a module dropped before position `at` should get: joins a step only when dropped inside it. */
+export function keyForDrop(modules: Module[], at: number): string | undefined {
+  if (at <= 0 || at >= modules.length) return undefined
+  const a = modules[at - 1]
+  const b = modules[at]
+  return a.type !== 'day' && b.type !== 'day' && stepKey(a) === stepKey(b) ? stepKey(a) : undefined
 }

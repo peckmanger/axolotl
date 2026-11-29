@@ -1,6 +1,6 @@
 import { newModule } from '../../src/domain/modules'
 import { allFolders, filterTemplates, groupTemplates, newProtocol, nextDraft, normaliseFolder, parseTags, toVersion, versionRow } from '../../src/domain/protocols'
-import { compareCodes, nextExperimentCode, nextProjectCode } from '../../src/domain/projects'
+import { compareCodes, nextExperimentCode, nextProjectCode, projectTree, subtreeIds, toProject } from '../../src/domain/projects'
 
 let n = 0
 const id = () => `id-${n++}`
@@ -67,7 +67,20 @@ describe('codes', () => {
     expect(nextExperimentCode('2', [])).toBe('2-1')
     expect(nextExperimentCode('2', [{ code: '2-1' }, { code: '2-9' }, { code: '12-40' }])).toBe('2-10')
   })
+  it('sub-projects count up under their parent', () => {
+    const all = [{ code: '1' }, { code: '1.1' }, { code: '1.2' }, { code: '1.2.1' }, { code: '2' }]
+    expect(nextProjectCode(all, { code: '1' })).toBe('1.3')
+    expect(nextProjectCode(all, { code: '1.2' })).toBe('1.2.2')
+    expect(nextProjectCode(all)).toBe('3')
+    expect(nextExperimentCode('1.2', [{ code: '1.2-4' }, { code: '1-9' }])).toBe('1.2-5')
+  })
+  it('projects form a tree', () => {
+    const p = (id: string, code: string, parent_id: string | null = null) => toProject({ id, code, parent_id, name: id })
+    const list = [p('b', '2'), p('a1', '1.1', 'a'), p('a', '1'), p('a11', '1.1.1', 'a1')]
+    expect(projectTree(list).map((x) => `${x.project.code}@${x.depth}`)).toEqual(['1@0', '1.1@1', '1.1.1@2', '2@0'])
+    expect([...subtreeIds(list, 'a')].sort()).toEqual(['a', 'a1', 'a11'])
+  })
   it('codes sort as numbers', () => {
-    expect(['10', '2', '1-10', '1-2', '1'].sort(compareCodes)).toEqual(['1', '1-2', '1-10', '2', '10'])
+    expect(['10', '2', '1-10', '1-2', '1', '1.10', '1.2'].sort(compareCodes)).toEqual(['1', '1-2', '1.2', '1-10', '1.10', '2', '10'])
   })
 })

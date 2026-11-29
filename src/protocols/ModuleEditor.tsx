@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   CALC_KINDS,
   PLATE_SHAPE,
@@ -12,6 +12,7 @@ import {
   type PlateModule,
 } from '../domain/modules'
 import { PlateGrid } from './PlateGrid'
+import { CalcResultView, OpenCalculator } from '../calc/CalcModule'
 
 type Change = (m: Module) => void
 
@@ -43,10 +44,7 @@ export function ModuleEditor({ m, onChange }: { m: Module; onChange: Change }) {
       return (
         <div className="stack-s">
           {title}
-          <div className="field">
-            <label htmlFor={fid('items')}>Items, one per line</label>
-            <textarea id={fid('items')} className="input" rows={Math.max(3, m.items.length + 1)} value={m.items.join('\n')} onChange={(e) => set({ items: e.target.value.split('\n') })} />
-          </div>
+          <ChecklistItems items={m.items} onChange={(items) => set({ items })} />
         </div>
       )
 
@@ -189,7 +187,16 @@ export function ModuleEditor({ m, onChange }: { m: Module; onChange: Change }) {
             <label htmlFor={fid('note')}>Note (optional)</label>
             <input id={fid('note')} className="input sm" value={m.note ?? ''} onChange={(e) => set({ note: e.target.value || undefined })} />
           </div>
-          <p className="hint">The calculator itself opens here once calculators are added. Its result is saved with the run.</p>
+          <CalcResultView result={m.result} calc={m.calc} />
+          <div className="actions tight">
+            <OpenCalculator m={m} label={m.result ? 'Open calculator again' : 'Open calculator'} onResult={(result) => set({ result, inputs: result.inputs, calc: result.calc })} />
+            {m.result && (
+              <button type="button" className="linkbtn" onClick={() => set({ result: undefined })}>
+                Clear result
+              </button>
+            )}
+          </div>
+          <p className="hint">The calculator opens in its own tab. Press “Use these numbers” there and the step shows the result.</p>
         </div>
       )
 
@@ -326,6 +333,72 @@ function PlateEditor({ m, onChange, title }: { m: PlateModule; onChange: Change;
           </p>
         </div>
       </div>
+    </div>
+  )
+}
+
+/**
+ * One text field per item. Enter adds an item below, Backspace in an empty
+ * item removes it, and each item can be long text.
+ */
+function ChecklistItems({ items, onChange }: { items: string[]; onChange: (items: string[]) => void }) {
+  const refs = useRef<(HTMLTextAreaElement | null)[]>([])
+  const focusAt = useRef<number | null>(null)
+  useEffect(() => {
+    if (focusAt.current !== null) {
+      refs.current[focusAt.current]?.focus()
+      focusAt.current = null
+    }
+  })
+  const list = items.length ? items : ['']
+  const setAt = (i: number, v: string) => onChange(list.map((x, j) => (j === i ? v : x)))
+  const insert = (i: number) => {
+    focusAt.current = i
+    onChange([...list.slice(0, i), '', ...list.slice(i)])
+  }
+  const removeAt = (i: number) => {
+    focusAt.current = Math.max(0, i - 1)
+    onChange(list.length > 1 ? list.filter((_, j) => j !== i) : [''])
+  }
+  return (
+    <div className="field">
+      <label>Items · Enter adds the next one</label>
+      <ol className="items-edit">
+        {list.map((it, i) => (
+          <li key={i}>
+            <span className="box" aria-hidden="true" />
+            <textarea
+              ref={(el) => {
+                refs.current[i] = el
+              }}
+              className="input sm"
+              rows={1}
+              aria-label={`Item ${i + 1}`}
+              value={it}
+              placeholder="Describe this item"
+              onChange={(e) => setAt(i, e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault()
+                  insert(i + 1)
+                } else if (e.key === 'Backspace' && it === '' && list.length > 1) {
+                  e.preventDefault()
+                  removeAt(i)
+                }
+              }}
+            />
+            <button type="button" className="iconbtn" aria-label={`Remove item ${i + 1}`} onClick={() => removeAt(i)}>
+              ×
+            </button>
+          </li>
+        ))}
+      </ol>
+      <div>
+        <button type="button" className="btn sm" onClick={() => insert(list.length)}>
+          Add item
+        </button>
+      </div>
+      <p className="hint">Shift + Enter starts a new line inside an item.</p>
     </div>
   )
 }

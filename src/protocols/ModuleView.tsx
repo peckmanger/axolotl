@@ -1,6 +1,7 @@
-import { CALC_KINDS, formatDuration, moduleInfo, wellCounts, type Module } from '../domain/modules'
+import { formatDuration, moduleInfo, wellCounts, type Module } from '../domain/modules'
 import { Markdown } from './markdown'
 import { PlateGrid } from './PlateGrid'
+import { CalcResultView } from '../calc/CalcModule'
 
 /** Small coloured square marking a module type. */
 export function TypeMark({ type }: { type: Module['type'] }) {
@@ -93,7 +94,7 @@ function ModuleBody({ m }: { m: Module }) {
     case 'calculator':
       return (
         <div>
-          <span className="strong">{CALC_KINDS.find((c) => c.id === m.calc)?.label}</span>
+          <CalcResultView result={m.result} calc={m.calc} />
           {m.note && <p className="muted">{m.note}</p>}
         </div>
       )

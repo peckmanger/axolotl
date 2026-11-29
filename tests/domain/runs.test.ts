@@ -28,7 +28,7 @@ describe('runs', () => {
 
   it('day markers group steps but are not steps', () => {
     const s = stepsOf(locked())
-    expect(s.map((x) => [x.index, x.module.type, x.day])).toEqual([
+    expect(s.map((x) => [x.index, x.modules[0].type, x.day])).toEqual([
       [0, 'text', 'Day 1'],
       [1, 'timer', 'Day 1'],
       [2, 'checklist', 'Day 2'],

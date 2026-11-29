@@ -9,7 +9,8 @@ import { APP_NAME } from './shell/Brand'
 import { StorageProvider } from './storage/StorageProvider'
 import type { Storage } from './storage/storage'
 import { TodayPage } from './pages/TodayPage'
-import { CalcPage, LabBookPage, PlanPage } from './pages/Placeholders'
+import { LabBookPage, PlanPage } from './pages/Placeholders'
+import { CalcListPage, CalcPage } from './calc/CalcPage'
 import { ExperimentPage, ProjectPage, ProjectsPage } from './projects/ProjectsPages'
 import { ProtocolPage, ProtocolsPage } from './protocols/ProtocolPages'
 import { SettingsPage } from './pages/SettingsPage'
@@ -41,7 +42,8 @@ function SignedIn({ services, userId }: { services: Services; userId: string }) 
             <Route path="book" element={<LabBookPage />} />
             <Route path="runs/:id" element={<RunPage />} />
             <Route path="plan" element={<PlanPage />} />
-            <Route path="calc" element={<CalcPage />} />
+            <Route path="calc" element={<CalcListPage />} />
+            <Route path="calc/:id" element={<CalcPage />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

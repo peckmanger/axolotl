@@ -1,0 +1,133 @@
+import type { CalcKind } from '../domain/modules'
+import { num } from './format'
+
+// A calculator is a list of fields plus a pure compute function. The same
+// definitions drive the stand-alone pages, the protocol builder and runs, so
+// the maths is written once and tested on its own.
+
+export type Values = Record<string, string | Record<string, string>[]>
+
+export interface Unit {
+  id: string
+  label: string
+  /** Multiply by this to get the base unit (litre, gram, molar). */
+  factor: number
+  /** Units of different families can't be compared (molar vs mg/ml). */
+  family?: string
+}
+
+interface FieldBase {
+  key: string
+  label: string
+  hint?: string
+  /** Hidden when this returns false, so each mode only shows what it needs. */
+  showIf?: (v: Values) => boolean
+}
+
+export interface NumberField extends FieldBase {
+  kind: 'number'
+  default: string
+  unit?: string
+  units?: Unit[]
+  defaultUnit?: string
+  placeholder?: string
+}
+export interface TextField extends FieldBase {
+  kind: 'text'
+  default: string
+}
+export interface SelectField extends FieldBase {
+  kind: 'select'
+  options: { id: string; label: string }[]
+  default: string
+}
+export interface ListField extends FieldBase {
+  kind: 'list'
+  item: (NumberField | TextField)[]
+  default: Record<string, string>[]
+  addLabel: string
+  max?: number
+}
+export type Field = NumberField | SelectField | ListField | TextField
+
+export interface CalcResult {
+  /** One line, e.g. "Weigh 0.5 g agarose into 50 ml 1× TAE". */
+  summary: string
+  rows: { label: string; value: string; strong?: boolean }[]
+  table?: { columns: string[]; rows: string[][]; total?: string[] }
+  warnings: string[]
+  /** Set when the inputs can't give a sensible answer. */
+  error?: string
+}
+
+export interface CalcDef {
+  id: CalcKind
+  label: string
+  blurb: string
+  fields: Field[]
+  /** Assumptions, shown under the result rather than hidden in help text. */
+  notes?: string[]
+  compute(v: Values): CalcResult
+}
+
+// ------------------------------------------------------------------ units
+
+export const VOL: Unit[] = [
+  { id: 'l', label: 'l', factor: 1 },
+  { id: 'ml', label: 'ml', factor: 1e-3 },
+  { id: 'ul', label: 'µl', factor: 1e-6 },
+]
+export const MASS: Unit[] = [
+  { id: 'g', label: 'g', factor: 1 },
+  { id: 'mg', label: 'mg', factor: 1e-3 },
+  { id: 'ug', label: 'µg', factor: 1e-6 },
+  { id: 'ng', label: 'ng', factor: 1e-9 },
+]
+export const MOLAR: Unit[] = [
+  { id: 'M', label: 'M', factor: 1 },
+  { id: 'mM', label: 'mM', factor: 1e-3 },
+  { id: 'uM', label: 'µM', factor: 1e-6 },
+  { id: 'nM', label: 'nM', factor: 1e-9 },
+]
+/** Concentrations of mixed kinds; only units of one family can be compared. */
+export const CONC: Unit[] = [
+  ...MOLAR.map((u) => ({ ...u, family: 'molar' })),
+  { id: 'mgml', label: 'mg/ml', factor: 1, family: 'mass' },
+  { id: 'ugml', label: 'µg/ml', factor: 1e-3, family: 'mass' },
+  { id: 'ngul', label: 'ng/µl', factor: 1e-3, family: 'mass' },
+  { id: 'pct', label: '%', factor: 1, family: 'percent' },
+  { id: 'x', label: '×', factor: 1, family: 'fold' },
+]
+
+export function unitOf(fields: Field[], v: Values, key: string): Unit {
+  const f = fields.find((x) => x.key === key) as NumberField
+  const id = (v[`${key}__unit`] as string) ?? f?.defaultUnit
+  return f?.units?.find((u) => u.id === id) ?? f?.units?.[0] ?? { id: '', label: f?.unit ?? '', factor: 1 }
+}
+
+/** A number field's value in base units (litres, grams, molar). NaN when empty. */
+export function base(fields: Field[], v: Values, key: string): number {
+  const f = fields.find((x) => x.key === key) as NumberField
+  return num(v[key] ?? f?.default) * unitOf(fields, v, key).factor
+}
+
+export function defaults(def: CalcDef): Values {
+  const out: Values = {}
+  for (const f of def.fields) {
+    out[f.key] = f.kind === 'list' ? structuredClone(f.default) : f.default
+    if (f.kind === 'number' && f.units) out[`${f.key}__unit`] = f.defaultUnit ?? f.units[0].id
+  }
+  return out
+}
+
+/** Inputs saved earlier (e.g. in a protocol) laid over the defaults. */
+export function withDefaults(def: CalcDef, saved: Record<string, unknown> | undefined): Values {
+  return { ...defaults(def), ...((saved ?? {}) as Values) }
+}
+
+export const fail = (error: string, extra: Partial<CalcResult> = {}): CalcResult => ({ summary: '', rows: [], warnings: [], error, ...extra })
+export const rowsOf = (v: Values, key: string) => (Array.isArray(v[key]) ? (v[key] as Record<string, string>[]) : [])
+export const str = (v: Values, key: string) => String(v[key] ?? '')
+
+/** pmol of double-stranded DNA: ng ÷ (bp × 0.65). */
+export const pmol = (ng: number, bp: number) => ng / (bp * 0.65)
