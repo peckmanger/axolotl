@@ -42,7 +42,7 @@ export function createSupabaseAuthBackend(supabase: SupabaseClient): AuthBackend
   return {
     async signUp(email, password) {
       const data = await unwrap(
-        supabase.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin } }),
+        supabase.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin + import.meta.env.BASE_URL } }),
       )
       return { needsEmailConfirmation: !data.session }
     },

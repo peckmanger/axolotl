@@ -38,7 +38,7 @@ and the phone's version is saved beside it as `<id>.conflict-<time>.json`.
 - Reads go through `public.can_read(owner)`, so labmate sharing can be added later by
   changing that one function.
 
-See **SETUP.md** for step-by-step setup on a Mac (GitHub, Supabase, keys, installing).
+See **SETUP.md** for step-by-step setup on a Mac (GitHub, Supabase, keys, GitHub Pages hosting, installing).
 
 ## Run it
 

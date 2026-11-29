@@ -26,7 +26,7 @@ function SignedIn({ services, userId }: { services: Services; userId: string }) 
   if (!storage) return null
   return (
     <StorageProvider storage={storage}>
-      <BrowserRouter>
+      <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '') || '/'}>
         <Routes>
           <Route element={<AppShell />}>
             <Route index element={<TodayPage />} />

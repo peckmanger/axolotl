@@ -21,7 +21,7 @@ Time needed: about 45 minutes.
 | 5 | Load the database and the recovery-code function into Supabase | real accounts and sync |
 | 6 | Add your Supabase address and key, and sign in for real | using the app on the Mac |
 | 7 | Install a local copy as an app (optional, skip it) | testing only |
-| 8 | Put it online with Netlify, install on Mac and iPhone | everyday use |
+| 8 | Put it online with GitHub Pages, install on Mac and iPhone | everyday use |
 
 ---
 
@@ -124,7 +124,7 @@ press **Control + C** to stop it.
 
 1. Go to **https://github.com/new** (signed in).
 2. **Repository name**: `axolotl`
-3. **Public** or **Private**: your choice. There are no secrets in the code. Netlify works with both.
+3. **Public**. GitHub Pages hosting (Part 8) is free only for public repos. There are no secrets in the code.
 4. Leave **Add a README file** unticked, **.gitignore** = None, **license** = None.
    The repository must be completely empty.
 5. Click **Create repository**.
@@ -373,92 +373,93 @@ this part** and go straight to Part 8, which installs the online version instead
 
 ---
 
-## Part 8 · Put Axolotl online with Netlify (Mac app and iPhone)
+## Part 8 · Put Axolotl online with GitHub Pages (Mac app and iPhone)
 
-Once this is done, Axolotl lives at an address like `https://axolotl-paul.netlify.app`.
-You install it from there on the Mac **and** the iPhone, and you no longer need Terminal
-running. Every `git push` to GitHub updates it automatically within a minute or two.
+Once this is done, Axolotl lives at **`https://YOURNAME.github.io/axolotl/`** (your GitHub
+username in lower case). You install it from there on the Mac **and** the iPhone, and Terminal
+no longer needs to run. Every `git push` updates it automatically within about two minutes.
+There is no badge or banner from GitHub.
 
-### 8.1 Let Netlify read your GitHub repo
+The code already contains everything Pages needs: a workflow file
+(`.github/workflows/deploy.yml`) that tests, builds and publishes the app on every push.
 
-1. In Netlify, go to your team's **Projects** page (Netlify calls a site a "project"; older screens say "Sites").
-2. Click **Add new project** → **Import an existing project**.
-3. Under *Connect to Git provider*, click **GitHub**.
-4. A GitHub window opens: **Authorize Netlify**.
-5. Netlify then lists repositories. If `axolotl` isn't listed, click **Configure the Netlify app on GitHub**
-   (link under the list) → choose your account → under *Repository access* pick
-   **Only select repositories** → select `axolotl` → **Save** (or **Install**). You return to Netlify
-   and `axolotl` now appears. Click it.
+### 8.1 Make the repository public
 
-### 8.2 Build settings
+GitHub Pages is free for **public** repositories. (Private needs a paid GitHub plan.) The code has
+no secrets, and your lab data never goes into the repo.
 
-On the *Review configuration* page:
+On GitHub, open your `axolotl` repository → **Settings** (tab at the top) → **General** → scroll to the
+bottom, **Danger Zone** → **Change repository visibility** → **Change to public** → confirm.
+Skip this if it's already public.
 
-| Field | Value |
-|---|---|
-| Branch to deploy | `main` |
-| Base directory | leave empty |
-| Build command | `npm run build` |
-| Publish directory | `dist` |
-| Functions directory | leave as is |
+### 8.2 Give GitHub your Supabase address and key
 
-Then click **Add environment variables** (on the same page) and add three, one per row:
+Repository → **Settings** → left sidebar **Secrets and variables** → **Actions**.
 
-| Key | Value |
-|---|---|
-| `VITE_SUPABASE_URL` | `https://abcdefghijklmnopqrst.supabase.co` (same as in `.env.local`) |
-| `VITE_SUPABASE_ANON_KEY` | your publishable key (same as in `.env.local`) |
-| `NODE_VERSION` | `22` |
+1. **Variables** tab → **New repository variable**
+   - Name: `VITE_SUPABASE_URL`
+   - Value: `https://abcdefghijklmnopqrst.supabase.co` (same as in `.env.local`)
+   - **Add variable**
+2. **Secrets** tab → **New repository secret**
+   - Name: `VITE_SUPABASE_ANON_KEY`
+   - Secret: your publishable key (same as in `.env.local`), pasted with no quotes or spaces
+   - **Add secret**
 
-Never add the secret / service_role key here.
+Names must be exactly as written, in capitals. Never add the secret / service_role key here.
 
-Click **Deploy axolotl**. The deploy takes 1–2 minutes. **You see** *Published* with a green
-tick, and an address like `https://wonderful-name-123456.netlify.app`.
+### 8.3 Switch Pages on
+
+Repository → **Settings** → left sidebar **Pages** → *Build and deployment* → **Source**: choose
+**GitHub Actions**. (There's nothing to save; the choice applies at once.)
+
+### 8.4 Push the code
+
+```bash
+cd ~/axolotl
+git pull ~/Downloads/axolotl-app.bundle main
+git push
+```
+
+(Use the newest `axolotl-app.bundle` from the thread.) Then open the repository's **Actions** tab.
+**You see** a run called *Deploy to GitHub Pages* with a yellow dot, turning into a green ✓ after
+about 2 minutes. Click it: the **deploy** box shows your address.
 
 | If you see | Do |
 |---|---|
-| Deploy failed, log mentions `Node.js version` or `vite requires` | `NODE_VERSION` is missing. Project configuration → Environment variables → add it → Deploys → **Trigger deploy** → **Deploy site**. |
-| Site opens on the **Connect Supabase** page | An environment variable is missing or misspelt. Fix it, then **Trigger deploy** (variables only apply to new deploys). |
-| "Invalid API key" when signing in on the online app | The Netlify `VITE_SUPABASE_ANON_KEY` is cut off, has quotes/spaces, or belongs to another Supabase project. Paste it again with Supabase's copy button, then **Trigger deploy** → **Clear cache and deploy site**, close every Axolotl window, reopen. |
-| Reloading a page like `/settings` gives "Page not found" | `public/_redirects` is missing from your repo. On GitHub: **Add file** → **Create new file**, name `public/_redirects`, content `/*  /index.html  200`, **Commit changes**. Netlify redeploys by itself. |
+| `git push` says `refusing to allow a Personal Access Token to create or update workflow` | Your token lacks the **workflow** scope. Make a new one (3.2, tick **repo** and **workflow**). Then remove the stored old one: open the **Keychain Access** app, search `github.com`, delete the entry, and `git push` again (paste the new token). |
+| Red ✗, log says *Add the VITE_SUPABASE_URL variable…* | 8.2 is missing or misspelt. Fix it, then Actions → *Deploy to GitHub Pages* → **Run workflow** → **Run workflow**. |
+| Red ✗ in the **deploy** step, mentions Pages not enabled / `Get Pages site failed` | Do 8.3, then **Run workflow** again. |
+| Red ✗ in `npm test` | Send me the log (click the failed step, copy the text). |
+| Address shows GitHub's 404 page | Wait a minute after the green ✓, then reload. Check the address ends in `/axolotl/`. |
 
-### 8.3 Give it a nicer name (optional)
-
-**Project configuration** → **General** → *Project details* → **Change project name** →
-e.g. `axolotl-paul` → **Save**. The address becomes `https://axolotl-paul.netlify.app`.
-Do this **before** 8.4, because Supabase needs the final address.
-
-### 8.4 Tell Supabase the new address
+### 8.5 Tell Supabase the new address
 
 Supabase → **Authentication** → **URL Configuration**:
 
-1. **Site URL**: change to your Netlify address, e.g. `https://axolotl-paul.netlify.app` → **Save**.
-2. **Redirect URLs** → **Add URL** → `https://axolotl-paul.netlify.app/**` → **Save**.
-   Keep the `localhost` entries; they don't hurt.
+1. **Site URL**: `https://YOURNAME.github.io/axolotl/` → **Save**.
+2. **Redirect URLs** → **Add URL** → `https://YOURNAME.github.io/axolotl/**` → **Save**.
+3. Delete any `netlify.app` entries (the bin icon next to them).
 
-This makes the confirmation and password emails open the online app.
+### 8.6 Install on the Mac
 
-### 8.5 Install on the Mac (no Terminal needed)
+1. If you installed Axolotl earlier (from localhost or Netlify): open it, click ⋮ at the top right of its
+   window → **Uninstall Axolotl** → **Remove**.
+2. Open `https://YOURNAME.github.io/axolotl/` in **Chrome** and sign in (password + authenticator
+   code). Each address counts as a separate site, so you sign in once more.
+3. Click **Choose folder** and pick the **same** iCloud folder. Axolotl recognises it.
+4. Install: the install icon at the right end of the address bar, or ⋮ → **Cast, save and share** →
+   **Install page as app…** → **Install**.
 
-1. Open your Netlify address in **Chrome**.
-2. Sign in with your email, password and authenticator code. (The online app is a separate
-   "site" from `localhost`, so it asks you to sign in again once.)
-3. Click **Choose folder** and pick the **same** iCloud folder as before. Axolotl recognises it
-   and carries on with it.
-4. Install it: the install icon at the right end of the address bar, or ⋮ → **Cast, save and share**
-   → **Install page as app…** → **Install**.
-5. If you installed the `localhost` version in Part 7, remove it: open it, ⋮ (top right of its
-   window) → **Uninstall Axolotl**.
+### 8.7 Install on the iPhone
 
-From now on open Axolotl from Launchpad or the Dock. Terminal is only needed when you're
-trying out changes before pushing them.
+1. Open `https://YOURNAME.github.io/axolotl/` in **Safari**.
+2. **Share** (square with arrow) → scroll → **Add to Home Screen** → **Add**.
+3. Open Axolotl from the Home Screen and sign in.
 
-### 8.6 Install on the iPhone
+### After an update
 
-1. Open your Netlify address in **Safari** (not Chrome; only Safari can add web apps to the Home Screen properly).
-2. Tap **Share** (square with an arrow) → scroll → **Add to Home Screen** → **Add**.
-3. Open Axolotl from the Home Screen and sign in with your password and authenticator code.
-4. **More** (bottom right) → *Storage & security* should say *Phone · run-time view*.
+When a new version is pushed, the installed app picks it up the next time **all** its windows have
+been closed and it is opened again.
 
 ## Part 9 · Optional: test sign-in against your real Supabase
 
@@ -491,4 +492,5 @@ npm run test:live
 | Confirmation link opens a page that doesn't load | Start the app (`npm run dev`) first. Site URL must be `http://localhost:5173` (4.2). |
 | "That code is not right" | iPhone Settings → General → Date & Time → *Set Automatically* on. Then use the next code. |
 | Lost your phone | Sign in with your password → *Lost your phone? Use a recovery code* → set up a new authenticator. |
+| "Invalid API key" on the online app | The GitHub secret `VITE_SUPABASE_ANON_KEY` is wrong. Settings → Secrets and variables → Actions → Secrets → the pencil icon → paste again → **Update secret**. Then Actions → **Run workflow**, and close every Axolotl window before reopening. |
 | Supabase project paused | Free projects pause after 7 days unused. Dashboard → **Restore project**. Nothing is lost. |
