@@ -158,6 +158,10 @@ export function SettingsPage() {
             <dd>
               <span className="tag ok">On</span> authenticator app
             </dd>
+            <dt>Version</dt>
+            <dd className="mono">
+              {import.meta.env.VITE_BUILD ?? 'dev'} · {location.host}
+            </dd>
             <dt>Recovery codes</dt>
             <dd className="num">{remaining === null ? '—' : `${remaining} left`}</dd>
           </dl>

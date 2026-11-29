@@ -158,6 +158,8 @@ a { color: inherit; }
 .check { display: flex; gap: 10px; align-items: flex-start; font-weight: 600; font-size: 14px; cursor: pointer; }
 .check input { width: 20px; height: 20px; margin: 0; accent-color: var(--signal); flex: none; }
 
+.auth-foot { border-top: var(--hair); padding-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+
 /* ------------------------------------------------------------ app shell */
 
 .shell { min-height: 100%; display: flex; }
@@ -381,6 +383,49 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .reader-step .kmark { align-self: start; margin-top: 6px; }
 .reader-day { background: var(--ink); color: var(--paper); padding: 8px 12px; margin-top: 10px; }
 
+
+/* ------------------------------------------------------------ runs & timers */
+
+.timerbar { flex: none; display: flex; gap: 2px; background: var(--ink); overflow-x: auto; position: sticky; top: 0; z-index: 5; }
+.tchip { display: flex; align-items: baseline; gap: 10px; padding: 6px 14px; background: var(--signal); color: var(--ink); text-decoration: none; min-width: 0; flex: none; max-width: 70vw; }
+.tchip .tlabel { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
+.tchip .tclock { font-weight: 900; font-size: 20px; letter-spacing: -.02em; }
+.tchip.over { background: var(--ink); color: var(--signal); animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { background: var(--signal); color: var(--ink); } }
+
+.run { display: flex; flex-direction: column; min-height: 100%; }
+.progress { display: flex; gap: 2px; padding: 8px 24px 0; }
+.progress i { flex: 1; height: 8px; box-shadow: inset 0 0 0 1.5px var(--ink); }
+.progress i.d { background: var(--ink); }
+.progress i.c { background: var(--signal); }
+.run-step { flex: 1; gap: 18px; max-width: 820px; }
+.step-head { display: flex; align-items: center; gap: 14px; border-bottom: var(--rule); padding-bottom: 10px; }
+.step-big { font-family: var(--f-display); font-weight: 900; font-size: 64px; line-height: .85; letter-spacing: -.05em; }
+.step-head .eyebrow { display: inline-flex; gap: 6px; align-items: center; }
+.run-step .mview, .run-step .md { font-size: 18px; line-height: 1.5; }
+.checklist.big li { font-size: 18px; }
+.checklist.big .check { font-size: 18px; align-items: center; }
+.checklist.big .check input { width: 28px; height: 28px; }
+.run-timer { display: flex; flex-direction: column; gap: 10px; }
+.clock-big { font-family: var(--f-display); font-weight: 900; font-size: clamp(64px, 18vw, 120px); line-height: .9; letter-spacing: -.05em; }
+.clock-big.live { color: var(--signal); }
+.clock-big.over { color: var(--danger); }
+.notes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.notes li { border-left: 6px solid var(--ink); background: var(--wash); padding: 8px 12px; font-weight: 600; }
+.notes li.deviation { border-color: var(--danger); background: #fff3f2; }
+.notes .eyebrow { display: block; color: var(--grey); margin-bottom: 2px; }
+.runnav {
+  position: sticky; bottom: 0; display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 8px; padding: 10px 24px calc(10px + env(safe-area-inset-bottom));
+  background: var(--paper); border-top: var(--rule); z-index: 4;
+}
+.runnav .btn { min-height: 56px; font-size: 13px; }
+.outline { list-style: none; margin: 0; padding: 0 24px 24px; }
+.outline-day { background: var(--ink); color: var(--paper); font-family: var(--f-display); font-weight: 900; text-transform: uppercase; font-size: 13px; padding: 6px 10px; margin-top: 12px; }
+.outline-step { display: flex; gap: 10px; align-items: center; width: 100%; border: 0; border-bottom: var(--hair); background: none; padding: 12px 4px; text-align: left; cursor: pointer; font-weight: 600; font-size: 15px; }
+.outline-step .num { font-weight: 900; width: 26px; }
+.outline-step.on { background: var(--signal); }
+.outline-step .tick { font-weight: 900; }
+
 /* ------------------------------------------------------------ phone */
 
 @media (max-width: 899px) {
@@ -407,6 +452,10 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
   .plate-s .well { width: 20px; }
   .plate-xs .well { width: 11px; }
   .row .end.muted { display: none; }
+  .progress { padding: 8px 16px 0; }
+  .outline { padding: 0 16px 24px; }
+  .runnav { padding: 8px 16px; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); }
+  .step-big { font-size: 52px; }
   .kv { grid-template-columns: minmax(0, 1fr); }
   .kv dt { border-bottom: 0; padding-bottom: 0; }
   .tabbar {

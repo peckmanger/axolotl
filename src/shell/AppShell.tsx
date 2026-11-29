@@ -5,6 +5,7 @@ import { useStorage } from '../storage/StorageProvider'
 import { APP_NAME, Mark } from './Brand'
 import { FolderBanner } from './FolderBanner'
 import { SyncLine } from './SyncLine'
+import { TimerBar } from '../runs/TimerBar'
 
 export const NAV = [
   { to: '/', label: 'Today', short: 'Today' },
@@ -57,6 +58,7 @@ export function AppShell() {
           </div>
         )}
         <FolderBanner />
+        <TimerBar />
         <Outlet />
       </div>
       <nav className="tabbar" aria-label="Main navigation">

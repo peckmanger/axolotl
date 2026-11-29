@@ -8,6 +8,7 @@ import { useTemplates } from '../projects/ProjectsPages'
 import { useCanAuthor, useStorage } from '../storage/StorageProvider'
 import { Builder } from './Builder'
 import { ModuleView, TypeMark } from './ModuleView'
+import { startRun } from '../runs/startRun'
 
 // ------------------------------------------------------------------ library
 
@@ -176,6 +177,20 @@ export function ProtocolPage() {
         title={shown.name}
         actions={
           <span className="actions tight" style={{ paddingTop: 0 }}>
+            {shown.locked && (
+              <button
+                className="btn dark"
+                disabled={busy}
+                onClick={() =>
+                  void run(async () => {
+                    const r = await startRun(storage, shown, null, canAuthor)
+                    navigate(`/runs/${r.id}`)
+                  })
+                }
+              >
+                Run v{shown.version_no}
+              </button>
+            )}
             {canAuthor && !t.draft && (
               <>
                 <button className="btn" onClick={deleteAll} disabled={busy}>

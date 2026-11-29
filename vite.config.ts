@@ -6,8 +6,12 @@ import { VitePWA } from 'vite-plugin-pwa'
 // (https://<you>.github.io/axolotl/). The deploy workflow sets BASE_PATH.
 const base = process.env.BASE_PATH ?? '/'
 
+// Shown on the sign-in and settings screens, so you can tell which version is running.
+const build = `${(process.env.GITHUB_SHA ?? 'local').slice(0, 7)} · ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC`
+
 export default defineConfig({
   base,
+  define: { 'import.meta.env.VITE_BUILD': JSON.stringify(build) },
   plugins: [
     react(),
     VitePWA({

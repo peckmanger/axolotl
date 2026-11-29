@@ -2,6 +2,7 @@ import {
   generateRecoveryCodes,
   hashRecoveryCode,
 } from '../../supabase/functions/_shared/recovery'
+import { forgetSignIn } from '../lib/authMemory'
 import { AuthError, type AuthBackend, type AuthSession, type TotpEnrolment } from './backend'
 
 // The app requires two-factor sign-in. Every session walks this state machine:
@@ -56,6 +57,7 @@ export class AuthFlow {
   }
 
   async signOut() {
+    forgetSignIn()
     await this.backend.signOut()
   }
 
