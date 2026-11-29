@@ -1,4 +1,4 @@
-import { MODULE_SCHEMA_VERSION, readModules, type Module } from './modules'
+import { cloneModule, MODULE_SCHEMA_VERSION, readModules, type Module } from './modules'
 
 // A protocol template is every version sharing one template_id. Each version
 // is one file in the folder (protocols/<id>.json) and one row in Supabase.
@@ -92,6 +92,24 @@ export function newProtocol(name: string, folder: string | null, newId: () => st
 }
 
 /** A new draft copied from the latest version. Refuses if a draft is already open. */
+/**
+ * A separate protocol that starts as a copy: a new template, back at v1 and
+ * unlocked, with fresh module ids so editing it never touches the original.
+ * For variants — "the same thing but with the longer digest".
+ */
+export function duplicateProtocol(from: ProtocolVersion, name?: string, newId: () => string = () => crypto.randomUUID()): ProtocolVersion {
+  return {
+    ...structuredClone(from),
+    id: newId(),
+    template_id: newId(),
+    version_no: 1,
+    locked: false,
+    deleted_at: null,
+    name: (name ?? `${from.name} (copy)`).trim() || `${from.name} (copy)`,
+    modules: from.modules.map((m) => cloneModule(m)),
+  }
+}
+
 export function nextDraft(t: Template, newId: () => string = () => crypto.randomUUID()): ProtocolVersion {
   if (t.draft) throw new Error('This protocol already has a draft')
   const from = t.latest

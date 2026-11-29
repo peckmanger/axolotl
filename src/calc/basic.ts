@@ -291,8 +291,8 @@ export const rcfRpm: CalcDef = {
       if (!(g > 0)) return fail('Enter the force.')
       const rpm = Math.sqrt(g / (1.118e-5 * r))
       return {
-        summary: `${sig(g)} × g is ${Math.round(rpm).toLocaleString('en-GB')} rpm at ${r} cm`,
-        rows: [{ label: 'Speed', value: `${Math.round(rpm).toLocaleString('en-GB')} rpm`, strong: true }],
+        summary: `${sig(g)} × g is ${sig(Math.round(rpm))} rpm at ${r} cm`,
+        rows: [{ label: 'Speed', value: `${sig(Math.round(rpm))} rpm`, strong: true }],
         warnings: [],
       }
     }
@@ -300,8 +300,8 @@ export const rcfRpm: CalcDef = {
     if (!(rpm > 0)) return fail('Enter the speed.')
     const g = 1.118e-5 * r * rpm * rpm
     return {
-      summary: `${Math.round(rpm).toLocaleString('en-GB')} rpm is ${Math.round(g).toLocaleString('en-GB')} × g at ${r} cm`,
-      rows: [{ label: 'Force', value: `${Math.round(g).toLocaleString('en-GB')} × g`, strong: true }],
+      summary: `${sig(Math.round(rpm))} rpm is ${sig(Math.round(g))} × g at ${r} cm`,
+      rows: [{ label: 'Force', value: `${sig(Math.round(g))} × g`, strong: true }],
       warnings: [],
     }
   },

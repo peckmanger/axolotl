@@ -3,8 +3,51 @@ import { useAuth } from '../auth/AuthProvider'
 import { useStorage } from '../storage/StorageProvider'
 import type { FolderStatus } from '../storage/folder/folderStore'
 import type { OutboxItem } from '../storage/cache'
+import { NUMBER_FORMATS, setNumberFormat, useNumberFormat } from '../lib/numbers'
+import { setTheme, useTheme, type Theme } from '../lib/theme'
 import { PurgeProject } from '../projects/PurgeProject'
 import { PageHead } from './Page'
+
+const THEMES: { id: Theme; label: string }[] = [
+  { id: 'system', label: 'Follow the Mac' },
+  { id: 'light', label: 'Light' },
+  { id: 'dark', label: 'Dark' },
+]
+
+/** How this device looks and how it writes numbers. Both are per-device. */
+function Appearance() {
+  const t = useTheme()
+  const f = useNumberFormat()
+  return (
+    <section className="section" aria-labelledby="s-look">
+      <h2 className="h2" id="s-look">
+        Appearance
+      </h2>
+      <div className="field">
+        <label id="l-theme">Theme</label>
+        <div className="seg" role="group" aria-labelledby="l-theme">
+          {THEMES.map((x) => (
+            <button key={x.id} type="button" aria-pressed={t === x.id} onClick={() => setTheme(x.id)}>
+              {x.label}
+            </button>
+          ))}
+        </div>
+        <p className="hint">Dark follows the system setting unless you pin one here. Kept on this device.</p>
+      </div>
+      <div className="field">
+        <label id="l-numbers">Numbers</label>
+        <div className="seg" role="group" aria-labelledby="l-numbers">
+          {NUMBER_FORMATS.map((x) => (
+            <button key={x.id} type="button" aria-pressed={f === x.id} onClick={() => setNumberFormat(x.id)}>
+              {x.example}
+            </button>
+          ))}
+        </div>
+        <p className="hint">Used wherever the app prints a number, and for reading what you type into a calculator.</p>
+      </div>
+    </section>
+  )
+}
 
 function folderText(s: FolderStatus): { tag: string; cls: string; text: string } {
   switch (s.state) {
@@ -57,6 +100,8 @@ export function SettingsPage() {
       <PageHead crumb="This device" title="Storage & security" />
       <div className="page">
         {error && <p className="error" role="alert">{error}</p>}
+
+        <Appearance />
 
         <section className="section" aria-labelledby="s-storage">
           <h2 className="h2" id="s-storage">Storage</h2>
