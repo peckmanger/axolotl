@@ -324,6 +324,8 @@ a { color: inherit; }
   background: var(--k); color: #fff; font-family: var(--f-display); font-weight: 900; font-size: 13px; letter-spacing: -.01em;
   font-variant-numeric: tabular-nums;
 }
+/* A chip with no code in it is just the colour: a square, not a bar. */
+.chip:empty { min-width: 12px; width: 12px; height: 12px; padding: 0; }
 .swatches { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 4px; }
 .swatches button { width: 28px; height: 28px; border: 0; border-radius: 0; cursor: pointer; box-shadow: inset 0 0 0 2px rgba(255,255,255,.0); }
 .swatches button[aria-checked='true'] { outline: 3px solid var(--ink); outline-offset: 2px; }
@@ -665,6 +667,56 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
     font-weight: 800; font-size: 10.5px; letter-spacing: .05em; text-transform: uppercase;
   }
   .tabbar a.active { color: var(--signal); box-shadow: inset 0 3px 0 var(--signal); }
+}
+
+/* ------------------------------------------------------------------ plan */
+
+.cal-head { display: flex; align-items: center; gap: 8px; padding: 0 0 16px; }
+.cal-range { flex: 1; font-family: var(--f-display); font-size: 18px; font-weight: 900; }
+
+.cal-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border: var(--rule); border-right: 0; }
+.cal-day { display: grid; grid-template-columns: minmax(0, 1fr); border: var(--rule); }
+
+.cal-col { border-right: var(--rule); min-height: 180px; display: flex; flex-direction: column; gap: 4px; padding-bottom: 4px; }
+.cal-day .cal-col { border-right: 0; min-height: 140px; padding-top: 6px; }
+/* The range above already names the day, so the column does not repeat it. */
+.cal-day .cal-col > header { display: none; }
+.cal-day .cal-item, .cal-day .cal-task, .cal-day .cal-add { margin-left: 10px; margin-right: 10px; }
+.cal-day .cal-add { margin-bottom: 8px; }
+.cal-col.on { background: var(--tint-signal); }
+.cal-col > header { display: flex; align-items: baseline; gap: 6px; padding: 6px 8px; border-bottom: var(--hair); }
+.cal-dow { font-size: 10.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--grey); }
+.cal-dom { font-size: 16px; font-weight: 900; }
+.cal-col.on .cal-dom { color: var(--signal); }
+
+.cal-item { display: flex; align-items: stretch; margin: 0 6px; border-left: 4px solid var(--k, var(--ink)); background: var(--paper); box-shadow: inset 0 0 0 1px var(--ink); }
+.cal-open { flex: 1; min-width: 0; display: grid; gap: 1px; justify-items: start; text-align: left; border: 0; background: none; padding: 5px 7px; cursor: pointer; font: inherit; color: inherit; }
+.cal-when { display: flex; align-items: center; gap: 5px; }
+.cal-open:disabled { cursor: default; }
+.cal-time { font-size: 11px; color: var(--grey); font-weight: 700; }
+.cal-title { font-size: 13px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.cal-rep { font-size: 11px; color: var(--signal); }
+.cal-task { margin: 0 6px; padding: 4px 7px; font-size: 12.5px; color: var(--grey); box-shadow: inset 0 0 0 1px var(--grey); overflow-wrap: anywhere; }
+.cal-add {
+  margin: auto 6px 0; border: var(--hair); border-style: dashed; background: none; color: var(--grey);
+  font-size: 15px; font-weight: 800; line-height: 1; padding: 4px; cursor: pointer;
+}
+.cal-add:hover { color: var(--signal); border-color: var(--signal); border-style: solid; }
+
+.checkline { display: flex; align-items: center; gap: 8px; text-transform: none; letter-spacing: 0; font-size: 13px; }
+.seg.days { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.seg.days button { padding: 8px 2px; font-size: 11.5px; }
+.todo-add { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; padding: 0 0 12px; }
+.row.done .grow { text-decoration: line-through; color: var(--grey); }
+.num.late { color: var(--danger); font-weight: 800; }
+
+@media (max-width: 860px) {
+  .cal-week { grid-template-columns: minmax(0, 1fr); border-right: var(--rule); }
+  .cal-week .cal-col { border-right: 0; border-bottom: var(--hair); min-height: 0; }
+  /* On the phone an empty day is one thin row: the New entry button adds, so
+     each day does not need its own +. */
+  .cal-week .cal-add { display: none; }
+  .todo-add { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (prefers-reduced-motion: reduce) {

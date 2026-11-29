@@ -16,7 +16,9 @@ import {
   type Experiment,
   type Project,
 } from '../domain/projects'
-import { groupTemplates, toVersion } from '../domain/protocols'
+import { groupTemplates, toVersion, type ProtocolVersion } from '../domain/protocols'
+import { describeRule, eventRow, planExperiment, today } from '../domain/calendar'
+import { useEvents } from '../plan/usePlan'
 import { useAction } from '../lib/useAction'
 import { Empty, PageHead } from '../pages/Page'
 import { useCanAuthor, useRecords, useStorage } from '../storage/StorageProvider'
@@ -26,7 +28,6 @@ import { newTask, sortTasks, taskRow, toggleTask, toTask, type Task } from '../d
 import { SidePanel, Tabs } from '../shell/SidePanel'
 import { startRun } from '../runs/startRun'
 
-const today = () => new Date().toISOString().slice(0, 10)
 const fmtDate = (d: string | null) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '')
 
 const STATUS_TAG: Record<string, string> = { active: 'live', running: 'live', planned: 'idle', paused: 'idle', done: 'ok', cancelled: 'warn' }
@@ -644,6 +645,7 @@ export function ExperimentPage() {
             </div>
           )}
         </section>
+        <PlanDays experiment={x} version={template?.runnable ?? template?.latest ?? null} canAuthor={canAuthor} />
         <section className="section">
           <h2 className="h2">Details</h2>
           {canAuthor ? (
@@ -705,6 +707,68 @@ export function ExperimentPage() {
         </section>
       </div>
     </>
+  )
+}
+
+/**
+ * Puts an experiment on the calendar: one entry for the planned day, plus one
+ * for each day marker in the protocol, offset from it. Re-planning replaces
+ * the entries it made before, so it can be pressed twice without piling up.
+ */
+function PlanDays({ experiment, version, canAuthor }: { experiment: Experiment; version: ProtocolVersion | null; canAuthor: boolean }) {
+  const { storage } = useStorage()
+  const { busy, error, run } = useAction()
+  const events = useEvents()
+  const mine = events.filter((e) => e.experiment_ref === experiment.id && !e.deleted_at)
+  const labels = useMemo(() => (version?.modules ?? []).filter((m) => m.type === 'day').map((m) => (m as { label: string }).label || 'Day'), [version])
+
+  const plan = () =>
+    run(async () => {
+      const { events: made, replaces } = planExperiment(experiment, labels, events)
+      for (const old of replaces) await storage.save('calendar_events', eventRow({ ...old, deleted_at: new Date().toISOString() }))
+      for (const e of made) await storage.save('calendar_events', eventRow(e))
+    })
+
+  return (
+    <section className="section" aria-labelledby="s-plan">
+      <div className="row-between">
+        <h2 className="h2" id="s-plan">
+          Calendar
+        </h2>
+        <Link className="hint" to="/plan">
+          Open the calendar →
+        </Link>
+      </div>
+      {error && <p className="error" role="alert">{error}</p>}
+      {mine.length === 0 ? (
+        <div className="row muted">Not on the calendar yet.</div>
+      ) : (
+        mine
+          .slice()
+          .sort((a, b) => a.day.localeCompare(b.day))
+          .map((e) => (
+            <div className="row" key={e.id}>
+              <span className="num">{e.day}</span>
+              <span className="grow">{e.title}</span>
+              {e.rrule && <span className="muted">{describeRule(e.rrule)}</span>}
+            </div>
+          ))
+      )}
+      {canAuthor && (
+        <div className="actions">
+          <button className="btn" disabled={busy || !experiment.planned_date} onClick={() => void plan()}>
+            {mine.length ? 'Re-plan these days' : 'Put on the calendar'}
+          </button>
+        </div>
+      )}
+      <p className="hint">
+        {!experiment.planned_date
+          ? 'Give the experiment a planned date first.'
+          : labels.length
+            ? `${labels.length} day marker${labels.length === 1 ? '' : 's'} in the protocol: ${labels.join(', ')}.`
+            : 'The protocol has no day markers, so this plans the one day.'}
+      </p>
+    </section>
   )
 }
 
