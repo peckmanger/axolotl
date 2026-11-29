@@ -58,6 +58,13 @@ export class MemoryRemote implements RemoteStore {
     return structuredClone(saved)
   }
 
+  async purge(kind: Kind, id: string): Promise<void> {
+    this.check()
+    // The server only lets a project or an experiment go for good.
+    if (kind !== 'projects' && kind !== 'experiments') throw new RemoteError(`${kind} cannot be deleted`, false)
+    this.table(kind).delete(id)
+  }
+
   async changesSince(kind: Kind, after: SyncPosition | null, limit: number): Promise<ServerRow[]> {
     this.check()
     return [...this.table(kind).values()]

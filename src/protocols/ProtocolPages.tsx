@@ -3,6 +3,8 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { groupSteps, moduleSummary } from '../domain/modules'
 import { allFolders, allTags, filterTemplates, newProtocol, nextDraft, versionRow, type ProtocolVersion, type Template } from '../domain/protocols'
 import { useAction } from '../lib/useAction'
+import { protocolDoc } from '../export/document'
+import { ExportButton } from '../export/ExportPanel'
 import { Empty, PageHead } from '../pages/Page'
 import { useTemplates } from '../projects/ProjectsPages'
 import { useCanAuthor, useStorage } from '../storage/StorageProvider'
@@ -177,6 +179,7 @@ export function ProtocolPage() {
         title={shown.name}
         actions={
           <span className="actions tight" style={{ paddingTop: 0 }}>
+            <ExportButton make={() => protocolDoc(shown)} />
             {shown.locked && (
               <button
                 className="btn dark"

@@ -99,6 +99,25 @@ export class Storage {
     return rec
   }
 
+  /**
+   * Removes records for good: from the server, from the folder and from this
+   * device. Only a deliberate purge uses it, and only for projects and the
+   * experiments under them. Everything else is retired with deleted_at so the
+   * other devices learn of it.
+   *
+   * The server goes first: if that fails, nothing local is touched and the
+   * caller can try again.
+   */
+  async purge(kind: Kind, ids: string[]): Promise<void> {
+    if (this.role === 'viewer') throw new ReadOnlyOnThisDeviceError(kind)
+    for (const id of ids) {
+      await this.sync.remote.purge(kind, id)
+      if (this.folder.ready) await this.mirror.removeLocal(kind, id)
+      await this.cache.purge(kind, id)
+    }
+    await this.sync.refreshCounts()
+  }
+
   onStatus(l: (s: SyncStatus) => void) {
     return this.sync.subscribe(l)
   }

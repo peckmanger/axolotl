@@ -3,6 +3,7 @@ import { useAuth } from '../auth/AuthProvider'
 import { useStorage } from '../storage/StorageProvider'
 import type { FolderStatus } from '../storage/folder/folderStore'
 import type { OutboxItem } from '../storage/cache'
+import { PurgeProject } from '../projects/PurgeProject'
 import { PageHead } from './Page'
 
 function folderText(s: FolderStatus): { tag: string; cls: string; text: string } {
@@ -148,6 +149,8 @@ export function SettingsPage() {
             </button>
           </div>
         </section>
+
+        <PurgeProject />
 
         <section className="section" aria-labelledby="s-security">
           <h2 className="h2" id="s-security">Security</h2>

@@ -71,8 +71,40 @@ describe('row level security', () => {
     const res = await q(`select table_name, privilege_type from information_schema.role_table_grants
       where grantee in ('anon', 'authenticated') and table_schema = 'public'
         and privilege_type not in ('SELECT', 'INSERT', 'UPDATE')`)
-    // The only delete: replacing your own recovery codes (RLS: own rows, aal2).
-    expect(res.rows).toEqual([{ table_name: 'mfa_recovery_codes', privilege_type: 'DELETE' }])
+    // Three deliberate deletes, all RLS-scoped to your own rows at aal2:
+    // replacing your own recovery codes, and purging a project created in
+    // error together with its experiments. Nothing else, and never on runs or
+    // run entries, which are the lab book.
+    expect(new Set(res.rows.map((r) => `${r.table_name}:${r.privilege_type}`))).toEqual(
+      new Set(['mfa_recovery_codes:DELETE', 'projects:DELETE', 'experiments:DELETE']),
+    )
+  })
+
+  it('a project can be purged, but only your own, and only at aal2', async () => {
+    const mine = uuid()
+    await as(db, A2, () => q(`insert into projects (id, code, name) values ($1, '1', 'Made by mistake')`, [mine]))
+    const theirs = uuid()
+    await as(db, B2, () => q(`insert into projects (id, code, name) values ($1, '1', 'Theirs')`, [theirs]))
+
+    // Someone else's project is invisible, so the delete touches nothing.
+    const other = await as(db, A2, () => q(`delete from projects where id = $1`, [theirs]))
+    expect(other.affectedRows).toBe(0)
+
+    // A single factor is not enough: the restrictive aal2 policy blocks it.
+    const weak = await as(db, { user: USER_A, aal: 'aal1' }, () => q(`delete from projects where id = $1`, [mine])).catch(() => ({ affectedRows: 0 }))
+    expect(weak.affectedRows).toBe(0)
+
+    const gone = await as(db, A2, () => q(`delete from projects where id = $1`, [mine]))
+    expect(gone.affectedRows).toBe(1)
+    expect((await q('select id from projects where id = $1', [mine])).rows).toEqual([])
+  })
+
+  it('runs and run entries can never be deleted through the API', async () => {
+    const version = await lockedVersion()
+    const runId = uuid()
+    await as(db, A2, () => q(`insert into runs (id, protocol_version_id, protocol_snapshot, started_at) values ($1, $2, '{}', now())`, [runId, version]))
+    await expect(as(db, A2, () => q(`delete from runs where id = $1`, [runId]))).rejects.toThrow(/permission denied/)
+    await expect(as(db, A2, () => q(`delete from run_entries where run_id = $1`, [runId]))).rejects.toThrow(/permission denied/)
   })
 
   it('every data table has RLS switched on', async () => {

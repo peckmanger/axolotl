@@ -16,6 +16,8 @@ export interface RemoteStore {
   insert(kind: Kind, row: Row): Promise<ServerRow>
   /** Rows after the (updated_at, id) position, ordered by updated_at then id. */
   changesSince(kind: Kind, after: SyncPosition | null, limit: number): Promise<ServerRow[]>
+  /** Removes a row for good. Only a deliberate purge uses this. */
+  purge(kind: Kind, id: string): Promise<void>
 }
 
 export class RemoteError extends Error {
@@ -50,6 +52,11 @@ export function createSupabaseRemote(supabase: SupabaseClient): RemoteStore {
       const { data, error, status } = await supabase.from(kind).upsert(row, { onConflict: 'id' }).select().single()
       if (error) throw toRemoteError(error, status)
       return data as ServerRow
+    },
+
+    async purge(kind, id) {
+      const { error, status } = await supabase.from(kind).delete().eq('id', id)
+      if (error) throw toRemoteError(error, status)
     },
 
     async insert(kind, row) {

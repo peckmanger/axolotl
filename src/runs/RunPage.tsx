@@ -2,8 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { moduleInfo, moduleSummary, type CalculatorModule, type Module, type ChecklistModule, type TableModule, type TimerModule } from '../domain/modules'
 import { toExperiment } from '../domain/projects'
-import { clock, closeRun, isOpen, newEntry, remaining, snapshotOf, stepsOf, tableValues, timerStart, timerStop, type EntryKind, type Run, type RunState } from '../domain/runs'
+import { clock, closeRun, isOpen, newEntry, remaining, snapshotOf, stepsOf, tableValues, timerStart, timerStop, type Entry, type EntryKind, type Run, type RunState } from '../domain/runs'
 import { experimentRow } from '../domain/projects'
+import { runDoc } from '../export/document'
+import { ExportButton } from '../export/ExportPanel'
 import { useAction } from '../lib/useAction'
 import { Empty, PageHead } from '../pages/Page'
 import { ModuleView, TypeMark } from '../protocols/ModuleView'
@@ -49,10 +51,10 @@ export function RunPage() {
         </div>
       </>
     )
-  return <RunScreen run={view.run} state={view.state} />
+  return <RunScreen run={view.run} state={view.state} entries={view.entries} />
 }
 
-function RunScreen({ run, state }: { run: Run; state: RunState }) {
+function RunScreen({ run, state, entries }: { run: Run; state: RunState; entries: Entry[] }) {
   const { storage } = useStorage()
   const { canAuthor } = useCanAuthor()
   const { busy, error, run: act } = useAction()
@@ -117,9 +119,12 @@ function RunScreen({ run, state }: { run: Run; state: RunState }) {
         crumb={`${experiment ? `${experiment.code} · ` : ''}${v.name} · v${v.version_no}`}
         title={`Step ${i + 1} of ${steps.length}`}
         actions={
-          <button className="btn" onClick={() => setOutline((o) => !o)} aria-expanded={outline}>
-            {outline ? 'Close outline' : 'Outline'}
-          </button>
+          <span className="actions tight" style={{ paddingTop: 0 }}>
+            <ExportButton make={() => runDoc(run, entries, { experiment: experiment ? `${experiment.code} · ${experiment.name}` : null })} label="Export run" />
+            <button className="btn" onClick={() => setOutline((o) => !o)} aria-expanded={outline}>
+              {outline ? 'Close outline' : 'Outline'}
+            </button>
+          </span>
         }
       />
       <div className="progress" aria-hidden="true">

@@ -148,6 +148,19 @@ export class LocalCache {
   }
 
   /**
+   * Hard delete: the row and anything queued for it are dropped. Only used by
+   * a deliberate purge; ordinary deletes are soft, so other devices learn of
+   * them through the usual sync.
+   */
+  async purge(kind: Kind, id: string) {
+    const tx = this.db.transaction(['records', 'outbox'], 'readwrite')
+    await tx.objectStore('records').delete([kind, id])
+    for (const q of await tx.objectStore('outbox').index('key').getAll([kind, id])) if (q.seq !== undefined) await tx.objectStore('outbox').delete(q.seq)
+    await tx.done
+    this.emit([kind])
+  }
+
+  /**
    * Applies rows from the server. A row with a local change still queued is
    * left alone: the queued change goes up next and wins.
    * Returns the records that changed.
