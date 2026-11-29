@@ -14,6 +14,8 @@ function message(e: unknown): string {
         return 'Confirm your email first. Check your inbox for the link.'
       case 'network':
         return 'No connection. Signing in needs the internet once; after that the app works offline.'
+      case 'signup_disabled':
+        return 'New accounts are by invitation only. Ask the person who runs this Axolotl to add you.'
       case 'rate_limited':
         return 'Too many attempts. Wait a minute and try again.'
       default:
@@ -46,7 +48,7 @@ function Frame({ step, children }: { step?: 0 | 1 | 2; children: ReactNode }) {
 
 // ------------------------------------------------------------------ sign in / up
 
-export function SignInScreen() {
+export function SignInScreen({ allowSignUp = true }: { allowSignUp?: boolean }) {
   const { flow, refresh } = useAuth()
   const [mode, setMode] = useState<'in' | 'up'>('in')
   const [email, setEmail] = useState('')
@@ -86,14 +88,16 @@ export function SignInScreen() {
         <div className="eyebrow signal">Step 1 of 3 · password</div>
         <h1 className="h1">{mode === 'in' ? 'Sign in' : 'Create account'}</h1>
       </div>
-      <div className="seg" role="group" aria-label="Sign in or create account">
-        <button type="button" aria-pressed={mode === 'in'} onClick={() => setMode('in')}>
-          Sign in
-        </button>
-        <button type="button" aria-pressed={mode === 'up'} onClick={() => setMode('up')}>
-          Create account
-        </button>
-      </div>
+      {allowSignUp && (
+        <div className="seg" role="group" aria-label="Sign in or create account">
+          <button type="button" aria-pressed={mode === 'in'} onClick={() => setMode('in')}>
+            Sign in
+          </button>
+          <button type="button" aria-pressed={mode === 'up'} onClick={() => setMode('up')}>
+            Create account
+          </button>
+        </div>
+      )}
       <form className="stack" onSubmit={submit} noValidate>
         <div className="field">
           <label htmlFor="email">Email</label>

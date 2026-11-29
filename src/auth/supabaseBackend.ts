@@ -15,10 +15,12 @@ function mapError(e: unknown): AuthError {
     mfa_challenge_expired: 'invalid_code',
     over_request_rate_limit: 'rate_limited',
     over_email_send_rate_limit: 'rate_limited',
+    signup_disabled: 'signup_disabled',
   }
   if (/Invalid path specified in request URL/i.test(msg)) {
     return new AuthError('unknown', 'The Supabase address in .env.local is wrong. It must be exactly https://<project id>.supabase.co with nothing after it.')
   }
+  if (/signups not allowed/i.test(msg)) return new AuthError('signup_disabled', msg)
   if (err?.code && byCode[err.code]) return new AuthError(byCode[err.code], msg)
   if (err?.name === 'AuthRetryableFetchError' || /fetch|network/i.test(msg)) return new AuthError('network', msg)
   if (err?.status === 429) return new AuthError('rate_limited', msg)

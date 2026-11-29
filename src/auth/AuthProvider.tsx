@@ -1,6 +1,28 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AuthBackend } from './backend'
 import { AuthFlow, type AuthState } from './authFlow'
+import { AuthError } from './backend'
+
+const LAST_KEY = 'axolotl:last-signed-in'
+
+/** Remembers the last fully signed-in state, or forgets it on sign-out. */
+function rememberReady(s: AuthState) {
+  try {
+    if (s.status === 'ready') localStorage.setItem(LAST_KEY, JSON.stringify(s))
+    else if (s.status === 'signed_out') localStorage.removeItem(LAST_KEY)
+  } catch {
+    // storage blocked: offline start just won't be available
+  }
+}
+
+function lastReady(): AuthState | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(LAST_KEY) ?? 'null') as AuthState | null
+    return s?.status === 'ready' ? s : null
+  } catch {
+    return null
+  }
+}
 
 interface AuthCtx {
   state: AuthState | null
@@ -26,11 +48,25 @@ export function AuthProvider({ backend, children }: { backend: AuthBackend; chil
   const refresh = useCallback(async () => {
     if (held.current) return
     try {
-      setState(await flow.state())
-    } catch {
-      setState({ status: 'signed_out' })
+      const next = await flow.state()
+      rememberReady(next)
+      setState(next)
+    } catch (e) {
+      // No connection (e.g. the app opened at the bench, offline, with an
+      // expired access token): stay signed in on this device and work from
+      // the cache. The session is still stored and refreshes once online.
+      const last = lastReady()
+      if (e instanceof AuthError && e.code === 'network' && last) setState(last)
+      else setState({ status: 'signed_out' })
     }
   }, [flow])
+
+  // Back online: check the session properly again.
+  useEffect(() => {
+    const on = () => void refresh()
+    window.addEventListener('online', on)
+    return () => window.removeEventListener('online', on)
+  }, [refresh])
 
   const hold = useCallback(async <T,>(fn: () => Promise<T>) => {
     held.current++
