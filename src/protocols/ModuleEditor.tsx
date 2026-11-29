@@ -12,6 +12,7 @@ import {
   type PlateModule,
 } from '../domain/modules'
 import { PlateGrid } from './PlateGrid'
+import { CalcResultView, OpenCalculator } from '../calc/CalcModule'
 
 type Change = (m: Module) => void
 
@@ -186,7 +187,16 @@ export function ModuleEditor({ m, onChange }: { m: Module; onChange: Change }) {
             <label htmlFor={fid('note')}>Note (optional)</label>
             <input id={fid('note')} className="input sm" value={m.note ?? ''} onChange={(e) => set({ note: e.target.value || undefined })} />
           </div>
-          <p className="hint">The calculator itself opens here once calculators are added. Its result is saved with the run.</p>
+          <CalcResultView result={m.result} calc={m.calc} />
+          <div className="actions tight">
+            <OpenCalculator m={m} label={m.result ? 'Open calculator again' : 'Open calculator'} onResult={(result) => set({ result, inputs: result.inputs, calc: result.calc })} />
+            {m.result && (
+              <button type="button" className="linkbtn" onClick={() => set({ result: undefined })}>
+                Clear result
+              </button>
+            )}
+          </div>
+          <p className="hint">The calculator opens in its own tab. Press “Use these numbers” there and the step shows the result.</p>
         </div>
       )
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { moduleInfo, moduleSummary, type Module, type ChecklistModule, type TableModule, type TimerModule } from '../domain/modules'
+import { moduleInfo, moduleSummary, type CalculatorModule, type Module, type ChecklistModule, type TableModule, type TimerModule } from '../domain/modules'
 import { toExperiment } from '../domain/projects'
 import { clock, closeRun, isOpen, newEntry, remaining, snapshotOf, stepsOf, tableValues, timerStart, timerStop, type EntryKind, type Run, type RunState } from '../domain/runs'
 import { experimentRow } from '../domain/projects'
@@ -9,6 +9,7 @@ import { Empty, PageHead } from '../pages/Page'
 import { ModuleView, TypeMark } from '../protocols/ModuleView'
 import { useCanAuthor, useRecords, useStorage } from '../storage/StorageProvider'
 import { askNotifications, primeAudio } from './alarm'
+import { CalcResultView, OpenCalculator } from '../calc/CalcModule'
 import type { Row } from '../storage/kinds'
 import { useRuns } from './useRuns'
 
@@ -274,9 +275,34 @@ function RunModule({ run, state, step, open, log }: { run: Run; state: RunState;
       return <RunTimer m={step} run={run} state={state} open={open} log={log} />
     case 'table':
       return step.editableAtRun ? <RunTable m={step} state={state} open={open} log={log} /> : <ModuleView m={step} />
+    case 'calculator':
+      return <RunCalculator m={step} run={run} state={state} open={open} log={log} />
     default:
       return <ModuleView m={step} />
   }
+}
+
+/** During a run the calculator opens in its own tab; the result is logged, never overwritten. */
+function RunCalculator({ m, run, state, open, log }: { m: CalculatorModule; run: Run; state: RunState; open: boolean; log: Log }) {
+  const result = state.calcs[m.id] ?? m.result
+  const fromRun = !!state.calcs[m.id]
+  return (
+    <div className="stack-s">
+      <CalcResultView result={result} calc={m.calc} />
+      {m.note && <p className="muted">{m.note}</p>}
+      {fromRun && <p className="hint">Worked out during this run.</p>}
+      {open && (
+        <div className="actions tight">
+          <OpenCalculator
+            m={result ? ({ ...m, result } as CalculatorModule) : m}
+            runId={run.id}
+            label={result ? 'Work it out again' : 'Open calculator'}
+            onResult={(r) => void log('value', m.id, { kind: 'calc', result: r })}
+          />
+        </div>
+      )}
+    </div>
+  )
 }
 
 function RunChecklist({ m, state, open, log }: { m: ChecklistModule; state: RunState; open: boolean; log: Log }) {

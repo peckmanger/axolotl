@@ -33,7 +33,23 @@ export interface PlateModule extends Base {
   wells: Record<string, string>
 }
 export interface ReagentModule extends Base { type: 'reagent'; name: string; amount: string; unit: string; note?: string }
-export interface CalculatorModule extends Base { type: 'calculator'; calc: CalcKind; inputs: Record<string, string>; note?: string }
+export interface CalcSaved {
+  calc: CalcKind
+  /** The inputs behind the result, so the calculator opens where you left it. */
+  inputs: Record<string, unknown>
+  summary: string
+  rows: { label: string; value: string }[]
+  table?: { columns: string[]; rows: string[][]; total?: string[] }
+  savedAt: string
+}
+export interface CalculatorModule extends Base {
+  type: 'calculator'
+  calc: CalcKind
+  inputs: Record<string, unknown>
+  note?: string
+  /** Worked out in the calculator and shown in the step. */
+  result?: CalcSaved
+}
 export interface EquipmentModule extends Base { type: 'equipment'; name: string; leadDays: number; note?: string }
 export interface DayModule extends Base { type: 'day'; label: string; day: number }
 export interface CalloutModule extends Base { type: 'callout'; tone: CalloutTone; body: string }
@@ -62,6 +78,7 @@ export const CALC_KINDS = [
   { id: 'pcr', label: 'PCR master mix' },
   { id: 'gibson', label: 'Gibson assembly' },
   { id: 'master_mix', label: 'Master mix (generic)' },
+  { id: 'medium', label: 'Medium / buffer' },
 ] as const
 export type CalcKind = (typeof CALC_KINDS)[number]['id']
 
@@ -222,7 +239,7 @@ export function moduleSummary(m: Module): string {
     case 'reagent':
       return [m.name || 'Reagent', [m.amount, m.unit].filter(Boolean).join(' ')].filter(Boolean).join(' · ')
     case 'calculator':
-      return t || CALC_KINDS.find((c) => c.id === m.calc)?.label || 'Calculator'
+      return m.result?.summary || t || CALC_KINDS.find((c) => c.id === m.calc)?.label || 'Calculator'
     case 'equipment':
       return `${m.name || 'Equipment'} · book ${m.leadDays} day${m.leadDays === 1 ? '' : 's'} ahead`
     case 'day':

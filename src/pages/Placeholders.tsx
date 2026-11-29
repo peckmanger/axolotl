@@ -52,23 +52,3 @@ export function PlanPage() {
     </>
   )
 }
-
-const CALCS = ['Molarity', 'Dilution', '% solution', 'Agarose gel', 'RCF ↔ RPM', 'SDS-PAGE', 'PCR mix', 'Gibson']
-
-export function CalcPage() {
-  return (
-    <>
-      <PageHead crumb="Calculators" title="Calculators" />
-      <div className="page">
-        <div className="calc-grid">
-          {CALCS.map((c) => (
-            <span key={c}>
-              {c}
-              <span className="tag idle">Soon</span>
-            </span>
-          ))}
-        </div>
-      </div>
-    </>
-  )
-}

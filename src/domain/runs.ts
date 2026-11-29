@@ -1,4 +1,4 @@
-import { groupSteps, type Module, type TableModule } from './modules'
+import { groupSteps, type CalcSaved, type Module, type TableModule } from './modules'
 import { toVersion, versionRow, type ProtocolVersion } from './protocols'
 
 // A run is one execution of a locked protocol version.
@@ -137,11 +137,13 @@ export interface RunState {
   checks: Record<string, boolean[]>
   /** step id → table values entered during the run */
   tables: Record<string, string[][]>
+  /** module id → calculator result worked out during the run */
+  calcs: Record<string, CalcSaved>
   timers: TimerState[]
 }
 
 export function replay(entries: Entry[]): RunState {
-  const s: RunState = { done: new Set(), notes: [], checks: {}, tables: {}, timers: [] }
+  const s: RunState = { done: new Set(), notes: [], checks: {}, tables: {}, calcs: {}, timers: [] }
   const sorted = [...entries].sort((a, b) => a.recorded_at.localeCompare(b.recorded_at) || a.id.localeCompare(b.id))
   for (const e of sorted) {
     const step = e.step_id ?? ''
@@ -163,6 +165,8 @@ export function replay(entries: Entry[]): RunState {
           s.checks[step] = list
         } else if (e.body.kind === 'table' && Array.isArray(e.body.rows)) {
           s.tables[step] = e.body.rows as string[][]
+        } else if (e.body.kind === 'calc' && e.body.result) {
+          s.calcs[step] = e.body.result as CalcSaved
         }
         break
       case 'timer': {
