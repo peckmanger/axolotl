@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Empty, PageHead } from '../pages/Page'
 import { CalcForm } from './CalcForm'
 import { calcDef, CALCULATORS } from './index'
+import { PolymerasesButton } from './Polymerases'
 import { answerCalc, type CalcRequest } from './link'
 import type { CalcResult, Values } from './types'
 
@@ -63,6 +64,7 @@ export function CalcPage() {
       summary: result.summary,
       rows: result.rows.filter((r) => r.strong).map((r) => ({ label: r.label, value: r.value })),
       table: result.table,
+      tables: result.tables,
       savedAt: new Date().toISOString(),
     })
     setSent(true)
@@ -76,11 +78,14 @@ export function CalcPage() {
         crumb={request ? `Calculator for ${request.label}` : 'Calculators'}
         title={def.label}
         actions={
-          !request ? (
-            <Link className="btn" to="/calc">
-              All calculators
-            </Link>
-          ) : undefined
+          <>
+            {def.id === 'pcr' && <PolymerasesButton />}
+            {!request && (
+              <Link className="btn" to="/calc">
+                All calculators
+              </Link>
+            )}
+          </>
         }
       />
       <div className="page wide">

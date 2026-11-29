@@ -50,11 +50,22 @@ export interface ListField extends FieldBase {
 }
 export type Field = NumberField | SelectField | ListField | TextField
 
+export interface CalcTable {
+  /** Shown above the table when a result has more than one. */
+  title?: string
+  columns: string[]
+  rows: string[][]
+  total?: string[]
+  note?: string
+}
+
 export interface CalcResult {
-  /** One line, e.g. "Weigh 0.5 g agarose into 50 ml 1× TAE". */
+  /** One line, e.g. "Weigh 0.5 g agarose into 50 mL 1× TAE". */
   summary: string
   rows: { label: string; value: string; strong?: boolean }[]
-  table?: { columns: string[]; rows: string[][]; total?: string[] }
+  table?: CalcTable
+  /** Further tables, e.g. the master mix and then each tube. */
+  tables?: CalcTable[]
   warnings: string[]
   /** Set when the inputs can't give a sensible answer. */
   error?: string
@@ -73,9 +84,10 @@ export interface CalcDef {
 // ------------------------------------------------------------------ units
 
 export const VOL: Unit[] = [
-  { id: 'l', label: 'l', factor: 1 },
-  { id: 'ml', label: 'ml', factor: 1e-3 },
-  { id: 'ul', label: 'µl', factor: 1e-6 },
+  { id: 'l', label: 'L', factor: 1 },
+  { id: 'ml', label: 'mL', factor: 1e-3 },
+  { id: 'ul', label: 'µL', factor: 1e-6 },
+  { id: 'nl', label: 'nL', factor: 1e-9 },
 ]
 export const MASS: Unit[] = [
   { id: 'g', label: 'g', factor: 1 },
@@ -92,9 +104,9 @@ export const MOLAR: Unit[] = [
 /** Concentrations of mixed kinds; only units of one family can be compared. */
 export const CONC: Unit[] = [
   ...MOLAR.map((u) => ({ ...u, family: 'molar' })),
-  { id: 'mgml', label: 'mg/ml', factor: 1, family: 'mass' },
-  { id: 'ugml', label: 'µg/ml', factor: 1e-3, family: 'mass' },
-  { id: 'ngul', label: 'ng/µl', factor: 1e-3, family: 'mass' },
+  { id: 'mgml', label: 'mg/mL', factor: 1, family: 'mass' },
+  { id: 'ugml', label: 'µg/mL', factor: 1e-3, family: 'mass' },
+  { id: 'ngul', label: 'ng/µL', factor: 1e-3, family: 'mass' },
   { id: 'pct', label: '%', factor: 1, family: 'percent' },
   { id: 'x', label: '×', factor: 1, family: 'fold' },
 ]

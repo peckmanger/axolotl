@@ -21,6 +21,7 @@ export interface CalcAnswer {
   summary: string
   rows: { label: string; value: string }[]
   table?: CalcResult['table']
+  tables?: CalcResult['tables']
   savedAt: string
 }
 

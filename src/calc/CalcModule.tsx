@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { CALC_KINDS, type CalcSaved, type CalculatorModule } from '../domain/modules'
+import { caseOf, ResultTable } from './CalcForm'
 import { calcTarget, calcUrl, onCalcAnswer, openCalculator } from './link'
 import type { Values } from './types'
 
@@ -38,45 +39,15 @@ export function CalcResultView({ result, calc }: { result: CalcSaved | undefined
         <dl className="kv">
           {result.rows.map((r) => (
             <div key={r.label} className="kv-row">
-              <dt>{r.label}</dt>
+              <dt className={caseOf(r.label)}>{r.label}</dt>
               <dd className="num strong big">{r.value}</dd>
             </div>
           ))}
         </dl>
       )}
-      {result.table && (
-        <div className="table-wrap">
-          <table className="tbl">
-            <thead>
-              <tr>
-                {result.table.columns.map((c) => (
-                  <th key={c}>{c}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {result.table.rows.map((r, i) => (
-                <tr key={i}>
-                  {r.map((cell, j) => (
-                    <td key={j} className={j ? 'num' : ''}>
-                      {cell}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-              {result.table.total && (
-                <tr className="total">
-                  {result.table.total.map((cell, j) => (
-                    <td key={j} className={j ? 'num' : ''}>
-                      <strong>{cell}</strong>
-                    </td>
-                  ))}
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      )}
+      {[...(result.table ? [result.table] : []), ...(result.tables ?? [])].map((t, i) => (
+        <ResultTable table={t} key={t.title ?? i} />
+      ))}
       <p className="hint">{name}</p>
     </div>
   )
