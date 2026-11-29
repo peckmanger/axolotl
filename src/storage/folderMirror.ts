@@ -15,6 +15,7 @@ import { sha256, stableStringify } from './stable'
 
 export const FOLDER_DIRS: Record<Kind, string> = {
   projects: 'projects',
+  experiments: 'experiments',
   protocol_versions: 'protocols',
   calendar_events: 'calendar',
   tasks: 'todos',

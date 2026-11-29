@@ -1,34 +1,5 @@
-import { useRecords, useStorage } from '../storage/StorageProvider'
+import { useRecords } from '../storage/StorageProvider'
 import { Empty, PageHead } from './Page'
-
-export function ProtocolsPage() {
-  const { storage } = useStorage()
-  const versions = useRecords('protocol_versions')
-  return (
-    <>
-      <PageHead crumb="Protocols" title="Protocols" />
-      <div className="page">
-        {versions.length === 0 ? (
-          <Empty title="No protocols yet">
-            {storage.role === 'master'
-              ? 'Protocols live as files in your folder under protocols/. The builder comes next.'
-              : 'Locked protocols published from your Mac appear here, ready to run offline.'}
-          </Empty>
-        ) : (
-          <section className="section rule-top">
-            {versions.map((v) => (
-              <div className="row" key={v.id}>
-                <b>v{String(v.data.version_no)}</b>
-                <span className="grow">{String(v.data.name)}</span>
-                <span className={`tag ${v.data.locked ? 'ok' : 'idle'}`}>{v.data.locked ? 'Locked' : 'Draft'}</span>
-              </div>
-            ))}
-          </section>
-        )}
-      </div>
-    </>
-  )
-}
 
 export function LabBookPage() {
   const runs = useRecords('runs')

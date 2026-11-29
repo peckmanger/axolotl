@@ -458,8 +458,10 @@ Supabase → **Authentication** → **URL Configuration**:
 
 ### After an update
 
-When a new version is pushed, the installed app picks it up the next time **all** its windows have
-been closed and it is opened again.
+When a new version is pushed, the app downloads it in the background and shows a black bar
+**A new version of Axolotl is ready** with a **Reload** button. (Versions from before Phase 2
+step 1 don't have that bar yet: close **all** Axolotl windows once and open it again.)
+On the iPhone: swipe Axolotl away in the app switcher and open it again.
 
 ## Part 9 · Optional: test sign-in against your real Supabase
 
@@ -479,6 +481,37 @@ npm run test:live
 **You see** `Tests  1 passed (1)`.
 
 ---
+
+## Part 10 · Installing an update
+
+Each new step arrives as a new `axolotl-app.bundle` in the thread.
+
+1. In Finder → **Downloads**, delete any old `axolotl-app.bundle` (and `axolotl-app (1).bundle`
+   and so on), so the new one keeps its exact name.
+2. Download the new `axolotl-app.bundle` from the thread.
+3. In Terminal:
+
+   ```bash
+   cd ~/axolotl
+   git pull ~/Downloads/axolotl-app.bundle main
+   npm install
+   npm test
+   git push
+   ```
+
+   **You see** after `git pull`: a list of changed files ending in `files changed`. After `npm test`:
+   `Tests  … passed`. After `git push`: lines ending in `main -> main`.
+4. If the update says it has a database change, run that SQL file now (same steps as 5.1, with the
+   file name given in the thread). Each such file is safe to run twice.
+5. GitHub → your repository → **Actions**: wait for the green ✓ (about 2 minutes).
+6. Open Axolotl. Click **Reload** when the black bar appears, or close all its windows and reopen.
+
+| If you see | Do |
+|---|---|
+| `Please commit your changes or stash them before you merge` | You changed a file by hand. Run `git stash`, then the `git pull` line again. |
+| `fatal: Need to specify how to reconcile divergent branches` | Run `git config pull.rebase false` once, then the `git pull` line again. |
+| `does not appear to be a git repository` / `No such file` | The bundle is not in Downloads under exactly `axolotl-app.bundle`. Redo steps 1–2. |
+| `npm test` shows failures | Don't push. Copy the output into the thread. |
 
 ## Quick fixes
 

@@ -4,7 +4,7 @@ import { MemoryAuthBackend } from '../auth/memoryBackend'
 import { createSupabaseAuthBackend } from '../auth/supabaseBackend'
 import { LocalCache } from '../storage/cache'
 import { FolderStore } from '../storage/folder/folderStore'
-import { browserPicker, folderAccessSupported } from '../storage/folder/fsTypes'
+import { browserPicker, folderAccessSupported, type DirHandleLike, type DirectoryPicker } from '../storage/folder/fsTypes'
 import { idbHandleStore } from '../storage/folder/idbHandleStore'
 import { Storage } from '../storage/storage'
 import { MemoryRemote } from '../storage/sync/memoryRemote'
@@ -50,11 +50,25 @@ export function createServices(cfg: Exclude<typeof config, { ok: false }> = conf
     async openStorage(userId) {
       // One cache per user, so switching accounts never mixes data.
       const cache = await LocalCache.open(`lab-companion:${userId}`)
+      const demoFolder = cfg.demo && !isAppleMobile() && typeof navigator.storage?.getDirectory === 'function'
       const folder = new FolderStore(idbHandleStore(cache), {
-        supported: folderAccessSupported() && !isAppleMobile(),
-        picker: browserPicker,
+        supported: demoFolder || (folderAccessSupported() && !isAppleMobile()),
+        picker: demoFolder ? demoPicker : browserPicker,
       })
       return new Storage(cache, folder, remote)
     },
   }
+}
+
+/**
+ * Demo mode: "Choose folder" uses the browser's private file system instead
+ * of a real folder, so the Mac features can be tried without touching iCloud.
+ */
+const demoPicker: DirectoryPicker = async () => {
+  const root = (await navigator.storage.getDirectory()) as unknown as DirHandleLike
+  const dir = (await root.getDirectoryHandle('Axolotl demo', { create: true })) as DirHandleLike & Partial<Pick<DirHandleLike, 'queryPermission'>>
+  if (typeof dir.queryPermission !== 'function') {
+    Object.assign(dir, { queryPermission: async () => 'granted', requestPermission: async () => 'granted' })
+  }
+  return dir as DirHandleLike
 }

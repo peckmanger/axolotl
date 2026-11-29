@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
+import { applyUpdate, onUpdate } from '../lib/update'
 import { useStorage } from '../storage/StorageProvider'
 import { APP_NAME, Mark } from './Brand'
 import { FolderBanner } from './FolderBanner'
@@ -6,6 +8,7 @@ import { SyncLine } from './SyncLine'
 
 export const NAV = [
   { to: '/', label: 'Today', short: 'Today' },
+  { to: '/projects', label: 'Projects', short: 'Proj' },
   { to: '/protocols', label: 'Protocols', short: 'Proto' },
   { to: '/book', label: 'Lab book', short: 'Book' },
   { to: '/plan', label: 'Calendar & to-dos', short: 'Plan' },
@@ -14,6 +17,8 @@ export const NAV = [
 
 export function AppShell() {
   const { storage, folder } = useStorage()
+  const [update, setUpdate] = useState(false)
+  useEffect(() => onUpdate(setUpdate), [])
   return (
     <div className="shell">
       <aside className="side" aria-label="Main navigation">
@@ -43,6 +48,14 @@ export function AppShell() {
         </div>
       </aside>
       <div className="main">
+        {update && (
+          <div className="banner" role="status">
+            <span>A new version of Axolotl is ready</span>
+            <button className="btn primary" onClick={applyUpdate}>
+              Reload
+            </button>
+          </div>
+        )}
         <FolderBanner />
         <Outlet />
       </div>

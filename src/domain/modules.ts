@@ -1,0 +1,234 @@
+// The v1 module set for the protocol builder.
+//
+// A protocol version stores its modules as one JSON document
+// (protocol_versions.modules), so new module types never need a database
+// migration. `schema_version` on the version says how to read old ones.
+
+export const MODULE_SCHEMA_VERSION = 1
+
+export type PlateFormat = 6 | 24 | 96 | 384
+export type CalloutTone = 'warning' | 'note' | 'tip'
+
+interface Base {
+  id: string
+  /** Optional heading shown above the module. */
+  title?: string
+}
+
+export interface TextModule extends Base { type: 'text'; body: string }
+export interface ChecklistModule extends Base { type: 'checklist'; items: string[] }
+export interface TimerModule extends Base { type: 'timer'; label: string; seconds: number; note?: string }
+export interface TableModule extends Base { type: 'table'; columns: string[]; rows: string[][]; editableAtRun: boolean }
+export interface PlateCondition { id: string; name: string; colour: string }
+export interface PlateModule extends Base {
+  type: 'plate'
+  format: PlateFormat
+  conditions: PlateCondition[]
+  /** Well name (A1) → condition id. Wells not listed are empty. */
+  wells: Record<string, string>
+}
+export interface ReagentModule extends Base { type: 'reagent'; name: string; amount: string; unit: string; note?: string }
+export interface CalculatorModule extends Base { type: 'calculator'; calc: CalcKind; inputs: Record<string, string>; note?: string }
+export interface EquipmentModule extends Base { type: 'equipment'; name: string; leadDays: number; note?: string }
+export interface DayModule extends Base { type: 'day'; label: string; day: number }
+export interface CalloutModule extends Base { type: 'callout'; tone: CalloutTone; body: string }
+
+export type Module =
+  | TextModule
+  | ChecklistModule
+  | TimerModule
+  | TableModule
+  | PlateModule
+  | ReagentModule
+  | CalculatorModule
+  | EquipmentModule
+  | DayModule
+  | CalloutModule
+
+export type ModuleType = Module['type']
+
+export const CALC_KINDS = [
+  { id: 'molarity', label: 'Molarity' },
+  { id: 'dilution', label: 'Dilution (C1V1 = C2V2)' },
+  { id: 'percent', label: 'Weight/volume %' },
+  { id: 'agarose', label: 'Agarose gel' },
+  { id: 'rcf', label: 'RCF ↔ RPM' },
+  { id: 'sds_page', label: 'SDS-PAGE gel' },
+  { id: 'pcr', label: 'PCR master mix' },
+  { id: 'gibson', label: 'Gibson assembly' },
+  { id: 'master_mix', label: 'Master mix (generic)' },
+] as const
+export type CalcKind = (typeof CALC_KINDS)[number]['id']
+
+export interface ModuleInfo {
+  type: ModuleType
+  label: string
+  /** One line for the palette. */
+  hint: string
+  /** CSS colour for the small type square. */
+  colour: string
+}
+
+export const MODULE_INFO: ModuleInfo[] = [
+  { type: 'text', label: 'Text', hint: 'Instruction, with **bold** and - lists', colour: 'var(--k-text)' },
+  { type: 'checklist', label: 'Checklist', hint: 'Sub-steps to tick off', colour: 'var(--k-checklist)' },
+  { type: 'timer', label: 'Timer', hint: 'Named duration to start at the bench', colour: 'var(--k-timer)' },
+  { type: 'table', label: 'Table', hint: 'Values, editable during the run', colour: 'var(--k-table)' },
+  { type: 'plate', label: 'Plate', hint: '6 / 24 / 96 / 384 wells with a legend', colour: 'var(--k-plate)' },
+  { type: 'reagent', label: 'Reagent', hint: 'Name and amount', colour: 'var(--k-reagent)' },
+  { type: 'calculator', label: 'Calculator', hint: 'Result saved with the run', colour: 'var(--k-calc)' },
+  { type: 'equipment', label: 'Equipment booking', hint: 'Kit to reserve in advance', colour: 'var(--k-equip)' },
+  { type: 'day', label: 'Day marker', hint: 'Splits the protocol across days', colour: 'var(--k-day)' },
+  { type: 'callout', label: 'Callout', hint: 'Warning, note or tip', colour: 'var(--k-warning)' },
+]
+
+export const moduleInfo = (t: ModuleType) => MODULE_INFO.find((m) => m.type === t)!
+
+/** Colours for plate conditions and project chips. Never the signal orange. */
+export const SWATCHES = ['#00a9cc', '#7b5cff', '#ffb800', '#00875a', '#ff3b30', '#2f6fed', '#e0469a', '#8a6d3b', '#6e6e6e', '#0b0b0b']
+
+const newId = () => crypto.randomUUID()
+
+export function newModule(type: ModuleType, id: string = newId()): Module {
+  switch (type) {
+    case 'text':
+      return { id, type, body: '' }
+    case 'checklist':
+      return { id, type, items: [''] }
+    case 'timer':
+      return { id, type, label: 'Incubate', seconds: 10 * 60 }
+    case 'table':
+      return { id, type, columns: ['Sample', 'Value'], rows: [['', '']], editableAtRun: true }
+    case 'plate':
+      return { id, type, format: 96, conditions: [{ id: newId(), name: 'Condition 1', colour: SWATCHES[0] }], wells: {} }
+    case 'reagent':
+      return { id, type, name: '', amount: '', unit: 'µl' }
+    case 'calculator':
+      return { id, type, calc: 'dilution', inputs: {} }
+    case 'equipment':
+      return { id, type, name: '', leadDays: 1 }
+    case 'day':
+      return { id, type, label: 'Day 1', day: 1 }
+    case 'callout':
+      return { id, type, tone: 'warning', body: '' }
+  }
+}
+
+/** A copy with fresh ids (module and plate conditions), for "Duplicate". */
+export function cloneModule(m: Module): Module {
+  const copy = JSON.parse(JSON.stringify(m)) as Module
+  copy.id = newId()
+  if (copy.type === 'plate') {
+    const map = new Map(copy.conditions.map((c) => [c.id, newId()]))
+    copy.conditions = copy.conditions.map((c) => ({ ...c, id: map.get(c.id)! }))
+    copy.wells = Object.fromEntries(Object.entries(copy.wells).map(([w, c]) => [w, map.get(c) ?? c]))
+  }
+  return copy
+}
+
+// ------------------------------------------------------------------ plates
+
+export const PLATE_SHAPE: Record<PlateFormat, { rows: number; cols: number }> = {
+  6: { rows: 2, cols: 3 },
+  24: { rows: 4, cols: 6 },
+  96: { rows: 8, cols: 12 },
+  384: { rows: 16, cols: 24 },
+}
+
+export const rowLetter = (r: number) => String.fromCharCode(65 + r)
+export const wellName = (r: number, c: number) => `${rowLetter(r)}${c + 1}`
+
+/** Every well name of a plate, row by row. */
+export function plateWells(format: PlateFormat): string[] {
+  const { rows, cols } = PLATE_SHAPE[format]
+  const out: string[] = []
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) out.push(wellName(r, c))
+  return out
+}
+
+/** Wells in the rectangle between two wells (inclusive), for drag-painting. */
+export function wellRange(a: string, b: string): string[] {
+  const parse = (w: string) => ({ r: w.charCodeAt(0) - 65, c: Number(w.slice(1)) - 1 })
+  const p = parse(a)
+  const q = parse(b)
+  const out: string[] = []
+  for (let r = Math.min(p.r, q.r); r <= Math.max(p.r, q.r); r++)
+    for (let c = Math.min(p.c, q.c); c <= Math.max(p.c, q.c); c++) out.push(wellName(r, c))
+  return out
+}
+
+/** Changing format drops wells that no longer exist. */
+export function setPlateFormat(m: PlateModule, format: PlateFormat): PlateModule {
+  const valid = new Set(plateWells(format))
+  return { ...m, format, wells: Object.fromEntries(Object.entries(m.wells).filter(([w]) => valid.has(w))) }
+}
+
+export function wellCounts(m: PlateModule): Record<string, number> {
+  const counts: Record<string, number> = {}
+  for (const c of Object.values(m.wells)) counts[c] = (counts[c] ?? 0) + 1
+  return counts
+}
+
+// ------------------------------------------------------------------ list edits
+
+/** Moves the item at `from` so it ends up before the item that was at index `to` (to may equal length). */
+export function moveItem<T>(list: T[], from: number, to: number): T[] {
+  if (from < 0 || from >= list.length) return list
+  const out = list.slice()
+  const [item] = out.splice(from, 1)
+  const at = to > from ? to - 1 : to
+  out.splice(Math.max(0, Math.min(at, out.length)), 0, item)
+  return out
+}
+
+export function insertAt<T>(list: T[], index: number, item: T): T[] {
+  const out = list.slice()
+  out.splice(Math.max(0, Math.min(index, out.length)), 0, item)
+  return out
+}
+
+// ------------------------------------------------------------------ durations
+
+export function formatDuration(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds))
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  const sec = s % 60
+  if (h) return `${h} h${m ? ` ${m} min` : ''}`
+  if (m) return `${m} min${sec ? ` ${sec} s` : ''}`
+  return `${sec} s`
+}
+
+/** A one-line summary of a module, for outlines and lists. */
+export function moduleSummary(m: Module): string {
+  const t = m.title?.trim()
+  switch (m.type) {
+    case 'text':
+      return t || m.body.split('\n')[0].replace(/[*_#-]/g, '').trim() || 'Text'
+    case 'checklist':
+      return t || `${m.items.filter((i) => i.trim()).length} items`
+    case 'timer':
+      return `${m.label || 'Timer'} · ${formatDuration(m.seconds)}`
+    case 'table':
+      return t || `Table ${m.columns.length} × ${m.rows.length}`
+    case 'plate':
+      return t || `${m.format}-well plate`
+    case 'reagent':
+      return [m.name || 'Reagent', [m.amount, m.unit].filter(Boolean).join(' ')].filter(Boolean).join(' · ')
+    case 'calculator':
+      return t || CALC_KINDS.find((c) => c.id === m.calc)?.label || 'Calculator'
+    case 'equipment':
+      return `${m.name || 'Equipment'} · book ${m.leadDays} day${m.leadDays === 1 ? '' : 's'} ahead`
+    case 'day':
+      return m.label || `Day ${m.day}`
+    case 'callout':
+      return t || m.body.split('\n')[0] || m.tone
+  }
+}
+
+/** Reads a modules array from storage, keeping only modules this version understands. */
+export function readModules(raw: unknown): Module[] {
+  if (!Array.isArray(raw)) return []
+  const types = new Set(MODULE_INFO.map((m) => m.type))
+  return raw.filter((m): m is Module => !!m && typeof m === 'object' && types.has((m as Module).type) && typeof (m as Module).id === 'string')
+}
