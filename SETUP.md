@@ -419,6 +419,7 @@ tick, and an address like `https://wonderful-name-123456.netlify.app`.
 |---|---|
 | Deploy failed, log mentions `Node.js version` or `vite requires` | `NODE_VERSION` is missing. Project configuration → Environment variables → add it → Deploys → **Trigger deploy** → **Deploy site**. |
 | Site opens on the **Connect Supabase** page | An environment variable is missing or misspelt. Fix it, then **Trigger deploy** (variables only apply to new deploys). |
+| "Invalid API key" when signing in on the online app | The Netlify `VITE_SUPABASE_ANON_KEY` is cut off, has quotes/spaces, or belongs to another Supabase project. Paste it again with Supabase's copy button, then **Trigger deploy** → **Clear cache and deploy site**, close every Axolotl window, reopen. |
 | Reloading a page like `/settings` gives "Page not found" | `public/_redirects` is missing from your repo. On GitHub: **Add file** → **Create new file**, name `public/_redirects`, content `/*  /index.html  200`, **Commit changes**. Netlify redeploys by itself. |
 
 ### 8.3 Give it a nicer name (optional)
