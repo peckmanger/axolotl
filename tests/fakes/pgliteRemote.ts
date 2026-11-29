@@ -1,0 +1,68 @@
+import type { Kind, Row } from '../../src/storage/kinds'
+import { RemoteError, type RemoteStore, type ServerRow, type SyncPosition } from '../../src/storage/sync/remote'
+import { as, type Db } from '../db/pg'
+
+// A RemoteStore that talks SQL to PGlite as a signed-in user. It stands in for
+// PostgREST so the sync engine runs against the real schema, triggers and RLS.
+
+function toRemoteError(e: unknown): RemoteError {
+  const err = e as { code?: string; message?: string }
+  return new RemoteError(err.message ?? String(e), false)
+}
+
+export class PgliteRemote implements RemoteStore {
+  online = true
+  constructor(
+    private db: Db,
+    private userId: string,
+  ) {}
+
+  private run<T>(fn: () => Promise<T>) {
+    if (!this.online) return Promise.reject(new RemoteError('Failed to fetch', true))
+    return as(this.db, { user: this.userId, aal: 'aal2' }, fn)
+  }
+
+  private async write(kind: Kind, row: Row, upsert: boolean): Promise<ServerRow> {
+    const cols = [...new Set([...Object.keys(row), 'owner'])]
+    const list = cols.map((c) => `"${c}"`).join(', ')
+    const conflict = upsert
+      ? `on conflict (id) do update set (${list}) = row(${cols.map((c) => `excluded."${c}"`).join(', ')})`
+      : ''
+    const sql = `insert into ${kind} as t (${list}) select ${list} from jsonb_populate_record(null::${kind}, $1::jsonb) ${conflict} returning to_jsonb(t.*) as r`
+    try {
+      const res = await this.run(() => this.db.query<{ r: ServerRow }>(sql, [JSON.stringify({ ...row, owner: this.userId })]))
+      return res.rows[0].r
+    } catch (e) {
+      if (!upsert && (e as { code?: string }).code === '23505') {
+        const existing = await this.run(() => this.db.query<{ r: ServerRow }>(`select to_jsonb(t.*) as r from ${kind} t where id = $1`, [row.id]))
+        if (existing.rows[0]) return existing.rows[0].r
+      }
+      if (e instanceof RemoteError) throw e
+      throw toRemoteError(e)
+    }
+  }
+
+  upsert(kind: Kind, row: Row) {
+    return this.write(kind, row, true)
+  }
+
+  insert(kind: Kind, row: Row) {
+    return this.write(kind, row, false)
+  }
+
+  async changesSince(kind: Kind, after: SyncPosition | null, limit: number): Promise<ServerRow[]> {
+    const where = !after
+      ? 'true'
+      : after.id === ''
+        ? `updated_at >= $1::timestamptz`
+        : `(updated_at > $1::timestamptz or (updated_at = $1::timestamptz and id::text > $2))`
+    const params = after ? [after.updatedAt, after.id, limit] : [null, null, limit]
+    const res = await this.run(() =>
+      this.db.query<{ r: ServerRow }>(
+        `select to_jsonb(t.*) as r from ${kind} t where ${where} and ($1::text is null or true) and ($2::text is null or true) order by updated_at, id::text limit $3`,
+        params,
+      ),
+    )
+    return res.rows.map((x) => x.r)
+  }
+}

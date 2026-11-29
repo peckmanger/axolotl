@@ -1,0 +1,184 @@
+import { as, freshDb, USER_A, USER_B, type Db } from './pg'
+
+// The integrity rules live in Postgres, so they hold whatever the app does.
+// Every test here runs SQL as a signed-in API user against the real migration.
+
+const A2 = { user: USER_A, aal: 'aal2' as const }
+const B2 = { user: USER_B, aal: 'aal2' as const }
+const uuid = () => crypto.randomUUID()
+
+let db: Db
+beforeAll(async () => {
+  db = await freshDb()
+})
+beforeEach(async () => {
+  await db.exec('truncate tasks, run_entries, runs, protocol_versions, projects, calendar_events, mfa_recovery_codes cascade')
+})
+
+const q = (sql: string, params: unknown[] = []) => db.query<Record<string, unknown>>(sql, params)
+
+async function insertTask(who = A2, id = uuid(), title = 'Order FBS') {
+  await as(db, who, () => q(`insert into tasks (id, title) values ($1, $2)`, [id, title]))
+  return id
+}
+
+async function lockedVersion(who = A2) {
+  const id = uuid()
+  await as(db, who, () =>
+    q(`insert into protocol_versions (id, template_id, version_no, name, modules, locked) values ($1, $2, 1, 'Sorbitol sync', '[{"type":"timer","min":10}]', true)`, [id, uuid()]),
+  )
+  return id
+}
+
+describe('row level security', () => {
+  it('each user sees only their own rows', async () => {
+    await insertTask(A2, uuid(), 'A task')
+    await insertTask(B2, uuid(), 'B task')
+    const a = await as(db, A2, () => q('select title from tasks'))
+    const b = await as(db, B2, () => q('select title from tasks'))
+    expect(a.rows).toEqual([{ title: 'A task' }])
+    expect(b.rows).toEqual([{ title: 'B task' }])
+  })
+
+  it('a password-only session (aal1) can read and write nothing', async () => {
+    await insertTask()
+    const A1 = { user: USER_A, aal: 'aal1' as const }
+    expect((await as(db, A1, () => q('select * from tasks'))).rows).toEqual([])
+    await expect(as(db, A1, () => q(`insert into tasks (id, title) values ($1, 'x')`, [uuid()]))).rejects.toThrow(/row-level security/)
+  })
+
+  it('anonymous requests see nothing and cannot write', async () => {
+    await insertTask()
+    await expect(as(db, {}, () => q('select * from tasks'))).rejects.toThrow(/permission denied/)
+    await expect(as(db, {}, () => q(`insert into tasks (id, title) values ($1, 'x')`, [uuid()]))).rejects.toThrow(/permission denied/)
+  })
+
+  it("cannot write a row as someone else, or edit someone else's row", async () => {
+    await expect(as(db, A2, () => q(`insert into tasks (id, owner, title) values ($1, $2, 'spoof')`, [uuid(), USER_B]))).rejects.toThrow(/row-level security/)
+    const bTask = await insertTask(B2)
+    const res = await as(db, A2, () => q(`update tasks set title = 'hijack' where id = $1`, [bTask]))
+    expect(res.affectedRows).toBe(0)
+  })
+
+  it('ownership cannot be moved by an update', async () => {
+    const id = await insertTask()
+    await as(db, A2, () => q(`update tasks set owner = $1 where id = $2`, [USER_B, id])).catch(() => undefined)
+    const row = await q('select owner from tasks where id = $1', [id])
+    expect(row.rows[0].owner).toBe(USER_A)
+  })
+
+  it('API users get no TRUNCATE or other blanket privileges', async () => {
+    const res = await q(`select table_name, privilege_type from information_schema.role_table_grants
+      where grantee in ('anon', 'authenticated') and table_schema = 'public'
+        and privilege_type not in ('SELECT', 'INSERT', 'UPDATE')`)
+    // The only delete: replacing your own recovery codes (RLS: own rows, aal2).
+    expect(res.rows).toEqual([{ table_name: 'mfa_recovery_codes', privilege_type: 'DELETE' }])
+  })
+
+  it('every data table has RLS switched on', async () => {
+    const res = await q(`select relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity`)
+    expect(res.rows).toEqual([])
+  })
+
+  it('reads go through can_read(), ready for sharing later', async () => {
+    const policies = await q(`select tablename, qual from pg_policies where cmd = 'SELECT' and tablename in
+      ('projects','protocol_versions','runs','run_entries','calendar_events','tasks')`)
+    expect(policies.rows).toHaveLength(6)
+    for (const p of policies.rows) expect(String(p.qual)).toContain('can_read(owner)')
+  })
+})
+
+describe('sync columns', () => {
+  it('updated_at is set by the server and moves forward on update', async () => {
+    const id = uuid()
+    await as(db, A2, () => q(`insert into tasks (id, title, updated_at) values ($1, 'x', '2000-01-01')`, [id]))
+    const first = (await q('select updated_at from tasks where id = $1', [id])).rows[0].updated_at as Date
+    expect(first.getFullYear()).toBeGreaterThan(2000)
+    await as(db, A2, () => q(`update tasks set done = true where id = $1`, [id]))
+    const second = (await q('select updated_at from tasks where id = $1', [id])).rows[0].updated_at as Date
+    expect(second.getTime()).toBeGreaterThanOrEqual(first.getTime())
+  })
+
+  it('rows are soft-deleted; hard delete is not allowed', async () => {
+    const id = await insertTask()
+    await expect(as(db, A2, () => q('delete from tasks where id = $1', [id]))).rejects.toThrow(/permission denied/)
+    await as(db, A2, () => q('update tasks set deleted_at = now() where id = $1', [id]))
+    expect((await as(db, A2, () => q('select deleted_at from tasks'))).rows[0].deleted_at).not.toBeNull()
+  })
+})
+
+describe('immutable records', () => {
+  it('a locked protocol version cannot be edited', async () => {
+    const id = await lockedVersion()
+    await expect(as(db, A2, () => q(`update protocol_versions set modules = '[]' where id = $1`, [id]))).rejects.toThrow(/locked/)
+    await expect(as(db, A2, () => q(`update protocol_versions set locked = false where id = $1`, [id]))).rejects.toThrow(/locked/)
+    // Retiring it from the phone's view is allowed.
+    await as(db, A2, () => q(`update protocol_versions set deleted_at = now() where id = $1`, [id]))
+  })
+
+  it('a draft protocol version can be edited until locked', async () => {
+    const id = uuid()
+    await as(db, A2, () => q(`insert into protocol_versions (id, template_id, version_no, name) values ($1, $2, 1, 'Draft')`, [id, uuid()]))
+    await as(db, A2, () => q(`update protocol_versions set name = 'Draft 2', locked = true where id = $1`, [id]))
+    await expect(as(db, A2, () => q(`update protocol_versions set name = 'Draft 3' where id = $1`, [id]))).rejects.toThrow(/locked/)
+  })
+
+  it("a run's protocol snapshot is frozen; status can still move on", async () => {
+    const version = await lockedVersion()
+    const run = uuid()
+    await as(db, A2, () =>
+      q(`insert into runs (id, protocol_version_id, protocol_snapshot, started_at) values ($1, $2, '{"name":"Sorbitol sync"}', now())`, [run, version]),
+    )
+    await expect(as(db, A2, () => q(`update runs set protocol_snapshot = '{"name":"edited"}' where id = $1`, [run]))).rejects.toThrow(/immutable/)
+    await expect(as(db, A2, () => q(`update runs set started_at = now() - interval '1 day' where id = $1`, [run]))).rejects.toThrow(/immutable/)
+    await as(db, A2, () => q(`update runs set status = 'finished', finished_at = now() where id = $1`, [run]))
+    await expect(as(db, A2, () => q(`update runs set status = 'running' where id = $1`, [run]))).rejects.toThrow(/closed/)
+    await expect(as(db, A2, () => q('delete from runs where id = $1', [run]))).rejects.toThrow(/permission denied/)
+  })
+
+  it('a run must start from a locked version', async () => {
+    const draft = uuid()
+    await as(db, A2, () => q(`insert into protocol_versions (id, template_id, version_no, name) values ($1, $2, 1, 'Draft')`, [draft, uuid()]))
+    await expect(
+      as(db, A2, () => q(`insert into runs (id, protocol_version_id, protocol_snapshot, started_at) values ($1, $2, '{}', now())`, [uuid(), draft])),
+    ).rejects.toThrow(/locked protocol version/)
+  })
+
+  it('run entries are append-only', async () => {
+    const run = uuid()
+    const entry = uuid()
+    await as(db, A2, () => q(`insert into runs (id, protocol_snapshot, started_at) values ($1, '{}', now())`, [run]))
+    await as(db, A2, () => q(`insert into run_entries (id, run_id, kind, body, recorded_at) values ($1, $2, 'deviation', '{"text":"spun 6 min"}', now())`, [entry, run]))
+    await expect(as(db, A2, () => q(`update run_entries set body = '{}' where id = $1`, [entry]))).rejects.toThrow(/permission denied/)
+    await expect(as(db, A2, () => q('delete from run_entries where id = $1', [entry]))).rejects.toThrow(/permission denied/)
+    await expect(
+      as(db, B2, () => q(`insert into run_entries (id, run_id, kind, recorded_at) values ($1, $2, 'note', now())`, [uuid(), run])),
+    ).resolves.toBeDefined() // B can only write rows they own…
+    expect((await as(db, A2, () => q('select count(*)::int as n from run_entries'))).rows[0].n).toBe(1) // …and A never sees them
+  })
+})
+
+describe('recovery codes', () => {
+  const hashes = (n: number, seed = 'a') => Array.from({ length: n }, (_, i) => (seed + i.toString(16)).padEnd(64, '0').slice(0, 64))
+
+  it('can be replaced only in an aal2 session', async () => {
+    await expect(as(db, { user: USER_A, aal: 'aal1' }, () => q('select replace_recovery_codes($1)', [hashes(10)]))).rejects.toThrow(/row-level security/)
+    const res = await as(db, A2, () => q('select replace_recovery_codes($1) as n', [hashes(10)]))
+    expect(res.rows[0].n).toBe(10)
+    await as(db, A2, () => q('select replace_recovery_codes($1)', [hashes(10, 'b')]))
+    expect((await q('select count(*)::int as n from mfa_recovery_codes')).rows[0].n).toBe(10)
+  })
+
+  it('refuses fewer than 8 codes and anything that is not a hash', async () => {
+    await expect(as(db, A2, () => q('select replace_recovery_codes($1)', [hashes(3)]))).rejects.toThrow(/at least 8/)
+    await expect(as(db, A2, () => q('select replace_recovery_codes($1)', [Array(10).fill('ABCDE-FGHIJ')]))).rejects.toThrow(/check constraint/)
+  })
+
+  it('users cannot read hashes or mark codes used themselves', async () => {
+    await as(db, A2, () => q('select replace_recovery_codes($1)', [hashes(10)]))
+    await expect(as(db, A2, () => q('select code_hash from mfa_recovery_codes'))).rejects.toThrow(/permission denied/)
+    await expect(as(db, A2, () => q('update mfa_recovery_codes set used_at = null'))).rejects.toThrow(/permission denied/)
+    expect((await as(db, B2, () => q('select count(*)::int as n from mfa_recovery_codes'))).rows[0].n).toBe(0)
+  })
+})

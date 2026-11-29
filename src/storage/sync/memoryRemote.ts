@@ -1,0 +1,69 @@
+import type { Kind, Row } from '../kinds'
+import { RemoteError, type RemoteStore, type ServerRow, type SyncPosition } from './remote'
+
+// An in-memory server with the same rules the Postgres schema enforces:
+// server timestamps, locked protocol versions, immutable run snapshots and
+// append-only run entries. Used by demo mode and by the sync tests.
+export class MemoryRemote implements RemoteStore {
+  tables = new Map<Kind, Map<string, ServerRow>>()
+  online = true
+  private clock = Date.parse('2026-01-01T00:00:00Z')
+
+  private table(kind: Kind) {
+    if (!this.tables.has(kind)) this.tables.set(kind, new Map())
+    return this.tables.get(kind)!
+  }
+
+  private tick(): string {
+    this.clock = Math.max(this.clock + 1, Date.now())
+    return new Date(this.clock).toISOString()
+  }
+
+  private check() {
+    if (!this.online) throw new RemoteError('Failed to fetch', true)
+  }
+
+  async upsert(kind: Kind, row: Row): Promise<ServerRow> {
+    this.check()
+    const t = this.table(kind)
+    const old = t.get(row.id)
+    if (old && kind === 'protocol_versions' && old.locked) {
+      for (const k of ['template_id', 'version_no', 'name', 'modules', 'schema_version', 'locked']) {
+        if (JSON.stringify(old[k]) !== JSON.stringify(row[k])) throw new RemoteError(`protocol version ${row.id} is locked and cannot be changed`, false)
+      }
+    }
+    if (old && kind === 'runs') {
+      for (const k of ['protocol_snapshot', 'protocol_version_id', 'started_at']) {
+        if (JSON.stringify(old[k]) !== JSON.stringify(row[k])) throw new RemoteError(`the protocol snapshot of run ${row.id} is immutable`, false)
+      }
+    }
+    if (kind === 'run_entries') throw new RemoteError('run entries are append-only', false)
+    const now = this.tick()
+    const saved: ServerRow = { ...old, ...row, created_at: old?.created_at ?? now, updated_at: now }
+    t.set(row.id, saved)
+    return structuredClone(saved)
+  }
+
+  async insert(kind: Kind, row: Row): Promise<ServerRow> {
+    this.check()
+    const t = this.table(kind)
+    const old = t.get(row.id)
+    if (old) return structuredClone(old)
+    if (kind === 'run_entries' && !this.table('runs').has(String(row.run_id))) {
+      throw new RemoteError(`run ${String(row.run_id)} does not exist`, false)
+    }
+    const now = this.tick()
+    const saved: ServerRow = { ...row, created_at: now, updated_at: now }
+    t.set(row.id, saved)
+    return structuredClone(saved)
+  }
+
+  async changesSince(kind: Kind, after: SyncPosition | null, limit: number): Promise<ServerRow[]> {
+    this.check()
+    return [...this.table(kind).values()]
+      .filter((r) => !after || r.updated_at > after.updatedAt || (r.updated_at === after.updatedAt && r.id > after.id))
+      .sort((a, b) => (a.updated_at < b.updated_at ? -1 : a.updated_at > b.updated_at ? 1 : a.id < b.id ? -1 : 1))
+      .slice(0, limit)
+      .map((r) => structuredClone(r))
+  }
+}

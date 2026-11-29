@@ -1,0 +1,38 @@
+// The record kinds that sync between devices, and who may write them.
+//
+// Mac folder is the master: it authors protocols, projects, calendar and
+// to-dos. The phone is a run-time view: it reads those, can tick off to-dos
+// and edit calendar entries, and logs runs. Runs and run entries flow up from
+// the phone, and the Mac writes them into the folder.
+
+export const KINDS = ['projects', 'protocol_versions', 'runs', 'run_entries', 'calendar_events', 'tasks'] as const
+export type Kind = (typeof KINDS)[number]
+
+export interface KindRule {
+  /** How writes are sent: upsert (last writer wins) or insert (append-only). */
+  write: 'upsert' | 'insert'
+  /** May the phone (no folder) create or change these? */
+  phoneWritable: boolean
+  /** Authored in the Mac folder: files there are imported and published. */
+  folderAuthored: boolean
+}
+
+export const RULES: Record<Kind, KindRule> = {
+  projects: { write: 'upsert', phoneWritable: false, folderAuthored: true },
+  protocol_versions: { write: 'upsert', phoneWritable: false, folderAuthored: true },
+  runs: { write: 'upsert', phoneWritable: true, folderAuthored: false },
+  run_entries: { write: 'insert', phoneWritable: true, folderAuthored: false },
+  calendar_events: { write: 'upsert', phoneWritable: true, folderAuthored: true },
+  tasks: { write: 'upsert', phoneWritable: true, folderAuthored: true },
+}
+
+/** Columns the server owns. They are never sent up. */
+export const SERVER_COLUMNS = ['owner', 'created_at', 'updated_at'] as const
+
+export type Row = Record<string, unknown> & { id: string }
+
+export function stripServerColumns(row: Record<string, unknown>): Row {
+  const out: Record<string, unknown> = { ...row }
+  for (const c of SERVER_COLUMNS) delete out[c]
+  return out as Row
+}

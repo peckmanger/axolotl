@@ -1,0 +1,9 @@
+node_modules
+dist
+dev-dist
+coverage
+.env.local
+.env.*.local
+*.log
+.DS_Store
+supabase/.temp

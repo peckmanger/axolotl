@@ -1,0 +1,227 @@
+import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
+import { RULES, stripServerColumns, type Kind, type Row } from './kinds'
+
+// The IndexedDB cache every device keeps, so the app works offline.
+//
+//   records  the latest known version of each row, by [kind, id]
+//   outbox   local writes waiting to be sent, in order
+//   meta     small values: sync cursors, the folder handle, mirror hashes
+
+export interface LocalRecord {
+  kind: Kind
+  id: string
+  /** The row as the app sees it, without server columns. */
+  data: Row
+  /** Server updated_at of the last version seen from the server. */
+  serverUpdatedAt: string | null
+  deleted: boolean
+  /** True while a local change is waiting in the outbox. */
+  dirty: boolean
+}
+
+export interface OutboxItem {
+  seq?: number
+  kind: Kind
+  id: string
+  op: 'upsert' | 'insert'
+  row: Row
+  queuedAt: string
+  attempts: number
+  lastError?: string
+  /** Rejected by the server for a reason retrying won't fix. Kept for the user to see. */
+  failed?: boolean
+}
+
+interface Schema extends DBSchema {
+  records: { key: [Kind, string]; value: LocalRecord; indexes: { kind: Kind } }
+  outbox: { key: number; value: OutboxItem; indexes: { key: [Kind, string] } }
+  meta: { key: string; value: unknown }
+}
+
+export class LocalCache {
+  private listeners = new Set<(kinds: Set<Kind>) => void>()
+
+  private constructor(private db: IDBPDatabase<Schema>) {}
+
+  static async open(name = 'lab-companion'): Promise<LocalCache> {
+    const db = await openDB<Schema>(name, 1, {
+      upgrade(db) {
+        const records = db.createObjectStore('records', { keyPath: ['kind', 'id'] })
+        records.createIndex('kind', 'kind')
+        const outbox = db.createObjectStore('outbox', { keyPath: 'seq', autoIncrement: true })
+        outbox.createIndex('key', ['kind', 'id'])
+        db.createObjectStore('meta')
+      },
+    })
+    return new LocalCache(db)
+  }
+
+  close() {
+    this.db.close()
+  }
+
+  /** Called with the kinds that changed after any write or remote apply. */
+  subscribe(listener: (kinds: Set<Kind>) => void) {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+
+  private emit(kinds: Iterable<Kind>) {
+    const set = new Set(kinds)
+    if (set.size) this.listeners.forEach((l) => l(set))
+  }
+
+  async get(kind: Kind, id: string): Promise<LocalRecord | undefined> {
+    return this.db.get('records', [kind, id])
+  }
+
+  async list(kind: Kind, opts: { includeDeleted?: boolean } = {}): Promise<LocalRecord[]> {
+    const all = await this.db.getAllFromIndex('records', 'kind', kind)
+    return opts.includeDeleted ? all : all.filter((r) => !r.deleted)
+  }
+
+  /**
+   * Saves a local change and queues it for the server in one transaction, so
+   * a crash can never leave a change that is saved but not queued.
+   */
+  async write(kind: Kind, row: Row): Promise<LocalRecord> {
+    const data = stripServerColumns(row)
+    const op = RULES[kind].write
+    const tx = this.db.transaction(['records', 'outbox'], 'readwrite')
+    const existing = await tx.objectStore('records').get([kind, data.id])
+    if (op === 'insert' && existing) {
+      tx.done.catch(() => undefined) // the abort below rejects it; that is expected
+      tx.abort()
+      throw new Error(`${kind} ${data.id} is append-only and already exists`)
+    }
+    const record: LocalRecord = {
+      kind,
+      id: data.id,
+      data,
+      serverUpdatedAt: existing?.serverUpdatedAt ?? null,
+      deleted: data.deleted_at != null,
+      dirty: true,
+    }
+    await tx.objectStore('records').put(record)
+
+    // Coalesce: a newer upsert replaces one that has not been tried yet.
+    const outbox = tx.objectStore('outbox')
+    const queued = op === 'upsert' ? await outbox.index('key').getAll([kind, data.id]) : []
+    const replaceable = queued.find((q) => q.attempts === 0 && !q.failed)
+    const item: OutboxItem = { kind, id: data.id, op, row: data, queuedAt: new Date().toISOString(), attempts: 0 }
+    if (replaceable) await outbox.put({ ...item, seq: replaceable.seq })
+    else await outbox.add(item)
+    await tx.done
+    this.emit([kind])
+    return record
+  }
+
+  /** Soft delete: the row stays, with deleted_at set, so other devices learn of it. */
+  async remove(kind: Kind, id: string) {
+    const existing = await this.get(kind, id)
+    if (!existing) return
+    await this.write(kind, { ...existing.data, deleted_at: new Date().toISOString() })
+  }
+
+  /**
+   * Applies rows from the server. A row with a local change still queued is
+   * left alone: the queued change goes up next and wins.
+   * Returns the records that changed.
+   */
+  async applyRemote(kind: Kind, rows: Record<string, unknown>[]): Promise<LocalRecord[]> {
+    const changed: LocalRecord[] = []
+    const tx = this.db.transaction(['records', 'outbox'], 'readwrite')
+    for (const raw of rows) {
+      const data = stripServerColumns(raw)
+      const serverUpdatedAt = String(raw.updated_at)
+      const pending = await tx.objectStore('outbox').index('key').count([kind, data.id])
+      if (pending > 0) continue
+      const existing = await tx.objectStore('records').get([kind, data.id])
+      if (existing && existing.serverUpdatedAt && existing.serverUpdatedAt >= serverUpdatedAt) continue
+      const record: LocalRecord = { kind, id: data.id, data, serverUpdatedAt, deleted: data.deleted_at != null, dirty: false }
+      await tx.objectStore('records').put(record)
+      changed.push(record)
+    }
+    await tx.done
+    this.emit(changed.map((c) => c.kind))
+    return changed
+  }
+
+  // ----------------------------------------------------------- outbox
+
+  async pending(): Promise<OutboxItem[]> {
+    return (await this.db.getAll('outbox')).filter((i) => !i.failed)
+  }
+
+  async failed(): Promise<OutboxItem[]> {
+    return (await this.db.getAll('outbox')).filter((i) => i.failed)
+  }
+
+  async pendingCount(): Promise<number> {
+    return (await this.pending()).length
+  }
+
+  /** The server accepted an item. Stores the server's version of the row. */
+  async acknowledge(seq: number, serverRow: Record<string, unknown>) {
+    const tx = this.db.transaction(['records', 'outbox'], 'readwrite')
+    const item = await tx.objectStore('outbox').get(seq)
+    if (!item) return tx.done
+    await tx.objectStore('outbox').delete(seq)
+    const stillQueued = await tx.objectStore('outbox').index('key').count([item.kind, item.id])
+    const rec = await tx.objectStore('records').get([item.kind, item.id])
+    if (rec) {
+      rec.serverUpdatedAt = String(serverRow.updated_at ?? rec.serverUpdatedAt)
+      if (stillQueued === 0) {
+        rec.dirty = false
+        rec.data = stripServerColumns(serverRow)
+        rec.deleted = rec.data.deleted_at != null
+      }
+      await tx.objectStore('records').put(rec)
+    }
+    await tx.done
+  }
+
+  async markAttempt(seq: number, error: string, permanent: boolean) {
+    const item = await this.db.get('outbox', seq)
+    if (!item) return
+    await this.db.put('outbox', { ...item, attempts: item.attempts + 1, lastError: error, failed: permanent })
+  }
+
+  /** Drops a failed item and lets the server's version of the row win again. */
+  async discardFailed(seq: number) {
+    const item = await this.db.get('outbox', seq)
+    if (!item) return
+    await this.db.delete('outbox', seq)
+    const rec = await this.get(item.kind, item.id)
+    if (rec) await this.db.put('records', { ...rec, dirty: false, serverUpdatedAt: null })
+    this.emit([item.kind])
+  }
+
+  // ----------------------------------------------------------- meta
+
+  async getMeta<T>(key: string): Promise<T | undefined> {
+    return (await this.db.get('meta', key)) as T | undefined
+  }
+
+  async setMeta(key: string, value: unknown) {
+    await this.db.put('meta', value, key)
+  }
+
+  async deleteMeta(key: string) {
+    await this.db.delete('meta', key)
+  }
+
+  /**
+   * Wipes cached data, e.g. on sign-out, so the next user starts clean.
+   * Meta keys in `keep` (such as the remembered folder) survive.
+   */
+  async clearAll(keep: string[] = []) {
+    const tx = this.db.transaction(['records', 'outbox', 'meta'], 'readwrite')
+    const meta = tx.objectStore('meta')
+    for (const key of await meta.getAllKeys()) if (!keep.includes(String(key))) await meta.delete(key)
+    await Promise.all([tx.objectStore('records').clear(), tx.objectStore('outbox').clear(), tx.done])
+    this.emit(Object.keys(RULES) as Kind[])
+  }
+}

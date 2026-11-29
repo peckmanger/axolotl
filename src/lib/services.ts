@@ -1,0 +1,60 @@
+import { createClient } from '@supabase/supabase-js'
+import type { AuthBackend } from '../auth/backend'
+import { MemoryAuthBackend } from '../auth/memoryBackend'
+import { createSupabaseAuthBackend } from '../auth/supabaseBackend'
+import { LocalCache } from '../storage/cache'
+import { FolderStore } from '../storage/folder/folderStore'
+import { browserPicker, folderAccessSupported } from '../storage/folder/fsTypes'
+import { idbHandleStore } from '../storage/folder/idbHandleStore'
+import { Storage } from '../storage/storage'
+import { MemoryRemote } from '../storage/sync/memoryRemote'
+import { createSupabaseRemote, type RemoteStore } from '../storage/sync/remote'
+import { config } from './config'
+
+// Wires the real implementations together: Supabase in production, the
+// in-memory fakes in demo mode.
+
+export interface Services {
+  auth: AuthBackend
+  remote: RemoteStore
+  openStorage(userId: string): Promise<Storage>
+  mode: 'supabase' | 'demo'
+}
+
+/** iPadOS/iOS Safari has no folder access; desktop Chrome and Edge do. */
+const isAppleMobile = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+
+export function createServices(): Services {
+  let auth: AuthBackend
+  let remote: RemoteStore
+  if (config.demo) {
+    auth = new MemoryAuthBackend({
+      storage: {
+        load: () => localStorage.getItem('demo-auth'),
+        save: (v) => localStorage.setItem('demo-auth', v),
+      },
+    })
+    remote = new MemoryRemote()
+  } else {
+    const supabase = createClient(config.supabaseUrl!, config.supabaseAnonKey!, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+    })
+    auth = createSupabaseAuthBackend(supabase)
+    remote = createSupabaseRemote(supabase)
+  }
+
+  return {
+    auth,
+    remote,
+    mode: config.demo ? 'demo' : 'supabase',
+    async openStorage(userId) {
+      // One cache per user, so switching accounts never mixes data.
+      const cache = await LocalCache.open(`lab-companion:${userId}`)
+      const folder = new FolderStore(idbHandleStore(cache), {
+        supported: folderAccessSupported() && !isAppleMobile(),
+        picker: browserPicker,
+      })
+      return new Storage(cache, folder, remote)
+    },
+  }
+}

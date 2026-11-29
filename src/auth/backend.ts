@@ -1,0 +1,68 @@
+// The small slice of an auth server the app needs. Implemented by Supabase in
+// production and by an in-memory server in demo mode and tests.
+
+export type Aal = 'aal1' | 'aal2'
+
+export interface AuthSession {
+  userId: string
+  email: string
+  aal: Aal
+}
+
+export interface TotpFactor {
+  id: string
+  friendlyName: string
+  status: 'verified' | 'unverified'
+}
+
+export interface TotpEnrolment {
+  factorId: string
+  /** otpauth:// URI that authenticator apps understand. */
+  uri: string
+  /** Base32 secret, for typing in by hand. */
+  secret: string
+  /** SVG or PNG data URL of the QR code, when the server provides one. */
+  qrCode?: string
+}
+
+export type AuthErrorCode =
+  | 'invalid_credentials'
+  | 'email_not_confirmed'
+  | 'weak_password'
+  | 'user_exists'
+  | 'invalid_code'
+  | 'invalid_recovery_code'
+  | 'rate_limited'
+  | 'not_signed_in'
+  | 'network'
+  | 'unknown'
+
+export class AuthError extends Error {
+  constructor(
+    public code: AuthErrorCode,
+    message?: string,
+  ) {
+    super(message ?? code)
+    this.name = 'AuthError'
+  }
+}
+
+export interface AuthBackend {
+  signUp(email: string, password: string): Promise<{ needsEmailConfirmation: boolean }>
+  signIn(email: string, password: string): Promise<void>
+  signOut(): Promise<void>
+  getSession(): Promise<AuthSession | null>
+  /** Both verified and unverified TOTP factors for the signed-in user. */
+  listTotpFactors(): Promise<TotpFactor[]>
+  enrollTotp(friendlyName: string): Promise<TotpEnrolment>
+  /** Challenge + verify. On success the session is upgraded to aal2. */
+  verifyTotp(factorId: string, code: string): Promise<void>
+  unenrollFactor(factorId: string): Promise<void>
+  /** Stores hashes of freshly generated recovery codes. Needs aal2. */
+  replaceRecoveryCodes(hashes: string[]): Promise<void>
+  /** Spends a recovery code: removes all TOTP factors so a new one can be enrolled. */
+  redeemRecoveryCode(code: string): Promise<void>
+  remainingRecoveryCodes(): Promise<number>
+  /** Called after any change to the session. Returns an unsubscribe function. */
+  onChange(listener: () => void): () => void
+}

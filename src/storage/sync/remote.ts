@@ -1,0 +1,75 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Kind, Row } from '../kinds'
+
+export type ServerRow = Record<string, unknown> & { id: string; updated_at: string }
+
+/** Keyset position for paging: rows strictly after (updatedAt, id). */
+export interface SyncPosition {
+  updatedAt: string
+  id: string
+}
+
+/** What the sync engine needs from the server. */
+export interface RemoteStore {
+  upsert(kind: Kind, row: Row): Promise<ServerRow>
+  /** Append-only insert. Inserting the same id again must succeed (retries are normal). */
+  insert(kind: Kind, row: Row): Promise<ServerRow>
+  /** Rows after the (updated_at, id) position, ordered by updated_at then id. */
+  changesSince(kind: Kind, after: SyncPosition | null, limit: number): Promise<ServerRow[]>
+}
+
+export class RemoteError extends Error {
+  constructor(
+    message: string,
+    /** Network trouble or an expired token: try again later. Otherwise the server said no. */
+    public retryable: boolean,
+  ) {
+    super(message)
+    this.name = 'RemoteError'
+  }
+}
+
+interface PgError {
+  code?: string
+  message?: string
+  status?: number
+}
+
+function toRemoteError(e: unknown, status?: number): RemoteError {
+  const err = (e ?? {}) as PgError
+  const msg = err.message ?? String(e)
+  const s = status ?? err.status ?? 0
+  const networkish = e instanceof TypeError || /fetch|network|timeout/i.test(msg)
+  const retryable = networkish || s === 0 || s === 401 || s === 408 || s === 429 || s >= 500 || err.code === 'PGRST301'
+  return new RemoteError(msg, retryable)
+}
+
+export function createSupabaseRemote(supabase: SupabaseClient): RemoteStore {
+  return {
+    async upsert(kind, row) {
+      const { data, error, status } = await supabase.from(kind).upsert(row, { onConflict: 'id' }).select().single()
+      if (error) throw toRemoteError(error, status)
+      return data as ServerRow
+    },
+
+    async insert(kind, row) {
+      const { data, error, status } = await supabase.from(kind).insert(row).select().single()
+      if (!error) return data as ServerRow
+      if (error.code === '23505') {
+        // Already there: an earlier attempt reached the server but the reply was lost.
+        const existing = await supabase.from(kind).select().eq('id', row.id).single()
+        if (!existing.error) return existing.data as ServerRow
+      }
+      throw toRemoteError(error, status)
+    },
+
+    async changesSince(kind, after, limit) {
+      let q = supabase.from(kind).select().order('updated_at', { ascending: true }).order('id').limit(limit)
+      if (after && after.id === '') q = q.gte('updated_at', after.updatedAt)
+      else if (after) q = q.or(`updated_at.gt.${after.updatedAt},and(updated_at.eq.${after.updatedAt},id.gt.${after.id})`)
+      const { data, error, status } = await q
+      if (error) throw toRemoteError(error, status)
+      return (data ?? []) as ServerRow[]
+    },
+  }
+}

@@ -1,0 +1,335 @@
+import QRCode from 'qrcode'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { AuthError, type TotpEnrolment } from './backend'
+import { MIN_PASSWORD_LENGTH, passwordProblem } from './authFlow'
+import { useAuth } from './AuthProvider'
+import { APP_NAME, Mark } from '../shell/Brand'
+
+function message(e: unknown): string {
+  if (e instanceof AuthError) {
+    switch (e.code) {
+      case 'invalid_credentials':
+        return 'Email or password is wrong.'
+      case 'email_not_confirmed':
+        return 'Confirm your email first. Check your inbox for the link.'
+      case 'network':
+        return 'No connection. Signing in needs the internet once; after that the app works offline.'
+      case 'rate_limited':
+        return 'Too many attempts. Wait a minute and try again.'
+      default:
+        return e.message
+    }
+  }
+  return e instanceof Error ? e.message : String(e)
+}
+
+function Frame({ step, children }: { step?: 0 | 1 | 2; children: ReactNode }) {
+  return (
+    <main className="auth">
+      <div className="auth-card">
+        <div className="auth-brand">
+          <Mark />
+          {APP_NAME}
+        </div>
+        {step !== undefined && (
+          <div className="steps" aria-hidden="true">
+            {[0, 1, 2].map((i) => (
+              <i key={i} className={i < step ? 'd' : i === step ? 'c' : ''} />
+            ))}
+          </div>
+        )}
+        {children}
+      </div>
+    </main>
+  )
+}
+
+// ------------------------------------------------------------------ sign in / up
+
+export function SignInScreen() {
+  const { flow, refresh } = useAuth()
+  const [mode, setMode] = useState<'in' | 'up'>('in')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [info, setInfo] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    setError(null)
+    setInfo(null)
+    setBusy(true)
+    try {
+      if (mode === 'up') {
+        const { needsEmailConfirmation } = await flow.signUp(email, password)
+        if (needsEmailConfirmation) {
+          setInfo('Account created. Open the confirmation link we emailed you, then sign in.')
+          setMode('in')
+        }
+      } else {
+        await flow.signIn(email, password)
+      }
+      await refresh()
+    } catch (err) {
+      setError(message(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const weak = mode === 'up' && password.length > 0 ? passwordProblem(password) : null
+
+  return (
+    <Frame step={0}>
+      <div>
+        <div className="eyebrow signal">Step 1 of 3 · password</div>
+        <h1 className="h1">{mode === 'in' ? 'Sign in' : 'Create account'}</h1>
+      </div>
+      <div className="seg" role="group" aria-label="Sign in or create account">
+        <button type="button" aria-pressed={mode === 'in'} onClick={() => setMode('in')}>
+          Sign in
+        </button>
+        <button type="button" aria-pressed={mode === 'up'} onClick={() => setMode('up')}>
+          Create account
+        </button>
+      </div>
+      <form className="stack" onSubmit={submit} noValidate>
+        <div className="field">
+          <label htmlFor="email">Email</label>
+          <input id="email" className="input" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor="password">Password</label>
+          <input
+            id="password"
+            className="input"
+            type="password"
+            autoComplete={mode === 'in' ? 'current-password' : 'new-password'}
+            required
+            minLength={mode === 'up' ? MIN_PASSWORD_LENGTH : undefined}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+          {mode === 'up' && <p className="hint">{weak ?? `At least ${MIN_PASSWORD_LENGTH} characters, with letters and a number.`}</p>}
+        </div>
+        {error && <p className="error" role="alert">{error}</p>}
+        {info && <p className="notice" role="status">{info}</p>}
+        <button className="btn primary block" disabled={busy || !email || !password || Boolean(weak)}>
+          {busy ? 'Working…' : mode === 'in' ? 'Sign in' : 'Create account'}
+        </button>
+      </form>
+      <p className="hint">Two-factor sign-in with an authenticator app is required. You set it up next.</p>
+    </Frame>
+  )
+}
+
+// ------------------------------------------------------------------ TOTP enrolment
+
+function useQr(enrolment: TotpEnrolment | null) {
+  const [src, setSrc] = useState<string | null>(null)
+  useEffect(() => {
+    if (!enrolment) return
+    if (enrolment.qrCode) {
+      setSrc(enrolment.qrCode.startsWith('data:') ? enrolment.qrCode : `data:image/svg+xml;utf8,${encodeURIComponent(enrolment.qrCode)}`)
+      return
+    }
+    void QRCode.toDataURL(enrolment.uri, { margin: 0, width: 336, errorCorrectionLevel: 'M' }).then(setSrc)
+  }, [enrolment])
+  return src
+}
+
+export function RecoveryCodesScreen({ codes }: { codes: string[] }) {
+  const { state, setRecoveryCodes } = useAuth()
+  const [saved, setSaved] = useState(false)
+  const email = state && 'session' in state ? state.session.email : ''
+  const text = `${APP_NAME} recovery codes for ${email}\nEach code works once. Keep them somewhere safe and offline.\n\n${codes.join('\n')}\n`
+  return (
+    <Frame step={2}>
+      <div>
+        <div className="eyebrow signal">Recovery codes</div>
+        <h1 className="h1">Save these codes</h1>
+      </div>
+      <p className="hint" style={{ color: 'var(--ink)', fontSize: 14 }}>
+        If you lose your phone, one of these codes lets you back in. Each works once. They are not shown again, and any older codes no longer work.
+      </p>
+      <ul className="codes" aria-label="Recovery codes">
+        {codes.map((c) => (
+          <li key={c}>{c}</li>
+        ))}
+      </ul>
+      <div className="actions" style={{ paddingTop: 0 }}>
+        <a className="btn" download="axolotl-recovery-codes.txt" href={`data:text/plain;charset=utf-8,${encodeURIComponent(text)}`}>
+          Download .txt
+        </a>
+        <button className="btn" type="button" onClick={() => void navigator.clipboard?.writeText(text)}>
+          Copy
+        </button>
+      </div>
+      <label className="check">
+        <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} />
+        I have saved my recovery codes somewhere safe.
+      </label>
+      <button className="btn primary block" disabled={!saved} onClick={() => setRecoveryCodes(null)}>
+        Continue
+      </button>
+    </Frame>
+  )
+}
+
+export function EnrolScreen() {
+  const { flow, refresh, setRecoveryCodes, hold } = useAuth()
+  const [enrolment, setEnrolment] = useState<TotpEnrolment | null>(null)
+  const [code, setCode] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const started = useRef(false)
+  const qr = useQr(enrolment)
+
+  useEffect(() => {
+    if (started.current) return
+    started.current = true
+    flow.startEnrolment().then(setEnrolment, (e) => setError(message(e)))
+  }, [flow])
+
+  async function verify(e: FormEvent) {
+    e.preventDefault()
+    if (!enrolment) return
+    setBusy(true)
+    setError(null)
+    try {
+      setRecoveryCodes(await hold(() => flow.finishEnrolment(enrolment.factorId, code)))
+      await refresh()
+    } catch (err) {
+      setError(message(err))
+      setCode('')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Frame step={1}>
+      <div>
+        <div className="eyebrow signal">Step 2 of 3 · authenticator</div>
+        <h1 className="h1">Set up two-factor sign-in</h1>
+      </div>
+      <p className="hint" style={{ color: 'var(--ink)', fontSize: 14 }}>
+        Scan this with an authenticator app (Apple Passwords, 1Password, Google Authenticator…), then type the 6-digit code it shows.
+      </p>
+      {enrolment ? (
+        <div className="qr">
+          {qr && <img src={qr} alt="QR code for your authenticator app" />}
+          <div className="field" style={{ flex: 1, minWidth: 180 }}>
+            <label>Or enter this key by hand</label>
+            <div className="secret mono" data-testid="totp-secret">
+              {enrolment.secret}
+            </div>
+          </div>
+        </div>
+      ) : (
+        !error && <p className="hint">Preparing…</p>
+      )}
+      <form className="stack" onSubmit={verify}>
+        <div className="field">
+          <label htmlFor="code">6-digit code</label>
+          <input
+            id="code"
+            className="input code"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={7}
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/[^\d ]/g, ''))}
+          />
+        </div>
+        {error && <p className="error" role="alert">{error}</p>}
+        <button className="btn primary block" disabled={busy || !enrolment || code.replace(/\D/g, '').length !== 6}>
+          {busy ? 'Checking…' : 'Verify and turn on'}
+        </button>
+      </form>
+      <button className="linkbtn" type="button" onClick={() => void flow.signOut().then(refresh)}>
+        Sign out
+      </button>
+    </Frame>
+  )
+}
+
+// ------------------------------------------------------------------ TOTP challenge
+
+export function ChallengeScreen({ factorId }: { factorId: string }) {
+  const { flow, refresh } = useAuth()
+  const [useRecovery, setUseRecovery] = useState(false)
+  const [code, setCode] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      if (useRecovery) await flow.useRecoveryCode(code)
+      else await flow.verify(factorId, code)
+      await refresh()
+    } catch (err) {
+      setError(message(err))
+      setCode('')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Frame step={1}>
+      <div>
+        <div className="eyebrow signal">Step 2 of 2 · {useRecovery ? 'recovery code' : 'authenticator'}</div>
+        <h1 className="h1">{useRecovery ? 'Use a recovery code' : 'Enter your code'}</h1>
+      </div>
+      <p className="hint" style={{ color: 'var(--ink)', fontSize: 14 }}>
+        {useRecovery
+          ? 'Type one of the codes you saved when you set up two-factor sign-in. It removes the lost authenticator, and you set up a new one next.'
+          : 'Open your authenticator app and type the 6-digit code for Axolotl.'}
+      </p>
+      <form className="stack" onSubmit={submit}>
+        <div className="field">
+          <label htmlFor="code">{useRecovery ? 'Recovery code' : '6-digit code'}</label>
+          {useRecovery ? (
+            <input id="code" className="input mono" autoComplete="off" autoCapitalize="characters" value={code} onChange={(e) => setCode(e.target.value)} placeholder="XXXXX-XXXXX" />
+          ) : (
+            <input
+              id="code"
+              className="input code"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={7}
+              autoFocus
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/[^\d ]/g, ''))}
+            />
+          )}
+        </div>
+        {error && <p className="error" role="alert">{error}</p>}
+        <button className="btn primary block" disabled={busy || (!useRecovery && code.replace(/\D/g, '').length !== 6) || (useRecovery && code.trim().length < 10)}>
+          {busy ? 'Checking…' : useRecovery ? 'Use recovery code' : 'Verify'}
+        </button>
+      </form>
+      <div className="actions" style={{ justifyContent: 'space-between', paddingTop: 0 }}>
+        <button
+          className="linkbtn"
+          type="button"
+          onClick={() => {
+            setUseRecovery(!useRecovery)
+            setCode('')
+            setError(null)
+          }}
+        >
+          {useRecovery ? 'Use authenticator code' : 'Lost your phone? Use a recovery code'}
+        </button>
+        <button className="linkbtn" type="button" onClick={() => void flow.signOut().then(refresh)}>
+          Sign out
+        </button>
+      </div>
+    </Frame>
+  )
+}
