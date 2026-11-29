@@ -41,14 +41,3 @@ export function LabBookPage() {
     </>
   )
 }
-
-export function PlanPage() {
-  return (
-    <>
-      <PageHead crumb="Plan" title="Calendar & to-dos" />
-      <div className="page">
-        <Empty title="Coming in phase 2">Day and week views with project colours, recurring events and reminders.</Empty>
-      </div>
-    </>
-  )
-}

@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { groupSteps, moduleSummary } from '../domain/modules'
-import { allFolders, allTags, filterTemplates, newProtocol, nextDraft, versionRow, type ProtocolVersion, type Template } from '../domain/protocols'
+import { allFolders, allTags, filterTemplates, newProtocol, duplicateProtocol, nextDraft, versionRow, type ProtocolVersion, type Template } from '../domain/protocols'
 import { useAction } from '../lib/useAction'
 import { protocolDoc } from '../export/document'
 import { ExportButton } from '../export/ExportPanel'
@@ -164,6 +164,16 @@ export function ProtocolPage() {
       await storage.save('protocol_versions', versionRow(d))
       setParams({}, { replace: true })
     })
+  // A variant: a protocol of its own, starting as a copy of what is on screen.
+  const duplicate = () =>
+    run(async () => {
+      const name = prompt('Name for the copy', `${shown.name} (copy)`)
+      if (name === null) return
+      const copy = duplicateProtocol(shown, name)
+      await storage.save('protocol_versions', versionRow(copy))
+      navigate(`/protocols/${copy.template_id}`)
+    })
+
   const deleteAll = () => {
     if (!confirm(`Delete “${t.latest.name}” and all ${t.versions.length} versions? Runs already done keep their own copy.`)) return
     void run(async () => {
@@ -192,6 +202,11 @@ export function ProtocolPage() {
                 }
               >
                 Run v{shown.version_no}
+              </button>
+            )}
+            {canAuthor && (
+              <button className="btn" onClick={() => void duplicate()} disabled={busy}>
+                Duplicate
               </button>
             )}
             {canAuthor && !t.draft && (

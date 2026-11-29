@@ -1,5 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { startTheme } from './lib/theme'
 import { registerSW } from 'virtual:pwa-register'
 import '@fontsource/inter/latin-400.css'
 import '@fontsource/inter/latin-500.css'
@@ -18,6 +19,9 @@ const updateSW = registerSW({
   immediate: true,
   onNeedRefresh: () => updateReady(() => updateSW(true)),
 })
+
+// Before the first paint, so a dark device never flashes white.
+startTheme()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

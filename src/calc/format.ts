@@ -5,11 +5,10 @@
 // Never "ML" for microlitres — the app used to uppercase labels, which turns
 // "µ" into a capital Mu that looks exactly like an M.
 
-/** Thousands separators, so a master mix reads 1,200 µL rather than 1200. */
-const group = (s: string) => {
-  const [a, b] = s.split('.')
-  return a.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (b ? `.${b}` : '')
-}
+import { group, parseNumber } from '../lib/numbers'
+
+// Grouping and parsing follow the setting in Settings, so what the
+// calculators print and what they accept are always the same shape.
 
 export function sig(x: number, digits = 3): string {
   if (!Number.isFinite(x)) return '—'
@@ -90,12 +89,5 @@ export const mmss = (seconds: number) => {
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
 }
 
-/** Parses user input: accepts "1,5" and "1.5", ignores spaces. NaN when empty or not a number. */
-export function num(v: unknown): number {
-  if (typeof v === 'number') return v
-  if (typeof v !== 'string') return NaN
-  const t = v.trim().replace(/\s/g, '')
-  // "1,234.5" is a grouped number; "1,5" is a decimal comma.
-  const cleaned = /^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(t) ? t.replace(/,/g, '') : t.replace(',', '.')
-  return cleaned === '' ? NaN : Number(cleaned)
-}
+/** Reads what the user typed, in whichever number style they have chosen. */
+export const num = (v: unknown): number => parseNumber(v)
