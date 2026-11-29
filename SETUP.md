@@ -20,8 +20,8 @@ Time needed: about 45 minutes.
 | 4 | Create the Supabase project | real accounts and sync |
 | 5 | Load the database and the recovery-code function into Supabase | real accounts and sync |
 | 6 | Add your Supabase address and key, and sign in for real | using the app on the Mac |
-| 7 | Install Axolotl as an app on the Mac | everyday use on the Mac |
-| 8 | Hosting for the iPhone | **not decided yet** (GitHub Pages or Netlify) |
+| 7 | Install a local copy as an app (optional, skip it) | testing only |
+| 8 | Put it online with Netlify, install on Mac and iPhone | everyday use |
 
 ---
 
@@ -124,8 +124,7 @@ press **Control + C** to stop it.
 
 1. Go to **https://github.com/new** (signed in).
 2. **Repository name**: `axolotl`
-3. **Public** or **Private**: your choice. There are no secrets in the code.
-   (If you later host on GitHub Pages with a free account, the repo must be **Public**.)
+3. **Public** or **Private**: your choice. There are no secrets in the code. Netlify works with both.
 4. Leave **Add a README file** unticked, **.gitignore** = None, **license** = None.
    The repository must be completely empty.
 5. Click **Create repository**.
@@ -369,27 +368,96 @@ Axolotl opens in its own window and appears in Launchpad and the Dock (right-cli
 Keep in Dock). After restarting Chrome, the app may show an orange bar asking to **Allow access**
 to your folder again. That is Chrome's rule; click it.
 
-Note: this installed copy needs `npm run preview` to be running. Once the app is hosted
-(Part 8), install it from the hosted address instead and you won't need Terminal at all.
+Note: this installed copy only works while `npm run preview` runs in Terminal. **You can skip
+this part** and go straight to Part 8, which installs the online version instead.
 
 ---
 
-## Part 8 · Hosting for the iPhone (not decided yet)
+## Part 8 · Put Axolotl online with Netlify (Mac app and iPhone)
 
-The iPhone needs Axolotl at a real `https://` address. Two free options:
+Once this is done, Axolotl lives at an address like `https://axolotl-paul.netlify.app`.
+You install it from there on the Mac **and** the iPhone, and you no longer need Terminal
+running. Every `git push` to GitHub updates it automatically within a minute or two.
 
-| | **GitHub Pages** | **Netlify** |
-|---|---|---|
-| Address | `https://YOURNAME.github.io/axolotl/` | `https://something.netlify.app` |
-| Repo must be | **Public** on a free GitHub plan (private needs GitHub Pro) | public or private |
-| Extra account | none | a Netlify account (sign in with GitHub) |
-| Updates | automatic on every `git push` | automatic on every `git push` |
+### 8.1 Let Netlify read your GitHub repo
 
-Tell me which one and I'll add the exact steps here. Either way the last steps are the same:
-add the address to Supabase → Authentication → **URL Configuration** → *Redirect URLs*, and on
-the iPhone open it in **Safari** → Share → **Add to Home Screen**.
+1. In Netlify, go to your team's **Projects** page (Netlify calls a site a "project"; older screens say "Sites").
+2. Click **Add new project** → **Import an existing project**.
+3. Under *Connect to Git provider*, click **GitHub**.
+4. A GitHub window opens: **Authorize Netlify**.
+5. Netlify then lists repositories. If `axolotl` isn't listed, click **Configure the Netlify app on GitHub**
+   (link under the list) → choose your account → under *Repository access* pick
+   **Only select repositories** → select `axolotl` → **Save** (or **Install**). You return to Netlify
+   and `axolotl` now appears. Click it.
 
----
+### 8.2 Build settings
+
+On the *Review configuration* page:
+
+| Field | Value |
+|---|---|
+| Branch to deploy | `main` |
+| Base directory | leave empty |
+| Build command | `npm run build` |
+| Publish directory | `dist` |
+| Functions directory | leave as is |
+
+Then click **Add environment variables** (on the same page) and add three, one per row:
+
+| Key | Value |
+|---|---|
+| `VITE_SUPABASE_URL` | `https://abcdefghijklmnopqrst.supabase.co` (same as in `.env.local`) |
+| `VITE_SUPABASE_ANON_KEY` | your publishable key (same as in `.env.local`) |
+| `NODE_VERSION` | `22` |
+
+Never add the secret / service_role key here.
+
+Click **Deploy axolotl**. The deploy takes 1–2 minutes. **You see** *Published* with a green
+tick, and an address like `https://wonderful-name-123456.netlify.app`.
+
+| If you see | Do |
+|---|---|
+| Deploy failed, log mentions `Node.js version` or `vite requires` | `NODE_VERSION` is missing. Project configuration → Environment variables → add it → Deploys → **Trigger deploy** → **Deploy site**. |
+| Site opens on the **Connect Supabase** page | An environment variable is missing or misspelt. Fix it, then **Trigger deploy** (variables only apply to new deploys). |
+| Reloading a page like `/settings` gives "Page not found" | `public/_redirects` is missing from your repo. On GitHub: **Add file** → **Create new file**, name `public/_redirects`, content `/*  /index.html  200`, **Commit changes**. Netlify redeploys by itself. |
+
+### 8.3 Give it a nicer name (optional)
+
+**Project configuration** → **General** → *Project details* → **Change project name** →
+e.g. `axolotl-paul` → **Save**. The address becomes `https://axolotl-paul.netlify.app`.
+Do this **before** 8.4, because Supabase needs the final address.
+
+### 8.4 Tell Supabase the new address
+
+Supabase → **Authentication** → **URL Configuration**:
+
+1. **Site URL**: change to your Netlify address, e.g. `https://axolotl-paul.netlify.app` → **Save**.
+2. **Redirect URLs** → **Add URL** → `https://axolotl-paul.netlify.app/**` → **Save**.
+   Keep the `localhost` entries; they don't hurt.
+
+This makes the confirmation and password emails open the online app.
+
+### 8.5 Install on the Mac (no Terminal needed)
+
+1. Open your Netlify address in **Chrome**.
+2. Sign in with your email, password and authenticator code. (The online app is a separate
+   "site" from `localhost`, so it asks you to sign in again once.)
+3. Click **Choose folder** and pick the **same** iCloud folder as before. Axolotl recognises it
+   and carries on with it.
+4. Install it: the install icon at the right end of the address bar, or ⋮ → **Cast, save and share**
+   → **Install page as app…** → **Install**.
+5. If you installed the `localhost` version in Part 7, remove it: open it, ⋮ (top right of its
+   window) → **Uninstall Axolotl**.
+
+From now on open Axolotl from Launchpad or the Dock. Terminal is only needed when you're
+trying out changes before pushing them.
+
+### 8.6 Install on the iPhone
+
+1. Open your Netlify address in **Safari** (not Chrome; only Safari can add web apps to the Home Screen properly).
+2. Tap **Share** (square with an arrow) → scroll → **Add to Home Screen** → **Add**.
+3. Open Axolotl from the Home Screen and sign in with your password and authenticator code.
+4. **More** (bottom right) → *Storage & security* should say *Phone · run-time view*.
 
 ## Part 9 · Optional: test sign-in against your real Supabase
 
