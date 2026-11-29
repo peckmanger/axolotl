@@ -55,7 +55,7 @@ export function Gate({ services }: { services: Services }) {
   if (recoveryCodes) return <RecoveryCodesScreen codes={recoveryCodes} />
   switch (state.status) {
     case 'signed_out':
-      return <SignInScreen />
+      return <SignInScreen allowSignUp={services.mode === 'demo' || import.meta.env.VITE_ALLOW_SIGNUP === '1'} />
     case 'enrol_mfa':
       return <EnrolScreen />
     case 'challenge_mfa':

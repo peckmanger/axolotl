@@ -513,6 +513,24 @@ Each new step arrives as a new `axolotl-app.bundle` in the thread.
 | `does not appear to be a git repository` / `No such file` | The bundle is not in Downloads under exactly `axolotl-app.bundle`. Redo steps 1–2. |
 | `npm test` shows failures | Don't push. Copy the output into the thread. |
 
+## Part 11 · Who can have an account
+
+The live app has no **Create account** button. To make sure nobody can sign up through Supabase
+directly either, switch sign-ups off there:
+
+1. supabase.com → your project → left sidebar **Authentication**.
+2. Under *Configuration*, click **Sign In / Providers**.
+3. In **User Signups**, turn **Allow new users to sign up** off → **Save changes**.
+
+**Check for strangers:** Authentication → **Users**. Every row should be you. To remove someone,
+click **…** at the end of their row → **Delete user** → confirm. Their rows in every Axolotl table
+are deleted with them.
+
+**Adding a labmate later:** Authentication → **Users** → **Add user** → **Create new user** → enter
+their email and a temporary password, tick **Auto Confirm User** → **Create user**. Give them the
+password; on first sign-in the app asks them to set up their authenticator. They only ever see
+their own data.
+
 ## Quick fixes
 
 | You see | Do |

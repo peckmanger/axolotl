@@ -35,6 +35,7 @@ export type AuthErrorCode =
   | 'rate_limited'
   | 'not_signed_in'
   | 'network'
+  | 'signup_disabled'
   | 'unknown'
 
 export class AuthError extends Error {
