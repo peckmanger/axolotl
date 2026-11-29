@@ -56,3 +56,18 @@ describe('sign-up switched off', () => {
     expect(screen.queryByRole('button', { name: 'Create account' })).toBeNull()
   })
 })
+
+describe('why am I signing in again?', () => {
+  afterEach(() => localStorage.clear())
+  it('notes an unexpected sign-out, but not a deliberate one', async () => {
+    const { noteState, forgetSignIn, signInReason } = await import('../../src/lib/authMemory')
+    noteState(READY as never)
+    noteState({ status: 'signed_out' })
+    expect(signInReason()).toMatch(/no saved sign-in/)
+    noteState(READY as never)
+    expect(signInReason()).toBeNull()
+    forgetSignIn()
+    noteState({ status: 'signed_out' })
+    expect(signInReason()).toBeNull()
+  })
+})

@@ -13,6 +13,7 @@ import { CalcPage, LabBookPage, PlanPage } from './pages/Placeholders'
 import { ExperimentPage, ProjectPage, ProjectsPage } from './projects/ProjectsPages'
 import { ProtocolPage, ProtocolsPage } from './protocols/ProtocolPages'
 import { SettingsPage } from './pages/SettingsPage'
+import { RunPage } from './runs/RunPage'
 
 function SignedIn({ services, userId }: { services: Services; userId: string }) {
   const [storage, setStorage] = useState<Storage | null>(null)
@@ -38,6 +39,7 @@ function SignedIn({ services, userId }: { services: Services; userId: string }) 
             <Route path="protocols" element={<ProtocolsPage />} />
             <Route path="protocols/:templateId" element={<ProtocolPage />} />
             <Route path="book" element={<LabBookPage />} />
+            <Route path="runs/:id" element={<RunPage />} />
             <Route path="plan" element={<PlanPage />} />
             <Route path="calc" element={<CalcPage />} />
             <Route path="settings" element={<SettingsPage />} />

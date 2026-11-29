@@ -18,6 +18,9 @@ import { groupTemplates, toVersion } from '../domain/protocols'
 import { useAction } from '../lib/useAction'
 import { Empty, PageHead } from '../pages/Page'
 import { useCanAuthor, useRecords, useStorage } from '../storage/StorageProvider'
+import { isOpen } from '../domain/runs'
+import { useRuns } from '../runs/useRuns'
+import { startRun } from '../runs/startRun'
 
 const today = () => new Date().toISOString().slice(0, 10)
 const fmtDate = (d: string | null) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '')
@@ -317,6 +320,7 @@ export function ExperimentPage() {
   const navigate = useNavigate()
   const x = experiments.find((e) => e.id === id)
   const project = x && projects.find((p) => p.id === x.project_id)
+  const runs = useRuns().filter((r) => r.run.experiment_ref === id)
 
   if (!x)
     return (
@@ -360,9 +364,31 @@ export function ExperimentPage() {
           ) : (
             <div className="row muted">No protocol chosen.</div>
           )}
-          <p className="hint" style={{ paddingTop: 8 }}>
-            Running it at the bench, with a frozen copy of the protocol, comes in the next update.
-          </p>
+          {runs.map(({ run, state }) => (
+            <Link className="row link" key={run.id} to={`/runs/${run.id}`}>
+              <span className="grow">
+                Run {new Date(run.started_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · v{String(run.protocol_snapshot.version_no)}
+              </span>
+              <span className="muted num">{state.done.size} done</span>
+              <span className={`tag ${isOpen(run) ? 'live' : run.status === 'finished' ? 'ok' : 'warn'}`}>{run.status}</span>
+            </Link>
+          ))}
+          {template?.runnable && (
+            <div className="actions">
+              <button
+                className="btn primary"
+                disabled={busy}
+                onClick={() =>
+                  void run(async () => {
+                    const r = await startRun(storage, template.runnable!, x, canAuthor)
+                    navigate(`/runs/${r.id}`)
+                  })
+                }
+              >
+                Start run · v{template.runnable.version_no}
+              </button>
+            </div>
+          )}
         </section>
         <section className="section">
           <h2 className="h2">Details</h2>

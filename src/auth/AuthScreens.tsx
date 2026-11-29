@@ -1,5 +1,6 @@
 import QRCode from 'qrcode'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { signInReason } from '../lib/authMemory'
 import { AuthError, type TotpEnrolment } from './backend'
 import { MIN_PASSWORD_LENGTH, passwordProblem } from './authFlow'
 import { useAuth } from './AuthProvider'
@@ -41,8 +42,23 @@ function Frame({ step, children }: { step?: 0 | 1 | 2; children: ReactNode }) {
           </div>
         )}
         {children}
+        <AuthFooter />
       </div>
     </main>
+  )
+}
+
+function AuthFooter() {
+  const reason = signInReason()
+  return (
+    <div className="auth-foot">
+      {reason && (
+        <p className="hint">
+          <strong>Why am I signing in again?</strong> {reason}
+        </p>
+      )}
+      <p className="hint">Version {import.meta.env.VITE_BUILD ?? 'dev'}</p>
+    </div>
   )
 }
 

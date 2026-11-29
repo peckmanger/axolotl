@@ -2,27 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { AuthBackend } from './backend'
 import { AuthFlow, type AuthState } from './authFlow'
 import { AuthError } from './backend'
-
-const LAST_KEY = 'axolotl:last-signed-in'
-
-/** Remembers the last fully signed-in state, or forgets it on sign-out. */
-function rememberReady(s: AuthState) {
-  try {
-    if (s.status === 'ready') localStorage.setItem(LAST_KEY, JSON.stringify(s))
-    else if (s.status === 'signed_out') localStorage.removeItem(LAST_KEY)
-  } catch {
-    // storage blocked: offline start just won't be available
-  }
-}
-
-function lastReady(): AuthState | null {
-  try {
-    const s = JSON.parse(localStorage.getItem(LAST_KEY) ?? 'null') as AuthState | null
-    return s?.status === 'ready' ? s : null
-  } catch {
-    return null
-  }
-}
+import { lastReady, noteState } from '../lib/authMemory'
 
 interface AuthCtx {
   state: AuthState | null
@@ -49,7 +29,7 @@ export function AuthProvider({ backend, children }: { backend: AuthBackend; chil
     if (held.current) return
     try {
       const next = await flow.state()
-      rememberReady(next)
+      noteState(next)
       setState(next)
     } catch (e) {
       // No connection (e.g. the app opened at the bench, offline, with an
@@ -57,7 +37,11 @@ export function AuthProvider({ backend, children }: { backend: AuthBackend; chil
       // the cache. The session is still stored and refreshes once online.
       const last = lastReady()
       if (e instanceof AuthError && e.code === 'network' && last) setState(last)
-      else setState({ status: 'signed_out' })
+      else {
+        const out = { status: 'signed_out' } as const
+        noteState(out, e instanceof Error ? e.message : String(e))
+        setState(out)
+      }
     }
   }, [flow])
 
