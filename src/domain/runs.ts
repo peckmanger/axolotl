@@ -1,4 +1,4 @@
-import type { Module, TableModule } from './modules'
+import { groupSteps, type Module, type TableModule } from './modules'
 import { toVersion, versionRow, type ProtocolVersion } from './protocols'
 
 // A run is one execution of a locked protocol version.
@@ -92,7 +92,10 @@ export const snapshotOf = (r: Run): ProtocolVersion => toVersion(r.protocol_snap
 export interface Step {
   /** Position among steps, from 0. Day markers are not steps. */
   index: number
-  module: Module
+  /** Step id used in run entries (step done / undone). */
+  key: string
+  /** One or more modules shown together. */
+  modules: Module[]
   /** The day marker this step falls under, if any. */
   day: string | null
 }
@@ -100,15 +103,19 @@ export interface Step {
 export function stepsOf(v: ProtocolVersion): Step[] {
   const out: Step[] = []
   let day: string | null = null
-  for (const m of v.modules) {
-    if (m.type === 'day') {
-      day = m.label || `Day ${m.day}`
+  for (const g of groupSteps(v.modules)) {
+    const first = g.modules[0]
+    if (first.type === 'day') {
+      day = first.label || `Day ${first.day}`
       continue
     }
-    out.push({ index: out.length, module: m, day })
+    out.push({ index: out.length, key: g.key, modules: g.modules, day })
   }
   return out
 }
+
+/** The step that holds a module. */
+export const stepOfModule = (steps: Step[], moduleId: string | null) => steps.find((s) => s.modules.some((m) => m.id === moduleId))
 
 // ------------------------------------------------------------------ replay
 

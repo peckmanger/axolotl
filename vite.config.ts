@@ -26,7 +26,9 @@ export default defineConfig({
         display: 'standalone',
         id: base,
         start_url: base,
-        scope: base,
+        // Without the trailing slash: the router's home URL is /axolotl, and
+        // anything outside the scope makes Chrome show its address bar.
+        scope: base.replace(/\/$/, '') || '/',
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },

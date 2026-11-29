@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
-import { cloneModule, insertAt, MODULE_INFO, moduleInfo, moduleSummary, moveItem, newModule, type Module, type ModuleType } from '../domain/modules'
+import { cloneModule, groupSteps, insertAt, joinStepAbove, keyForDrop, MODULE_INFO, moduleInfo, moduleSummary, newModule, normaliseSteps, splitStepAt, type Module, type ModuleType } from '../domain/modules'
 import { normaliseFolder, parseTags, versionRow, type ProtocolVersion } from '../domain/protocols'
 import { errorText } from '../lib/useAction'
 import { useStorage } from '../storage/StorageProvider'
@@ -27,6 +27,7 @@ export function Builder({ version, folders, onlyVersion, onDiscarded }: { versio
   const [open, setOpen] = useState<Set<string>>(() => new Set(version.modules.length <= 3 ? version.modules.map((m) => m.id) : []))
   const [tagsText, setTagsText] = useState(version.tags.join(', '))
   const [dropAt, setDropAt] = useState<number | null>(null)
+  const [dropKey, setDropKey] = useState<string | null>(null)
   const drag = useRef<Drag | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const latest = useRef(draft)
@@ -94,21 +95,43 @@ export function Builder({ version, folders, onlyVersion, onDiscarded }: { versio
     clearTimeout(timer.current)
     timer.current = setTimeout(() => void flush(), SAVE_AFTER_MS)
   }
-  const setModules = (modules: Module[]) => update({ ...latest.current, modules })
+  const setModules = (modules: Module[]) => update({ ...latest.current, modules: normaliseSteps(modules) })
+  const mods = () => latest.current.modules
 
-  const add = (type: ModuleType, at = latest.current.modules.length) => {
+  /** Adds a module before position `at`. It joins a step when given its key, or when dropped inside one. */
+  const add = (type: ModuleType, at = mods().length, key?: string) => {
     const m = newModule(type)
-    setModules(insertAt(latest.current.modules, at, m))
+    const k = type === 'day' ? undefined : (key ?? keyForDrop(mods(), at))
+    if (k) m.step = k
+    setModules(insertAt(mods(), at, m))
     setOpen((s) => new Set(s).add(m.id))
   }
-  const change = (m: Module) => setModules(latest.current.modules.map((x) => (x.id === m.id ? m : x)))
-  const remove = (id: string) => setModules(latest.current.modules.filter((x) => x.id !== id))
+  const change = (m: Module) => setModules(mods().map((x) => (x.id === m.id ? m : x)))
+  const remove = (id: string) => setModules(mods().filter((x) => x.id !== id))
   const duplicate = (i: number) => {
-    const c = cloneModule(latest.current.modules[i])
-    setModules(insertAt(latest.current.modules, i + 1, c))
+    const c = cloneModule(mods()[i])
+    setModules(insertAt(mods(), i + 1, c))
     setOpen((s) => new Set(s).add(c.id))
   }
-  const move = (from: number, to: number) => setModules(moveItem(latest.current.modules, from, to))
+  /** Moves one module to before position `to`; it joins whatever step it lands inside, else becomes its own step. */
+  const move = (from: number, to: number, key?: string) => {
+    const list = mods()
+    const rest = list.filter((_, j) => j !== from)
+    const at = to > from ? to - 1 : to
+    const moved = { ...list[from] } as Module
+    const k = moved.type === 'day' ? undefined : (key ?? keyForDrop(rest, at))
+    if (k) moved.step = k
+    else delete moved.step
+    setModules(insertAt(rest, at, moved))
+  }
+  /** Swaps a whole step with its neighbour. */
+  const moveStep = (gi: number, dir: -1 | 1) => {
+    const groups = groupSteps(mods())
+    const j = gi + dir
+    if (j < 0 || j >= groups.length) return
+    ;[groups[gi], groups[j]] = [groups[j], groups[gi]]
+    setModules(groups.flatMap((g) => g.modules))
+  }
   const toggle = (id: string) =>
     setOpen((s) => {
       const n = new Set(s)
@@ -129,12 +152,23 @@ export function Builder({ version, folders, onlyVersion, onDiscarded }: { versio
   const endDrag = () => {
     drag.current = null
     setDropAt(null)
+    setDropKey(null)
   }
   const overCard = (e: DragEvent<HTMLElement>, i: number) => {
     if (!drag.current) return
     e.preventDefault()
+    e.stopPropagation()
     const r = e.currentTarget.getBoundingClientRect()
     setDropAt(e.clientY < r.top + r.height / 2 ? i : i + 1)
+    setDropKey(null)
+  }
+  /** Dragging over a step's "add to this step" strip: the module joins that step. */
+  const overStep = (e: DragEvent<HTMLElement>, end: number, key: string) => {
+    if (!drag.current) return
+    e.preventDefault()
+    e.stopPropagation()
+    setDropAt(end)
+    setDropKey(key)
   }
   const drop = (e: DragEvent, at: number | null) => {
     e.preventDefault()
@@ -146,9 +180,10 @@ export function Builder({ version, folders, onlyVersion, onDiscarded }: { versio
         d = null
       }
     }
-    const target = at ?? latest.current.modules.length
-    if (d?.kind === 'new') add(d.type, target)
-    else if (d?.kind === 'move') move(d.index, target)
+    const target = at ?? mods().length
+    const key = dropKey ?? undefined
+    if (d?.kind === 'new') add(d.type, target, key)
+    else if (d?.kind === 'move') move(d.index, target, key)
     endDrag()
   }
 
@@ -226,74 +261,158 @@ export function Builder({ version, folders, onlyVersion, onDiscarded }: { versio
         </div>
         {error && <p className="error" role="alert">{error}</p>}
 
-        <ol className="mlist" aria-label="Protocol steps" onDragOver={(e) => drag.current && e.preventDefault()} onDrop={(e) => drop(e, dropAt)}>
-          {draft.modules.map((m, i) => {
-            const info = moduleInfo(m.type)
-            const isOpen = open.has(m.id)
-            return (
-              <li
-                key={m.id}
-                id={`card-${m.id}`}
-                className={`mcard${m.type === 'day' ? ' day' : ''}${dropAt === i ? ' drop-before' : ''}${dropAt === i + 1 && i === draft.modules.length - 1 ? ' drop-after' : ''}`}
-                onDragOver={(e) => overCard(e, i)}
-                onDrop={(e) => {
-                  e.stopPropagation()
-                  drop(e, dropAt ?? i)
-                }}
-                style={{ ['--k' as string]: info.colour }}
-              >
-                <div className="mcard-head">
-                  <span
-                    className="handle"
-                    draggable
-                    onDragStart={(e) => startDrag(e, { kind: 'move', index: i }, document.getElementById(`card-${m.id}`))}
-                    onDragEnd={endDrag}
-                    title="Drag to move"
-                    aria-hidden="true"
-                  >
-                    ⋮⋮
-                  </span>
-                  <span className="num step-no">{i + 1}</span>
-                  <TypeMark type={m.type} />
-                  <button type="button" className="mcard-title" onClick={() => toggle(m.id)} aria-expanded={isOpen}>
-                    <span className="eyebrow">{info.label}</span>
-                    <span className="ellipsis">{moduleSummary(m)}</span>
-                  </button>
-                  <span className="mcard-tools">
-                    <button type="button" className="iconbtn" aria-label={`Move step ${i + 1} up`} disabled={i === 0} onClick={() => move(i, i - 1)}>
-                      ↑
-                    </button>
-                    <button type="button" className="iconbtn" aria-label={`Move step ${i + 1} down`} disabled={i === draft.modules.length - 1} onClick={() => move(i, i + 2)}>
-                      ↓
-                    </button>
-                    <button type="button" className="iconbtn" aria-label={`Duplicate step ${i + 1}`} onClick={() => duplicate(i)}>
-                      ⧉
-                    </button>
-                    <button type="button" className="iconbtn" aria-label={`Delete step ${i + 1}`} onClick={() => remove(m.id)}>
-                      ×
-                    </button>
-                  </span>
-                </div>
-                {isOpen && (
-                  <div className="mcard-body">
-                    <ModuleEditor m={m} onChange={change} />
-                  </div>
-                )}
-              </li>
-            )
-          })}
-          <li
-            className={`mdrop${dropAt === draft.modules.length ? ' on' : ''}${draft.modules.length === 0 ? ' big' : ''}`}
+        <div className="mlist" role="list" aria-label="Protocol steps" onDragOver={(e) => drag.current && e.preventDefault()} onDrop={(e) => drop(e, dropAt)}>
+          {(() => {
+            const groups = groupSteps(draft.modules)
+            let stepNo = 0
+            return groups.map((g, gi) => {
+              const isDay = g.modules[0].type === 'day'
+              if (!isDay) stepNo++
+              const no = stepNo
+              const multi = g.modules.length > 1
+              const canJoin = !isDay && gi > 0 && groups[gi - 1].modules[0].type !== 'day'
+              const end = g.start + g.modules.length
+              return (
+                <section key={g.key} role="listitem" className={`sgroup${isDay ? ' dayg' : ''}${dropKey === g.key ? ' drop-into' : ''}`} aria-label={isDay ? moduleSummary(g.modules[0]) : `Step ${no}`}>
+                  {!isDay && (
+                    <div className="sgroup-head">
+                      <span className="num step-no">{no}</span>
+                      <span className="eyebrow">{multi ? `Step ${no} · ${g.modules.length} modules shown together` : `Step ${no}`}</span>
+                      <span className="mcard-tools">
+                        {canJoin && (
+                          <button type="button" className="linkbtn" onClick={() => setModules(joinStepAbove(mods(), g.start))}>
+                            Join step above
+                          </button>
+                        )}
+                        {multi && (
+                          <>
+                            <button type="button" className="iconbtn" aria-label={`Move step ${no} up`} disabled={gi === 0} onClick={() => moveStep(gi, -1)}>
+                              ↑
+                            </button>
+                            <button type="button" className="iconbtn" aria-label={`Move step ${no} down`} disabled={gi === groups.length - 1} onClick={() => moveStep(gi, 1)}>
+                              ↓
+                            </button>
+                          </>
+                        )}
+                      </span>
+                    </div>
+                  )}
+                  {g.modules.map((m, k) => {
+                    const i = g.start + k
+                    const info = moduleInfo(m.type)
+                    const isOpen = open.has(m.id)
+                    const up = () => (multi ? move(i, i - 1, g.key) : moveStep(gi, -1))
+                    const down = () => (multi ? move(i, i + 2, g.key) : moveStep(gi, 1))
+                    const upOff = multi ? k === 0 : gi === 0
+                    const downOff = multi ? k === g.modules.length - 1 : gi === groups.length - 1
+                    return (
+                      <div
+                        key={m.id}
+                        id={`card-${m.id}`}
+                        className={`mcard${m.type === 'day' ? ' day' : ''}${dropAt === i && !dropKey ? ' drop-before' : ''}${dropAt === i + 1 && i === draft.modules.length - 1 && !dropKey ? ' drop-after' : ''}`}
+                        onDragOver={(e) => overCard(e, i)}
+                        onDrop={(e) => {
+                          e.stopPropagation()
+                          drop(e, dropAt ?? i)
+                        }}
+                        style={{ ['--k' as string]: info.colour }}
+                      >
+                        <div className="mcard-head">
+                          <span
+                            className="handle"
+                            draggable
+                            onDragStart={(e) => startDrag(e, { kind: 'move', index: i }, document.getElementById(`card-${m.id}`))}
+                            onDragEnd={endDrag}
+                            title="Drag to move"
+                            aria-hidden="true"
+                          >
+                            ⋮⋮
+                          </span>
+                          <TypeMark type={m.type} />
+                          <button type="button" className="mcard-title" onClick={() => toggle(m.id)} aria-expanded={isOpen}>
+                            <span className="eyebrow">{info.label}</span>
+                            <span className="ellipsis">{moduleSummary(m)}</span>
+                          </button>
+                          <span className="mcard-tools">
+                            {k > 0 && (
+                              <button type="button" className="linkbtn" onClick={() => setModules(splitStepAt(mods(), i))}>
+                                Own step
+                              </button>
+                            )}
+                            <button type="button" className="iconbtn" aria-label={`Move ${info.label} up`} disabled={upOff} onClick={up}>
+                              ↑
+                            </button>
+                            <button type="button" className="iconbtn" aria-label={`Move ${info.label} down`} disabled={downOff} onClick={down}>
+                              ↓
+                            </button>
+                            <button type="button" className="iconbtn" aria-label={`Duplicate ${info.label}`} onClick={() => duplicate(i)}>
+                              ⧉
+                            </button>
+                            <button type="button" className="iconbtn" aria-label={`Delete ${info.label}`} onClick={() => remove(m.id)}>
+                              ×
+                            </button>
+                          </span>
+                        </div>
+                        {isOpen && (
+                          <div className="mcard-body">
+                            <ModuleEditor m={m} onChange={change} />
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+                  {!isDay && <AddToStep no={no} onAdd={(t) => add(t, end, g.key)} onDragOver={(e) => overStep(e, end, g.key)} onDrop={(e) => {
+                    e.stopPropagation()
+                    drop(e, end)
+                  }} />}
+                </section>
+              )
+            })
+          })()}
+          <div
+            className={`mdrop${dropAt === draft.modules.length && !dropKey ? ' on' : ''}${draft.modules.length === 0 ? ' big' : ''}`}
             onDragOver={(e) => {
               if (!drag.current) return
               e.preventDefault()
-              setDropAt(latest.current.modules.length)
+              e.stopPropagation()
+              setDropAt(mods().length)
+              setDropKey(null)
             }}
           >
-            {draft.modules.length === 0 ? 'Drag modules here, or click one on the left' : 'Drop here to add at the end'}
-          </li>
-        </ol>
+            {draft.modules.length === 0 ? 'Drag modules here, or click one on the left' : 'Drop here for a new step'}
+          </div>
+        </div>
       </div>
+    </div>
+  )
+}
+
+/** "+ Add to step n": a small menu of module types, and a drop zone that joins the step. */
+function AddToStep({ no, onAdd, onDragOver, onDrop }: { no: number; onAdd: (t: ModuleType) => void; onDragOver: (e: DragEvent<HTMLElement>) => void; onDrop: (e: DragEvent<HTMLElement>) => void }) {
+  const [menu, setMenu] = useState(false)
+  return (
+    <div className="addstep" onDragOver={onDragOver} onDrop={onDrop}>
+      <button type="button" className="linkbtn" aria-expanded={menu} onClick={() => setMenu((x) => !x)}>
+        + Add to step {no}
+      </button>
+      {menu && (
+        <div className="addstep-menu" role="menu" aria-label={`Add to step ${no}`}>
+          {MODULE_INFO.filter((i) => i.type !== 'day').map((info) => (
+            <button
+              key={info.type}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                onAdd(info.type)
+                setMenu(false)
+              }}
+            >
+              <span className="kmark" style={{ background: info.colour }} aria-hidden="true" />
+              {info.label}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

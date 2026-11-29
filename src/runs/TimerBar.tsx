@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { clock, isOpen, remaining, snapshotOf, stepsOf } from '../domain/runs'
+import { clock, isOpen, remaining, snapshotOf, stepOfModule, stepsOf } from '../domain/runs'
 import { alertOnce, notify, ring } from './alarm'
 import { useRuns } from './useRuns'
 
@@ -33,7 +33,7 @@ export function TimerBar() {
     <div className="timerbar" role="status" aria-label="Running timers">
       {timers.map(({ t, r }) => {
         const left = remaining(t, now)
-        const step = stepsOf(snapshotOf(r.run)).find((s) => s.module.id === t.stepId)
+        const step = stepOfModule(stepsOf(snapshotOf(r.run)), t.stepId)
         return (
           <Link key={t.id} to={`/runs/${r.run.id}${step ? `?step=${step.index + 1}` : ''}`} className={`tchip${left <= 0 ? ' over' : ''}`}>
             <span className="tlabel ellipsis">{left <= 0 ? `Done · ${t.label}` : t.label}</span>

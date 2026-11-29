@@ -173,6 +173,13 @@ describe('experiments (step 1 migration)', () => {
     await expect(as(db, A2, () => q(`insert into experiments (id, project_id, name, status) values ($1, $2, 'x', 'maybe')`, [uuid(), uuid()]))).rejects.toThrow(/check/)
   })
 
+  it('projects can sit under a parent project', async () => {
+    const parent = uuid()
+    await as(db, A2, () => q(`insert into projects (id, code, name) values ($1, '1', 'P')`, [parent]))
+    await as(db, A2, () => q(`insert into projects (id, code, name, parent_id) values ($1, '1.1', 'Sub', $2)`, [uuid(), parent]))
+    expect((await as(db, A2, () => q('select code from projects where parent_id = $1', [parent]))).rows).toEqual([{ code: '1.1' }])
+  })
+
   it('projects have notes', async () => {
     await as(db, A2, () => q(`insert into projects (id, name, notes) values ($1, 'P', 'hello')`, [uuid()]))
     expect((await as(db, A2, () => q('select notes from projects'))).rows).toEqual([{ notes: 'hello' }])

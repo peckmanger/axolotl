@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { moduleInfo, moduleSummary, type ChecklistModule, type TableModule, type TimerModule } from '../domain/modules'
+import { moduleInfo, moduleSummary, type Module, type ChecklistModule, type TableModule, type TimerModule } from '../domain/modules'
 import { toExperiment } from '../domain/projects'
 import { clock, closeRun, isOpen, newEntry, remaining, snapshotOf, stepsOf, tableValues, timerStart, timerStop, type EntryKind, type Run, type RunState } from '../domain/runs'
 import { experimentRow } from '../domain/projects'
@@ -77,7 +77,7 @@ function RunScreen({ run, state }: { run: Run; state: RunState }) {
   const log = (kind: EntryKind, stepId: string | null, body: Record<string, unknown> = {}) => act(() => storage.save('run_entries', row(newEntry(run, kind, stepId, body))))
 
   const finish = (status: 'finished' | 'abandoned') => {
-    const undone = steps.filter((s) => !state.done.has(s.module.id)).length
+    const undone = steps.filter((s) => !state.done.has(s.key)).length
     const q = status === 'finished' ? (undone ? `${undone} step(s) are not ticked off. Finish the run anyway?` : 'Finish the run?') : 'Abandon this run? It stays in the lab book, marked abandoned.'
     if (!confirm(q)) return
     void act(async () => {
@@ -90,7 +90,7 @@ function RunScreen({ run, state }: { run: Run; state: RunState }) {
 
   const saveNote = () => {
     if (!noteKind || !noteText.trim()) return
-    void log(noteKind, step?.module.id ?? null, { text: noteText.trim() }).then(() => {
+    void log(noteKind, step?.key ?? null, { text: noteText.trim() }).then(() => {
       setNoteText('')
       setNoteKind(null)
     })
@@ -106,8 +106,8 @@ function RunScreen({ run, state }: { run: Run; state: RunState }) {
       </>
     )
 
-  const done = state.done.has(step.module.id)
-  const stepNotes = state.notes.filter((n) => n.step_id === step.module.id)
+  const done = state.done.has(step.key)
+  const stepNotes = state.notes.filter((n) => n.step_id === step.key)
   const last = i === steps.length - 1
 
   return (
@@ -123,7 +123,7 @@ function RunScreen({ run, state }: { run: Run; state: RunState }) {
       />
       <div className="progress" aria-hidden="true">
         {steps.map((s) => (
-          <i key={s.module.id} className={s.index === i ? 'c' : state.done.has(s.module.id) ? 'd' : ''} />
+          <i key={s.key} className={s.index === i ? 'c' : state.done.has(s.key) ? 'd' : ''} />
         ))}
       </div>
       {!open && (
@@ -138,7 +138,7 @@ function RunScreen({ run, state }: { run: Run; state: RunState }) {
       {outline ? (
         <ol className="outline" aria-label="Outline">
           {steps.map((s) => (
-            <li key={s.module.id}>
+            <li key={s.key}>
               {s.day && (s.index === 0 || steps[s.index - 1].day !== s.day) && <div className="outline-day">{s.day}</div>}
               <button
                 className={`outline-step${s.index === i ? ' on' : ''}`}
@@ -148,10 +148,13 @@ function RunScreen({ run, state }: { run: Run; state: RunState }) {
                 }}
               >
                 <span className="num">{s.index + 1}</span>
-                <TypeMark type={s.module.type} />
-                <span className="grow ellipsis">{moduleSummary(s.module)}</span>
-                {state.done.has(s.module.id) && <span className="tick" aria-label="done">✓</span>}
-                {state.notes.some((n) => n.step_id === s.module.id && n.kind === 'deviation') && <span className="tag warn">Deviation</span>}
+                <TypeMark type={s.modules[0].type} />
+                <span className="grow ellipsis">
+                  {moduleSummary(s.modules[0])}
+                  {s.modules.length > 1 ? ` + ${s.modules.length - 1} more` : ''}
+                </span>
+                {state.done.has(s.key) && <span className="tick" aria-label="done">✓</span>}
+                {state.notes.some((n) => n.step_id === s.key && n.kind === 'deviation') && <span className="tag warn">Deviation</span>}
               </button>
             </li>
           ))}
@@ -162,11 +165,19 @@ function RunScreen({ run, state }: { run: Run; state: RunState }) {
           <div className="step-head">
             <span className="step-big num">{i + 1}</span>
             <span className="eyebrow">
-              <TypeMark type={step.module.type} /> {moduleInfo(step.module.type).label}
+              {step.modules.map((m) => (
+                <span key={m.id} className="typelabel">
+                  <TypeMark type={m.type} /> {moduleInfo(m.type).label}
+                </span>
+              ))}
             </span>
             {done && <span className="tag ok">Done</span>}
           </div>
-          <RunModule run={run} state={state} step={step.module} open={open} log={log} />
+          {step.modules.map((m) => (
+            <section key={m.id} className="run-module">
+              <RunModule run={run} state={state} step={m} open={open} log={log} />
+            </section>
+          ))}
 
           {stepNotes.length > 0 && (
             <ul className="notes">
@@ -223,14 +234,14 @@ function RunScreen({ run, state }: { run: Run; state: RunState }) {
         </button>
         {open ? (
           done ? (
-            <button className="btn" onClick={() => void log('step_undone', step.module.id)} disabled={busy}>
+            <button className="btn" onClick={() => void log('step_undone', step.key)} disabled={busy}>
               Undo done
             </button>
           ) : (
             <button
               className="btn primary"
               disabled={busy}
-              onClick={() => void log('step_done', step.module.id).then(() => !last && go(i + 1))}
+              onClick={() => void log('step_done', step.key).then(() => !last && go(i + 1))}
             >
               ✓ Done
             </button>
@@ -255,7 +266,7 @@ function RunScreen({ run, state }: { run: Run; state: RunState }) {
 type Log = (kind: EntryKind, stepId: string | null, body?: Record<string, unknown>) => Promise<unknown>
 
 /** A step during a run: interactive where it makes sense, otherwise the read-only module. */
-function RunModule({ run, state, step, open, log }: { run: Run; state: RunState; step: ReturnType<typeof stepsOf>[number]['module']; open: boolean; log: Log }) {
+function RunModule({ run, state, step, open, log }: { run: Run; state: RunState; step: Module; open: boolean; log: Log }) {
   switch (step.type) {
     case 'checklist':
       return <RunChecklist m={step} state={state} open={open} log={log} />

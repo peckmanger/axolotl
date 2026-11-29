@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { moduleSummary } from '../domain/modules'
+import { groupSteps, moduleSummary } from '../domain/modules'
 import { allFolders, allTags, filterTemplates, newProtocol, nextDraft, versionRow, type ProtocolVersion, type Template } from '../domain/protocols'
 import { useAction } from '../lib/useAction'
 import { Empty, PageHead } from '../pages/Page'
@@ -243,19 +243,26 @@ export function ProtocolReader({ v }: { v: ProtocolVersion }) {
   let step = 0
   return (
     <ol className="reader" aria-label="Protocol steps">
-      {v.modules.map((m) => {
-        if (m.type === 'day')
+      {groupSteps(v.modules).map((g) => {
+        const first = g.modules[0]
+        if (first.type === 'day')
           return (
-            <li key={m.id} className="reader-day">
-              <ModuleView m={m} />
+            <li key={g.key} className="reader-day">
+              <ModuleView m={first} />
             </li>
           )
         step++
         return (
-          <li key={m.id} className="reader-step" aria-label={`Step ${step}: ${moduleSummary(m)}`}>
+          <li key={g.key} className="reader-step" aria-label={`Step ${step}: ${moduleSummary(first)}`}>
             <span className="num step-no">{step}</span>
-            <TypeMark type={m.type} />
-            <ModuleView m={m} />
+            <div className="reader-mods">
+              {g.modules.map((m) => (
+                <div key={m.id} className="reader-mod">
+                  <TypeMark type={m.type} />
+                  <ModuleView m={m} />
+                </div>
+              ))}
+            </div>
           </li>
         )
       })}

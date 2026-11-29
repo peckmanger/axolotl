@@ -56,6 +56,7 @@ describe('projects and experiments', () => {
     await user.click(screen.getByRole('button', { name: 'Create project' }))
 
     await screen.findByRole('heading', { name: 'PfEMP1 knock-outs' })
+    await user.click(screen.getByRole('tab', { name: /Experiments/ }))
     for (const name of ['Sync 3D7', 'Transfect']) {
       await user.type(screen.getByLabelText('Experiment name'), name)
       await user.click(screen.getByRole('button', { name: 'Add' }))
@@ -68,6 +69,19 @@ describe('projects and experiments', () => {
     expect(m.json(`projects/${p}`)).toMatchObject({ code: '1', name: 'PfEMP1 knock-outs', status: 'active' })
     const codes = m.files('experiments').map((f) => m.json(`experiments/${f}`).code)
     expect(codes.sort()).toEqual(['1-1', '1-2'])
+
+    // a sub-project gets 1.1, and its experiments 1.1-1
+    await user.click(screen.getByRole('tab', { name: 'Overview' }))
+    await user.click(screen.getByRole('button', { name: '+ New sub-project' }))
+    const panel = within(screen.getByRole('dialog', { name: 'New sub-project' }))
+    expect(panel.getByText(/code 1\.1$/)).toBeInTheDocument()
+    await user.type(panel.getByLabelText('Name'), 'KO lines')
+    await user.click(panel.getByRole('button', { name: 'Create sub-project' }))
+    await screen.findByRole('heading', { name: 'KO lines' })
+    await user.click(screen.getByRole('tab', { name: /Experiments/ }))
+    await user.type(screen.getByLabelText('Experiment name'), 'Clone 1')
+    await user.click(screen.getByRole('button', { name: 'Add' }))
+    await screen.findByText('1.1-1')
   })
 })
 
@@ -85,7 +99,7 @@ describe('protocol builder', () => {
     await user.click(screen.getByRole('button', { name: 'Add Text' }))
     await user.type(screen.getByLabelText('Instruction'), 'Spin 5 min')
     // move the text above the timer
-    await user.click(screen.getByRole('button', { name: 'Move step 2 up' }))
+    await user.click(screen.getByRole('button', { name: 'Move Text up' }))
 
     const steps = within(screen.getByRole('list', { name: 'Protocol steps' }))
     await waitFor(() => expect(steps.getAllByRole('listitem')[0]).toHaveTextContent('Spin 5 min'))

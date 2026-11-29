@@ -9,6 +9,8 @@ import {
   nextProjectCode,
   PROJECT_STATUSES,
   projectRow,
+  projectTree,
+  subtreeIds,
   toExperiment,
   toProject,
   type Experiment,
@@ -20,6 +22,8 @@ import { Empty, PageHead } from '../pages/Page'
 import { useCanAuthor, useRecords, useStorage } from '../storage/StorageProvider'
 import { isOpen } from '../domain/runs'
 import { useRuns } from '../runs/useRuns'
+import { newTask, sortTasks, taskRow, toggleTask, toTask, type Task } from '../domain/tasks'
+import { SidePanel, Tabs } from '../shell/SidePanel'
 import { startRun } from '../runs/startRun'
 
 const today = () => new Date().toISOString().slice(0, 10)
@@ -62,30 +66,59 @@ export function useTemplates() {
 
 // ------------------------------------------------------------------ list
 
-export function ProjectsPage() {
+/** The form for a new project or sub-project, used on the list and in the side panel. */
+function NewProjectForm({ parent, onDone }: { parent: Project | null; onDone: (p: Project) => void }) {
   const { storage } = useStorage()
-  const { canAuthor, reason } = useCanAuthor()
-  const { all, live } = useProjects()
-  const experiments = useExperiments().live
-  const [adding, setAdding] = useState(false)
+  const { all } = useProjects()
   const [name, setName] = useState('')
-  const [colour, setColour] = useState(SWATCHES[0])
+  const [colour, setColour] = useState(parent?.colour ?? SWATCHES[0])
   const [due, setDue] = useState('')
   const { busy, error, run } = useAction()
-  const navigate = useNavigate()
-
+  const code = nextProjectCode(all, parent)
   const create = (e: FormEvent) => {
     e.preventDefault()
     if (!name.trim()) return
     void run(async () => {
-      const p: Project = { id: crypto.randomUUID(), code: nextProjectCode(all), name: name.trim(), colour, status: 'active', due_date: due || null, notes: null }
+      const p: Project = { id: crypto.randomUUID(), parent_id: parent?.id ?? null, code, name: name.trim(), colour, status: 'active', due_date: due || null, notes: null }
       await storage.save('projects', projectRow(p))
-      setName('')
-      setDue('')
-      setAdding(false)
-      navigate(`/projects/${p.id}`)
+      onDone(p)
     })
   }
+  return (
+    <form className="stack" onSubmit={create} aria-label={parent ? 'New sub-project' : 'New project'}>
+      {error && <p className="error" role="alert">{error}</p>}
+      <div className="eyebrow">
+        {parent ? `Sub-project of ${parent.code} ${parent.name}` : 'New project'} · code {code}
+      </div>
+      <div className="field">
+        <label htmlFor="np-name">Name</label>
+        <input id="np-name" className="input" value={name} onChange={(e) => setName(e.target.value)} autoFocus placeholder={parent ? 'e.g. Knock-out lines' : 'e.g. PfEMP1 knock-outs'} />
+      </div>
+      <div className="field">
+        <label>Colour</label>
+        <Swatches value={colour} onChange={setColour} />
+      </div>
+      <div className="field">
+        <label htmlFor="np-due">Due date (optional)</label>
+        <input id="np-due" className="input" type="date" value={due} onChange={(e) => setDue(e.target.value)} />
+      </div>
+      <div className="actions">
+        <button className="btn primary" disabled={busy || !name.trim()}>
+          {parent ? 'Create sub-project' : 'Create project'}
+        </button>
+      </div>
+    </form>
+  )
+}
+
+export function ProjectsPage() {
+  const { storage } = useStorage()
+  const { canAuthor, reason } = useCanAuthor()
+  const { live } = useProjects()
+  const experiments = useExperiments().live
+  const [adding, setAdding] = useState(false)
+  const navigate = useNavigate()
+  const tree = projectTree(live)
 
   return (
     <>
@@ -93,7 +126,7 @@ export function ProjectsPage() {
         crumb="Projects"
         title="Projects & experiments"
         actions={
-          canAuthor && !adding ? (
+          canAuthor ? (
             <button className="btn primary" onClick={() => setAdding(true)}>
               New project
             </button>
@@ -101,47 +134,20 @@ export function ProjectsPage() {
         }
       />
       <div className="page">
-        {error && <p className="error" role="alert">{error}</p>}
         {!canAuthor && reason && storage.role === 'master' && <p className="notice">{reason}</p>}
-        {adding && (
-          <form className="panel stack" onSubmit={create} aria-label="New project">
-            <div className="eyebrow">New project · code {nextProjectCode(all)}</div>
-            <div className="field">
-              <label htmlFor="np-name">Name</label>
-              <input id="np-name" className="input" value={name} onChange={(e) => setName(e.target.value)} autoFocus placeholder="e.g. PfEMP1 knock-outs" />
-            </div>
-            <div className="grid2">
-              <div className="field">
-                <label>Colour</label>
-                <Swatches value={colour} onChange={setColour} />
-              </div>
-              <div className="field">
-                <label htmlFor="np-due">Due date (optional)</label>
-                <input id="np-due" className="input" type="date" value={due} onChange={(e) => setDue(e.target.value)} />
-              </div>
-            </div>
-            <div className="actions">
-              <button className="btn primary" disabled={busy || !name.trim()}>
-                Create project
-              </button>
-              <button type="button" className="btn" onClick={() => setAdding(false)}>
-                Cancel
-              </button>
-            </div>
-          </form>
-        )}
         {live.length === 0 ? (
-          !adding && (
-            <Empty title="No projects yet">
-              {storage.role === 'master' ? 'Create a project, then add experiments to it. Codes are given out for you: project 1, experiments 1-1, 1-2 and so on.' : 'Projects you create on the Mac appear here.'}
-            </Empty>
-          )
+          <Empty title="No projects yet">
+            {storage.role === 'master'
+              ? 'Create a project, then sub-projects and experiments inside it. Codes are handed out for you: project 1, sub-project 1.1, experiments 1.1-1, 1.1-2.'
+              : 'Projects you create on the Mac appear here.'}
+          </Empty>
         ) : (
           <section className="section rule-top" aria-label="Projects">
-            {live.map((p) => {
+            {tree.map(({ project: p, depth }) => {
               const n = experiments.filter((e) => e.project_id === p.id).length
               return (
-                <Link className="row link" key={p.id} to={`/projects/${p.id}`}>
+                <Link className={`row link${depth ? ' sub' : ''}`} style={{ paddingLeft: depth * 22 }} key={p.id} to={`/projects/${p.id}`}>
+                  {depth > 0 && <span className="branch" aria-hidden="true">└</span>}
                   <Chip colour={p.colour} label={p.code} />
                   <span className="grow strong">{p.name}</span>
                   <span className={`tag ${STATUS_TAG[p.status]}`}>{p.status}</span>
@@ -154,11 +160,18 @@ export function ProjectsPage() {
           </section>
         )}
       </div>
+      {adding && (
+        <SidePanel title="New project" onClose={() => setAdding(false)}>
+          <NewProjectForm parent={null} onDone={(p) => (setAdding(false), navigate(`/projects/${p.id}`))} />
+        </SidePanel>
+      )}
     </>
   )
 }
 
 // ------------------------------------------------------------------ project
+
+type ProjectTab = 'overview' | 'experiments'
 
 export function ProjectPage() {
   const { id } = useParams()
@@ -167,10 +180,11 @@ export function ProjectPage() {
   const { live } = useProjects()
   const experiments = useExperiments()
   const templates = useTemplates()
+  const tasks = useRecords('tasks').map((r) => toTask(r.data))
+  const runs = useRuns()
   const project = live.find((p) => p.id === id)
-  const [expName, setExpName] = useState('')
-  const [expDate, setExpDate] = useState('')
-  const [expProtocol, setExpProtocol] = useState('')
+  const [tab, setTab] = useState<ProjectTab>('overview')
+  const [panel, setPanel] = useState<'edit' | 'sub' | null>(null)
   const { busy, error, run } = useAction()
   const navigate = useNavigate()
 
@@ -184,126 +198,366 @@ export function ProjectPage() {
       </>
     )
 
+  const ancestors: Project[] = []
+  for (let p = live.find((x) => x.id === project.parent_id); p; p = live.find((x) => x.id === p!.parent_id)) ancestors.unshift(p)
+  const children = live.filter((p) => p.parent_id === project.id).sort((a, b) => compareCodes(a.code, b.code))
+  const tree = subtreeIds(live, project.id)
   const own = experiments.live.filter((e) => e.project_id === project.id)
+  const all = experiments.live.filter((e) => tree.has(e.project_id))
   const save = (patch: Partial<Project>) => run(() => storage.save('projects', projectRow({ ...project, ...patch })))
-
-  const addExperiment = (e: FormEvent) => {
-    e.preventDefault()
-    if (!expName.trim()) return
-    void run(async () => {
-      const x: Experiment = {
-        id: crypto.randomUUID(),
-        project_id: project.id,
-        code: nextExperimentCode(project.code, experiments.all.filter((x) => x.project_id === project.id)),
-        name: expName.trim(),
-        status: 'planned',
-        planned_date: expDate || null,
-        protocol_template_id: expProtocol || null,
-        notes: null,
-      }
-      setExpName('')
-      await storage.save('experiments', experimentRow(x))
-    })
-  }
-
   const remove = () => {
-    if (own.length) return
+    if (own.length || children.length) return
     if (!confirm(`Delete project ${project.code} “${project.name}”?`)) return
     void run(async () => {
       await storage.save('projects', projectRow({ ...project, deleted_at: new Date().toISOString() }))
-      navigate('/projects')
+      navigate(project.parent_id ? `/projects/${project.parent_id}` : '/projects')
     })
   }
 
   return (
     <>
-      <PageHead crumb={`Projects · ${project.code}`} title={project.name} actions={<Chip colour={project.colour} label={project.code} />} />
-      <div className="page">
+      <PageHead
+        crumb={['Projects', ...ancestors.map((a) => `${a.code} ${a.name}`)].join(' / ')}
+        title={project.name}
+        actions={
+          <span className="actions tight" style={{ paddingTop: 0 }}>
+            <Chip colour={project.colour} label={project.code} />
+            {canAuthor && (
+              <button className="btn" onClick={() => setPanel('edit')}>
+                Edit project
+              </button>
+            )}
+          </span>
+        }
+      />
+      <Tabs<ProjectTab>
+        tabs={[
+          { id: 'overview', label: 'Overview' },
+          { id: 'experiments', label: 'Experiments', count: all.length },
+        ]}
+        value={tab}
+        onChange={setTab}
+      />
+      <div className="page wide">
         {error && <p className="error" role="alert">{error}</p>}
-        <section className="section" aria-labelledby="p-exp">
-          <h2 className="h2" id="p-exp">Experiments</h2>
-          {own.length === 0 && <div className="row muted">No experiments yet.</div>}
-          {own.map((x) => {
-            const t = templates.find((t) => t.templateId === x.protocol_template_id)
-            return (
-              <Link className="row link" key={x.id} to={`/experiments/${x.id}`}>
-                <b>{x.code}</b>
-                <span className="grow strong">{x.name}</span>
-                {t && <span className="muted ellipsis">{t.latest.name}</span>}
-                <span className={`tag ${STATUS_TAG[x.status]}`}>{x.status}</span>
-                <span className="end muted num nowrap">{fmtDate(x.planned_date)}</span>
-              </Link>
-            )
-          })}
-          {canAuthor && (
-            <form className="addrow" onSubmit={addExperiment} aria-label="New experiment">
-              <span className="eyebrow">{nextExperimentCode(project.code, experiments.all.filter((x) => x.project_id === project.id))}</span>
-              <input className="input" aria-label="Experiment name" placeholder="New experiment name" value={expName} onChange={(e) => setExpName(e.target.value)} />
-              <input className="input" aria-label="Planned date" type="date" value={expDate} onChange={(e) => setExpDate(e.target.value)} />
-              <select className="input" aria-label="Protocol" value={expProtocol} onChange={(e) => setExpProtocol(e.target.value)}>
-                <option value="">No protocol yet</option>
-                {templates.map((t) => (
-                  <option key={t.templateId} value={t.templateId}>
-                    {t.latest.name}
-                  </option>
+        {tab === 'overview' ? (
+          <Overview project={project} children={children} experiments={all} templates={templates} tasks={tasks.filter((t) => t.project_id && tree.has(t.project_id))} runs={runs.filter((r) => all.some((e) => e.id === r.run.experiment_ref))} projects={live} onNewSub={() => setPanel('sub')} onSaveNotes={(notes) => save({ notes })} />
+        ) : (
+          <ExperimentsList project={project} projects={live} experiments={all} templates={templates} />
+        )}
+      </div>
+      {panel === 'edit' && (
+        <SidePanel title={`Edit ${project.code}`} onClose={() => setPanel(null)}>
+          <div className="stack">
+            <div className="field">
+              <label htmlFor="p-name">Name</label>
+              <BlurInput id="p-name" value={project.name} onCommit={(v) => v.trim() && save({ name: v.trim() })} />
+            </div>
+            <div className="field">
+              <label>Colour</label>
+              <Swatches value={project.colour} onChange={(c) => void save({ colour: c })} />
+            </div>
+            <div className="field">
+              <label htmlFor="p-status">Status</label>
+              <select id="p-status" className="input" value={project.status} onChange={(e) => void save({ status: e.target.value as Project['status'] })}>
+                {PROJECT_STATUSES.map((s) => (
+                  <option key={s}>{s}</option>
                 ))}
               </select>
-              <button className="btn primary" disabled={busy || !expName.trim()}>
-                Add
+            </div>
+            <div className="field">
+              <label htmlFor="p-due">Due date</label>
+              <input id="p-due" className="input" type="date" value={project.due_date ?? ''} onChange={(e) => void save({ due_date: e.target.value || null })} />
+            </div>
+            <p className="hint">Changes are saved as you go.</p>
+            <div className="actions">
+              <button className="btn" onClick={remove} disabled={busy || own.length > 0 || children.length > 0} title={own.length || children.length ? 'Delete its experiments and sub-projects first' : undefined}>
+                Delete project
               </button>
-            </form>
-          )}
-        </section>
+            </div>
+            {(own.length > 0 || children.length > 0) && <p className="hint">A project can be deleted once it has no experiments or sub-projects.</p>}
+          </div>
+        </SidePanel>
+      )}
+      {panel === 'sub' && (
+        <SidePanel title="New sub-project" onClose={() => setPanel(null)}>
+          <NewProjectForm parent={project} onDone={(p) => (setPanel(null), navigate(`/projects/${p.id}`))} />
+        </SidePanel>
+      )}
+    </>
+  )
+}
 
-        <section className="section" aria-labelledby="p-details">
-          <h2 className="h2" id="p-details">Details</h2>
-          {canAuthor ? (
-            <div className="stack" style={{ paddingTop: 14 }}>
-              <div className="field">
-                <label htmlFor="p-name">Name</label>
-                <BlurInput id="p-name" value={project.name} onCommit={(v) => v.trim() && save({ name: v.trim() })} />
-              </div>
-              <div className="grid3">
-                <div className="field">
-                  <label>Colour</label>
-                  <Swatches value={project.colour} onChange={(c) => void save({ colour: c })} />
-                </div>
-                <div className="field">
-                  <label htmlFor="p-status">Status</label>
-                  <select id="p-status" className="input" value={project.status} onChange={(e) => void save({ status: e.target.value as Project['status'] })}>
-                    {PROJECT_STATUSES.map((s) => (
-                      <option key={s}>{s}</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="field">
-                  <label htmlFor="p-due">Due date</label>
-                  <input id="p-due" className="input" type="date" value={project.due_date ?? ''} onChange={(e) => void save({ due_date: e.target.value || null })} />
-                </div>
-              </div>
-              <div className="field">
-                <label htmlFor="p-notes">Notes</label>
-                <BlurInput id="p-notes" multiline value={project.notes ?? ''} onCommit={(v) => save({ notes: v || null })} />
-              </div>
+/** Bento overview: what's next, what's open, what's in it. */
+function Overview({
+  project,
+  children,
+  experiments,
+  templates,
+  tasks,
+  runs,
+  projects,
+  onNewSub,
+  onSaveNotes,
+}: {
+  project: Project
+  children: Project[]
+  experiments: Experiment[]
+  templates: ReturnType<typeof useTemplates>
+  tasks: Task[]
+  runs: ReturnType<typeof useRuns>
+  projects: Project[]
+  onNewSub: () => void
+  onSaveNotes: (notes: string | null) => unknown
+}) {
+  const { storage } = useStorage()
+  const { canAuthor } = useCanAuthor()
+  const { run } = useAction()
+  const navigate = useNavigate()
+  const [todo, setTodo] = useState('')
+  const t0 = today()
+  const upcoming = experiments.filter((e) => e.status === 'planned' || e.status === 'running').sort((a, b) => (a.planned_date ?? '9999').localeCompare(b.planned_date ?? '9999') || compareCodes(a.code, b.code))
+  const next = upcoming.find((e) => e.status === 'running') ?? upcoming[0]
+  const nextTemplate = next && templates.find((t) => t.templateId === next.protocol_template_id)
+  const counts = { planned: 0, running: 0, done: 0, cancelled: 0 } as Record<string, number>
+  for (const e of experiments) counts[e.status]++
+  const daysLeft = project.due_date ? Math.round((Date.parse(`${project.due_date}T12:00:00`) - Date.parse(`${t0}T12:00:00`)) / 86400000) : null
+  const used = [...new Set(experiments.map((e) => e.protocol_template_id).filter(Boolean))].map((id) => templates.find((t) => t.templateId === id)).filter((t): t is NonNullable<typeof t> => !!t)
+  const codeOf = (e: Experiment) => projects.find((p) => p.id === e.project_id)
+
+  const addTodo = (e: FormEvent) => {
+    e.preventDefault()
+    if (!todo.trim()) return
+    const t = newTask(todo, project.id)
+    setTodo('')
+    void run(() => storage.save('tasks', taskRow(t)))
+  }
+
+  return (
+    <div className="bento">
+      <section className="tile t-next">
+        <div className="eyebrow">Next up</div>
+        {next ? (
+          <>
+            <div className="next-date num">{next.planned_date ? fmtDate(next.planned_date) : 'No date yet'}</div>
+            <Link to={`/experiments/${next.id}`} className="next-name">
+              <Chip colour={codeOf(next)?.colour ?? project.colour} label={next.code} /> {next.name}
+            </Link>
+            <div className="muted">{nextTemplate ? `${nextTemplate.latest.name}${nextTemplate.runnable ? ` · v${nextTemplate.runnable.version_no} ready` : ' · not locked yet'}` : 'No protocol chosen'}</div>
+            {nextTemplate?.runnable && (
               <div className="actions">
-                <button className="btn" onClick={remove} disabled={busy || own.length > 0} title={own.length ? 'Delete its experiments first' : undefined}>
-                  Delete project
+                <button
+                  className="btn primary"
+                  onClick={() =>
+                    void run(async () => {
+                      const r = await startRun(storage, nextTemplate.runnable!, next, canAuthor)
+                      navigate(`/runs/${r.id}`)
+                    })
+                  }
+                >
+                  Start run
                 </button>
               </div>
+            )}
+          </>
+        ) : (
+          <p className="muted">Nothing planned. Add an experiment under Experiments.</p>
+        )}
+      </section>
+
+      <section className="tile t-stats">
+        <div className="eyebrow">Status</div>
+        <div className="stats">
+          {(['planned', 'running', 'done'] as const).map((k) => (
+            <div key={k}>
+              <span className="num big-num">{counts[k]}</span>
+              <span className="eyebrow">{k}</span>
             </div>
+          ))}
+        </div>
+        {daysLeft !== null && (
+          <p className={daysLeft < 0 ? 'error' : 'strong'}>
+            {daysLeft < 0 ? `${-daysLeft} days overdue` : daysLeft === 0 ? 'Due today' : `${daysLeft} days to the due date (${fmtDate(project.due_date)})`}
+          </p>
+        )}
+      </section>
+
+      <section className="tile t-exps">
+        <div className="eyebrow">Experiments</div>
+        {experiments.length === 0 && <p className="muted">None yet.</p>}
+        {experiments.slice(0, 8).map((x) => (
+          <Link className="row link" key={x.id} to={`/experiments/${x.id}`}>
+            <b>{x.code}</b>
+            <span className="grow ellipsis">{x.name}</span>
+            <span className={`tag ${STATUS_TAG[x.status]}`}>{x.status}</span>
+          </Link>
+        ))}
+        {experiments.length > 8 && <p className="hint">+ {experiments.length - 8} more under Experiments</p>}
+      </section>
+
+      <section className="tile t-todo">
+        <div className="eyebrow">To-dos</div>
+        {sortTasks(tasks)
+          .filter((t) => !t.done || (t.done_at && Date.now() - Date.parse(t.done_at) < 86400000))
+          .map((t) => (
+            <label key={t.id} className={`check todo${t.done ? ' done' : ''}`}>
+              <input type="checkbox" checked={t.done} onChange={() => void run(() => storage.save('tasks', taskRow(toggleTask(t))))} />
+              <span className="grow">{t.title}</span>
+              {t.due && <span className="muted num">{fmtDate(t.due)}</span>}
+            </label>
+          ))}
+        <form onSubmit={addTodo} className="todo-add">
+          <input className="input sm" placeholder="Add a to-do and press Enter" aria-label="New to-do" value={todo} onChange={(e) => setTodo(e.target.value)} />
+        </form>
+      </section>
+
+      <section className="tile t-notes">
+        <div className="eyebrow">Notes</div>
+        {canAuthor ? (
+          <BlurInput multiline className="input notes-input" aria-label="Project notes" placeholder="Aims, contacts, links, anything…" value={project.notes ?? ''} onCommit={(v) => onSaveNotes(v || null)} />
+        ) : (
+          <p className="pre">{project.notes || '—'}</p>
+        )}
+      </section>
+
+      <section className="tile t-subs">
+        <div className="eyebrow">Sub-projects</div>
+        {children.length === 0 && <p className="muted">None.</p>}
+        {children.map((c) => (
+          <Link className="row link" key={c.id} to={`/projects/${c.id}`}>
+            <Chip colour={c.colour} label={c.code} />
+            <span className="grow ellipsis">{c.name}</span>
+          </Link>
+        ))}
+        {canAuthor && (
+          <div>
+            <button className="linkbtn" onClick={onNewSub}>
+              + New sub-project
+            </button>
+          </div>
+        )}
+      </section>
+
+      <section className="tile t-protos">
+        <div className="eyebrow">Protocols used</div>
+        {used.length === 0 && <p className="muted">None yet.</p>}
+        {used.map((t) => (
+          <Link className="row link" key={t.templateId} to={`/protocols/${t.templateId}`}>
+            <span className="grow ellipsis">{t.latest.name}</span>
+            {t.runnable ? <span className="tag ok">v{t.runnable.version_no}</span> : <span className="tag idle">draft</span>}
+          </Link>
+        ))}
+      </section>
+
+      <section className="tile t-runs">
+        <div className="eyebrow">Recent runs</div>
+        {runs.length === 0 && <p className="muted">No runs yet.</p>}
+        {runs.slice(0, 5).map(({ run: r, state }) => {
+          const x = experiments.find((e) => e.id === r.experiment_ref)
+          return (
+            <Link className="row link" key={r.id} to={`/runs/${r.id}`}>
+              <b>{x?.code}</b>
+              <span className="grow ellipsis">{fmtDate(r.started_at.slice(0, 10))}</span>
+              {state.notes.some((n) => n.kind === 'deviation') && <span className="tag warn">dev</span>}
+              <span className={`tag ${isOpen(r) ? 'live' : r.status === 'finished' ? 'ok' : 'warn'}`}>{r.status}</span>
+            </Link>
+          )
+        })}
+      </section>
+    </div>
+  )
+}
+
+/** All experiments of a project and its sub-projects, with the add row. */
+function ExperimentsList({ project, projects, experiments, templates }: { project: Project; projects: Project[]; experiments: Experiment[]; templates: ReturnType<typeof useTemplates> }) {
+  const { storage } = useStorage()
+  const { canAuthor } = useCanAuthor()
+  const allExps = useExperiments().all
+  const [expName, setExpName] = useState('')
+  const [expDate, setExpDate] = useState('')
+  const [expProtocol, setExpProtocol] = useState('')
+  const [target, setTarget] = useState(project.id)
+  const { busy, error, run } = useAction()
+  const tree = projectTree(projects).filter(({ project: p }) => subtreeIds(projects, project.id).has(p.id))
+  const targetProject = projects.find((p) => p.id === target) ?? project
+  const nextCode = nextExperimentCode(targetProject.code, allExps.filter((x) => x.project_id === targetProject.id))
+
+  const add = (e: FormEvent) => {
+    e.preventDefault()
+    if (!expName.trim()) return
+    const x: Experiment = {
+      id: crypto.randomUUID(),
+      project_id: targetProject.id,
+      code: nextCode,
+      name: expName.trim(),
+      status: 'planned',
+      planned_date: expDate || null,
+      protocol_template_id: expProtocol || null,
+      notes: null,
+    }
+    setExpName('')
+    void run(() => storage.save('experiments', experimentRow(x)))
+  }
+
+  return (
+    <section className="section">
+      {error && <p className="error" role="alert">{error}</p>}
+      {tree.map(({ project: p }) => {
+        const list = experiments.filter((e) => e.project_id === p.id)
+        if (!list.length && p.id !== project.id) return null
+        return (
+          <div key={p.id} className="exp-group">
+            {tree.length > 1 && (
+              <div className="exp-group-head">
+                <Chip colour={p.colour} label={p.code} /> <span className="strong">{p.name}</span>
+              </div>
+            )}
+            {list.length === 0 && <div className="row muted">No experiments yet.</div>}
+            {list.map((x) => {
+              const t = templates.find((t) => t.templateId === x.protocol_template_id)
+              return (
+                <Link className="row link" key={x.id} to={`/experiments/${x.id}`}>
+                  <b>{x.code}</b>
+                  <span className="grow strong">{x.name}</span>
+                  {t && <span className="muted ellipsis">{t.latest.name}</span>}
+                  <span className={`tag ${STATUS_TAG[x.status]}`}>{x.status}</span>
+                  <span className="end muted num nowrap">{fmtDate(x.planned_date)}</span>
+                </Link>
+              )
+            })}
+          </div>
+        )
+      })}
+      {canAuthor && (
+        <form className="addrow" onSubmit={add} aria-label="New experiment">
+          <span className="eyebrow">{nextCode}</span>
+          <input className="input" aria-label="Experiment name" placeholder="New experiment name" value={expName} onChange={(e) => setExpName(e.target.value)} />
+          <input className="input" aria-label="Planned date" type="date" value={expDate} onChange={(e) => setExpDate(e.target.value)} />
+          <select className="input" aria-label="Protocol" value={expProtocol} onChange={(e) => setExpProtocol(e.target.value)}>
+            <option value="">No protocol yet</option>
+            {templates.map((t) => (
+              <option key={t.templateId} value={t.templateId}>
+                {t.latest.name}
+              </option>
+            ))}
+          </select>
+          {tree.length > 1 ? (
+            <select className="input" aria-label="In project" value={target} onChange={(e) => setTarget(e.target.value)}>
+              {tree.map(({ project: p }) => (
+                <option key={p.id} value={p.id}>
+                  {p.code} {p.name}
+                </option>
+              ))}
+            </select>
           ) : (
-            <dl className="kv">
-              <dt>Status</dt>
-              <dd>{project.status}</dd>
-              <dt>Due</dt>
-              <dd>{fmtDate(project.due_date) || '—'}</dd>
-              <dt>Notes</dt>
-              <dd className="pre">{project.notes || '—'}</dd>
-            </dl>
+            <span />
           )}
-        </section>
-      </div>
-    </>
+          <button className="btn primary" disabled={busy || !expName.trim()}>
+            Add
+          </button>
+        </form>
+      )}
+    </section>
   )
 }
 

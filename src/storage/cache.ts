@@ -40,8 +40,23 @@ interface Schema extends DBSchema {
 
 export class LocalCache {
   private listeners = new Set<(kinds: Set<Kind>) => void>()
+  /** Tells other tabs and windows of the app (same database) what changed. */
+  private channel: BroadcastChannel | null = null
 
-  private constructor(private db: IDBPDatabase<Schema>) {}
+  private constructor(
+    private db: IDBPDatabase<Schema>,
+    name: string,
+  ) {
+    try {
+      this.channel = new BroadcastChannel(`axolotl-cache:${name}`)
+      this.channel.onmessage = (e: MessageEvent<Kind[]>) => {
+        const set = new Set(e.data)
+        if (set.size) this.listeners.forEach((l) => l(set))
+      }
+    } catch {
+      this.channel = null
+    }
+  }
 
   static async open(name = 'lab-companion'): Promise<LocalCache> {
     const db = await openDB<Schema>(name, 1, {
@@ -53,10 +68,11 @@ export class LocalCache {
         db.createObjectStore('meta')
       },
     })
-    return new LocalCache(db)
+    return new LocalCache(db, name)
   }
 
   close() {
+    this.channel?.close()
     this.db.close()
   }
 
@@ -70,7 +86,13 @@ export class LocalCache {
 
   private emit(kinds: Iterable<Kind>) {
     const set = new Set(kinds)
-    if (set.size) this.listeners.forEach((l) => l(set))
+    if (!set.size) return
+    this.listeners.forEach((l) => l(set))
+    try {
+      this.channel?.postMessage([...set])
+    } catch {
+      // channel closed
+    }
   }
 
   async get(kind: Kind, id: string): Promise<LocalRecord | undefined> {
