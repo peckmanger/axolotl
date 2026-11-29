@@ -107,6 +107,26 @@ describe('row level security', () => {
     await expect(as(db, A2, () => q(`delete from run_entries where run_id = $1`, [runId]))).rejects.toThrow(/permission denied/)
   })
 
+  it('the keep-alive can ask the clock and nothing else', async () => {
+    // Supabase pauses a quiet Free Plan project, so a scheduled job calls
+    // public.ping() a few times a week. It must be the only thing anon can run.
+    const t = await q('select public.ping() as now')
+    expect(t.rows[0].now).toBeTruthy()
+
+    const granted = await q(`select p.proname from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute')
+        and p.prorettype <> 'trigger'::regtype`)
+    // The helpers read the caller's own token and tell you nothing you did not
+    // already know; ping is the only function written to be called from outside.
+    expect(granted.rows.map((r) => r.proname).sort()).toEqual(['can_read', 'is_aal2', 'ping'])
+
+    // It reads no table, so it can leak nothing even if the key is public.
+    const src = await q(`select prosrc from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public' and p.proname = 'ping'`)
+    expect(String(src.rows[0].prosrc).toLowerCase()).not.toMatch(/\bfrom\s+\w/)
+  })
+
   it('every data table has RLS switched on', async () => {
     const res = await q(`select relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
       where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity`)
