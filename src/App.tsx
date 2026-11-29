@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './auth/AuthProvider'
 import { ChallengeScreen, EnrolScreen, RecoveryCodesScreen, SignInScreen } from './auth/AuthScreens'
-import { isConfigured } from './lib/config'
+import { config } from './lib/config'
 import { createServices, type Services } from './lib/services'
 import { AppShell } from './shell/AppShell'
 import { APP_NAME } from './shell/Brand'
@@ -59,15 +59,25 @@ export function Gate({ services }: { services: Services }) {
   }
 }
 
-function NotConfigured() {
+function NotConfigured({ problems }: { problems: string[] }) {
   return (
     <main className="auth">
       <div className="auth-card">
         <div className="auth-brand">{APP_NAME}</div>
         <h1 className="h1">Connect Supabase</h1>
         <p>
-          Copy <code>.env.example</code> to <code>.env.local</code> and fill in your project URL and anon key, or run <code>npm run dev:demo</code> to try the
-          app without a server.
+          The settings in <code>.env.local</code> need fixing (SETUP.md, Part 6). After saving, stop the app with Control + C and run{' '}
+          <code>npm run dev</code> again.
+        </p>
+        <ul className="stack" style={{ paddingLeft: 18, margin: 0 }}>
+          {problems.map((p) => (
+            <li key={p} className="error" style={{ listStyle: 'none', marginLeft: -18 }}>
+              {p}
+            </li>
+          ))}
+        </ul>
+        <p className="hint">
+          To try the app without a server, run <code>npm run dev:demo</code>.
         </p>
       </div>
     </main>
@@ -75,8 +85,8 @@ function NotConfigured() {
 }
 
 export function App() {
-  const services = useMemo(() => (isConfigured() ? createServices() : null), [])
-  if (!services) return <NotConfigured />
+  const services = useMemo(() => (config.ok ? createServices(config) : null), [])
+  if (!config.ok || !services) return <NotConfigured problems={config.ok ? [] : config.problems} />
   return (
     <AuthProvider backend={services.auth}>
       {services.mode === 'demo' && (

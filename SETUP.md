@@ -214,7 +214,7 @@ The Site URL is where the link in the confirmation email takes you, so it must b
 | Value | Where in Supabase | Looks like |
 |---|---|---|
 | **Project ID** ("project ref") | **Project Settings** (gear icon, bottom left) → **General** → *Project ID* | 20 lowercase letters, e.g. `abcdefghijklmnopqrst` |
-| **Project URL** | **Project Settings** → **Data API** → *Project URL* (or the **Connect** button at the top of the dashboard) | `https://abcdefghijklmnopqrst.supabase.co` |
+| **Project URL** | Simplest: write it yourself as `https://` + your Project ID + `.supabase.co`. (It's also under **Project Settings** → **Data API**.) | `https://abcdefghijklmnopqrst.supabase.co`, **with nothing after `.co`**. If a page shows `…supabase.co/rest/v1/`, leave off the `/rest/v1/`. |
 | **Publishable key** | **Project Settings** → **API Keys** → *Publishable key* (`sb_publishable_…`). If you only see the *Legacy* tab, use the **anon public** key there (`eyJ…`). | |
 
 **Never copy the *secret* / *service_role* key into any file.** It bypasses all the database
@@ -304,6 +304,7 @@ VITE_DEMO=0
 ```
 
 - No spaces around `=`, no quotes.
+- The URL ends in `.supabase.co`. Nothing after it: no `/rest/v1/`, no `/`.
 - The key goes in `VITE_SUPABASE_ANON_KEY` even if it's called "publishable" in Supabase.
 
 Save (⌘ S) and close. `.env.local` is in `.gitignore`, so git never uploads it.
@@ -318,8 +319,9 @@ npm run dev
 Open **http://localhost:5173** in Chrome. **You see** the Axolotl sign-in page **without** the
 orange demo bar.
 
-If you see a page titled **Connect Supabase** instead, `.env.local` wasn't picked up. Press
-Control + C, check the file name and contents, and run `npm run dev` again.
+If you see a page titled **Connect Supabase** instead, it lists what's wrong in `.env.local`
+(or says the values are empty if the file wasn't found). Fix the file, press Control + C, and run
+`npm run dev` again. Changes in `.env.local` are only read when `npm run dev` starts.
 
 ### 6.3 Create your account
 
@@ -413,7 +415,9 @@ npm run test:live
 | You see | Do |
 |---|---|
 | `command not found: npm` | Node isn't installed or Terminal wasn't restarted. Redo 1.2. |
-| `Connect Supabase` page | `.env.local` is missing or misnamed. See 6.2. |
+| `Connect Supabase` page | It lists what's wrong in `.env.local`. See 6.1–6.2. |
+| "Invalid path specified in request URL" on Create account / Sign in | `VITE_SUPABASE_URL` has something after `.supabase.co` (often `/rest/v1/`). Make it exactly `https://<project id>.supabase.co`, save, Control + C, `npm run dev`. (Newer versions of the app remove the extra part themselves.) |
+| "Failed to fetch" / "No connection" on Create account | The Project URL has a typo, or the project is paused. Check the 20 letters, and the project's status in the dashboard. |
 | "Confirm your email first" | Click the link in the email. See 6.3 if none arrives. |
 | Confirmation link opens a page that doesn't load | Start the app (`npm run dev`) first. Site URL must be `http://localhost:5173` (4.2). |
 | "That code is not right" | iPhone Settings → General → Date & Time → *Set Automatically* on. Then use the next code. |

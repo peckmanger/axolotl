@@ -24,10 +24,10 @@ export interface Services {
 /** iPadOS/iOS Safari has no folder access; desktop Chrome and Edge do. */
 const isAppleMobile = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
 
-export function createServices(): Services {
+export function createServices(cfg: Exclude<typeof config, { ok: false }> = config as Exclude<typeof config, { ok: false }>): Services {
   let auth: AuthBackend
   let remote: RemoteStore
-  if (config.demo) {
+  if (cfg.demo) {
     auth = new MemoryAuthBackend({
       storage: {
         load: () => localStorage.getItem('demo-auth'),
@@ -36,7 +36,7 @@ export function createServices(): Services {
     })
     remote = new MemoryRemote()
   } else {
-    const supabase = createClient(config.supabaseUrl!, config.supabaseAnonKey!, {
+    const supabase = createClient(cfg.supabase.url, cfg.supabase.key, {
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
     })
     auth = createSupabaseAuthBackend(supabase)
@@ -46,7 +46,7 @@ export function createServices(): Services {
   return {
     auth,
     remote,
-    mode: config.demo ? 'demo' : 'supabase',
+    mode: cfg.demo ? 'demo' : 'supabase',
     async openStorage(userId) {
       // One cache per user, so switching accounts never mixes data.
       const cache = await LocalCache.open(`lab-companion:${userId}`)
