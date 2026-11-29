@@ -22,7 +22,7 @@ function app(path: string) {
 describe('a calculator on its own', () => {
   it('lists every calculator', async () => {
     app('/calc')
-    for (const name of ['Molarity', 'Dilution', 'SDS-PAGE gel', 'PCR master mix', 'Gibson assembly', 'RCF ↔ RPM']) {
+    for (const name of ['Molarity', 'Dilution', 'SDS-PAGE gel', 'PCR master mix', 'Gibson assembly', 'RCF ↔ RPM', 'Percentage solutions']) {
       expect(await screen.findByText(name)).toBeInTheDocument()
     }
   })
@@ -33,9 +33,9 @@ describe('a calculator on its own', () => {
     const c1 = await screen.findByLabelText('Stock concentration (C1)')
     await user.clear(c1)
     await user.type(c1, '100')
-    expect(await screen.findByText('10 µl stock + 990 µl diluent')).toBeInTheDocument()
+    expect(await screen.findByText('10 µL stock + 990 µL diluent')).toBeInTheDocument()
     await user.selectOptions(screen.getByLabelText('Final volume (V2) unit'), 'ul')
-    expect(await screen.findByText('10 nl stock + 990 nl diluent')).toBeInTheDocument()
+    expect(await screen.findByText('10 nL stock + 990 nL diluent')).toBeInTheDocument()
     expect(screen.getByText(/hard to pipette/)).toBeInTheDocument()
   })
 
@@ -52,7 +52,7 @@ describe('a calculator on its own', () => {
     const pct = await screen.findByLabelText('Gel percentage')
     await user.clear(pct)
     await user.type(pct, '2')
-    expect(await screen.findByText(/1 g agarose in 50 ml/)).toBeInTheDocument()
+    expect(await screen.findByText(/1 g agarose in 50 mL/)).toBeInTheDocument()
 
     app('/calc/gibson')
     expect(await screen.findByLabelText('Length (bp) of Insert 1')).toBeInTheDocument()

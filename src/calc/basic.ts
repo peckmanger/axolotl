@@ -16,7 +16,7 @@ const molarityFields: Field[] = [
       { id: 'volume', label: 'Volume' },
     ],
   },
-  { key: 'mw', label: 'Molecular weight', kind: 'number', default: '58.44', unit: 'g/mol', hint: 'NaCl is 58.44' },
+  { key: 'mw', label: 'Molecular weight', kind: 'number', default: '', unit: 'g/mol', placeholder: 'from the bottle', hint: 'Examples: NaCl 58.44, Tris 121.14, glycine 75.07, EDTA 292.24, HEPES 238.30' },
   { key: 'conc', label: 'Concentration', kind: 'number', default: '1', units: MOLAR, defaultUnit: 'M', showIf: (v) => v.solve !== 'conc' },
   { key: 'volume', label: 'Volume', kind: 'number', default: '100', units: VOL, defaultUnit: 'ml', showIf: (v) => v.solve !== 'volume' },
   { key: 'mass', label: 'Mass', kind: 'number', default: '1', units: MASS, defaultUnit: 'g', showIf: (v) => v.solve !== 'mass' },
@@ -115,7 +115,7 @@ export const dilution: CalcDef = {
         { label: 'Diluent', value: vol(v2 - v1), strong: true },
         { label: 'Dilution', value: `1:${sig(c1 / c2)}` },
       ],
-      warnings: v1 < 0.5e-6 ? ['Under 0.5 µl of stock is hard to pipette accurately. Consider an intermediate dilution.'] : [],
+      warnings: v1 < 0.5e-6 ? ['Under 0.5 µL of stock is hard to pipette accurately. Consider an intermediate dilution.'] : [],
     }
   },
 }
@@ -124,42 +124,100 @@ export const dilution: CalcDef = {
 
 const percentFields: Field[] = [
   {
+    key: 'basis',
+    label: 'Kind of percentage',
+    kind: 'select',
+    default: 'wv',
+    options: [
+      { id: 'wv', label: 'Weight / volume — g per 100 mL' },
+      { id: 'ww', label: 'Weight / weight — g per 100 g' },
+      { id: 'vv', label: 'Volume / volume — mL per 100 mL' },
+    ],
+  },
+  {
     key: 'solve',
     label: 'Work out',
     kind: 'select',
-    default: 'mass',
+    default: 'amount',
     options: [
-      { id: 'mass', label: 'Mass to weigh' },
-      { id: 'percent', label: 'Percentage' },
+      { id: 'amount', label: 'How much to add' },
+      { id: 'percent', label: 'The percentage' },
+      { id: 'total', label: 'How much solution it makes' },
     ],
   },
-  { key: 'percent', label: 'Percentage (w/v)', kind: 'number', default: '5', unit: '%', showIf: (v) => v.solve !== 'percent' },
-  { key: 'mass', label: 'Mass', kind: 'number', default: '0.3', units: MASS, defaultUnit: 'ug', showIf: (v) => v.solve === 'percent' },
-  { key: 'volume', label: 'Volume', kind: 'number', default: '30', units: VOL, defaultUnit: 'ml' },
+  { key: 'percent', label: 'Percentage', kind: 'number', default: '5', unit: '%', showIf: (v) => v.solve !== 'percent' },
+  { key: 'mass', label: 'Amount to add', kind: 'number', default: '0.3', units: MASS, defaultUnit: 'ug', showIf: (v) => v.solve !== 'amount' && v.basis !== 'vv' },
+  { key: 'addVol', label: 'Amount to add', kind: 'number', default: '5', units: VOL, defaultUnit: 'ml', showIf: (v) => v.solve !== 'amount' && v.basis === 'vv' },
+  { key: 'volume', label: 'Final volume of solution', kind: 'number', default: '30', units: VOL, defaultUnit: 'ml', showIf: (v) => v.solve !== 'total' && v.basis !== 'ww' },
+  { key: 'totalMass', label: 'Final weight of mixture', kind: 'number', default: '100', units: MASS, defaultUnit: 'g', showIf: (v) => v.solve !== 'total' && v.basis === 'ww' },
 ]
+
+const BASIS = {
+  wv: { name: '(w/v)', per: '100 mL', addMass: true, totalMass: false },
+  ww: { name: '(w/w)', per: '100 g', addMass: true, totalMass: true },
+  vv: { name: '(v/v)', per: '100 mL', addMass: false, totalMass: false },
+} as const
 
 export const percent: CalcDef = {
   id: 'percent',
-  label: 'Weight/volume %',
-  blurb: 'Grams per 100 ml, kept to significant figures so small amounts never read as 0.00 %.',
+  label: 'Percentage solutions',
+  blurb: 'w/v, w/w and v/v, solved for the amount, the percentage or the volume it makes.',
   fields: percentFields,
+  notes: [
+    'w/v is grams of solute in 100 mL of finished solution; w/w is grams in 100 g of mixture; v/v is millilitres in 100 mL of finished solution.',
+    'All three are "per 100 of the finished thing", not per 100 of the solvent, so make up to the final volume rather than adding to it.',
+    'Kept to significant figures, so 0.3 µg in 30 mL reads as 0.001 %, never 0.00 %.',
+  ],
   compute(v) {
-    const V = base(percentFields, v, 'volume')
-    if (!(V > 0)) return fail('Enter the volume.')
-    const ml = V * 1000
+    const b = BASIS[(str(v, 'basis') || 'wv') as keyof typeof BASIS] ?? BASIS.wv
+    // Everything in base units: grams and litres. For w/w the "total" is a mass.
+    const amount = b.addMass ? base(percentFields, v, 'mass') : base(percentFields, v, 'addVol')
+    const total = b.totalMass ? base(percentFields, v, 'totalMass') : base(percentFields, v, 'volume')
+    // Work in the units the percentage is written in: grams, or millilitres.
+    const soluteQ = b.addMass ? amount : amount * 1000
+    const totalQ = b.totalMass ? total : total * 1000
+    const amountUnit = (x: number) => (b.addMass ? mass(x) : vol(x))
+    const totalUnit = (x: number) => (b.totalMass ? mass(x) : vol(x))
+
     if (v.solve === 'percent') {
-      const g = base(percentFields, v, 'mass')
-      if (!(g > 0)) return fail('Enter the mass.')
-      const p = (g / ml) * 100
-      return { summary: `${mass(g)} in ${vol(V)} is ${sig(p)} % (w/v)`, rows: [{ label: 'Concentration', value: `${sig(p)} % (w/v)`, strong: true }], warnings: [] }
+      if (!(amount > 0)) return fail('Enter the amount you are adding.')
+      if (!(total > 0)) return fail(b.totalMass ? 'Enter the final weight.' : 'Enter the final volume.')
+      const p = (soluteQ / totalQ) * 100
+      return {
+        summary: `${amountUnit(amount)} in ${totalUnit(total)} is ${sig(p)} % ${b.name}`,
+        rows: [{ label: 'Concentration', value: `${sig(p)} % ${b.name}`, strong: true }],
+        warnings: p > 100 ? ['Over 100 % — check the inputs.'] : [],
+      }
     }
+
     const p = num(v.percent)
     if (!(p > 0)) return fail('Enter the percentage.')
-    const g = (p / 100) * ml
+
+    if (v.solve === 'total') {
+      if (!(amount > 0)) return fail('Enter the amount you are adding.')
+      const tq = (soluteQ / p) * 100
+      const t = b.totalMass ? tq : tq / 1000
+      return {
+        summary: `${amountUnit(amount)} makes ${totalUnit(t)} of ${sig(p)} % ${b.name}`,
+        rows: [{ label: b.totalMass ? 'Final weight' : 'Make up to', value: totalUnit(t), strong: true }],
+        warnings: [],
+      }
+    }
+
+    if (!(total > 0)) return fail(b.totalMass ? 'Enter the final weight.' : 'Enter the final volume.')
+    const aq = (p / 100) * totalQ
+    const a = b.addMass ? aq : aq / 1000
+    const warnings: string[] = []
+    if (p > 100) warnings.push('Over 100 % — check the inputs.')
+    if (!b.totalMass) warnings.push(`Make up to ${vol(total)} rather than adding ${vol(total)} of solvent.`)
     return {
-      summary: `Weigh ${mass(g)}, make up to ${vol(V)}`,
-      rows: [{ label: 'Weigh', value: mass(g), strong: true }],
-      warnings: p > 100 ? ['Over 100 % (w/v) is unusual. Check the input.'] : [],
+      summary: b.totalMass
+        ? `Weigh ${mass(a)} into ${mass(total - a)} of solvent, ${mass(total)} in all`
+        : b.addMass
+          ? `Weigh ${mass(a)}, make up to ${totalUnit(total)}`
+          : `Measure out ${vol(a)}, make up to ${totalUnit(total)}`,
+      rows: [{ label: b.addMass ? 'Weigh' : 'Measure out', value: amountUnit(a), strong: true }],
+      warnings,
     }
   },
 }
@@ -168,8 +226,8 @@ export const percent: CalcDef = {
 
 const agaroseFields: Field[] = [
   { key: 'percent', label: 'Gel percentage', kind: 'number', default: '1', unit: '%' },
-  { key: 'volume', label: 'Gel volume', kind: 'number', default: '50', unit: 'ml' },
-  { key: 'buffer', label: 'Buffer', kind: 'select', default: 'TAE', options: ['TAE', 'TBE'].map((b) => ({ id: b, label: `1× ${b}` })) },
+  { key: 'volume', label: 'Gel volume', kind: 'number', default: '50', unit: 'mL' },
+  { key: 'buffer', label: 'Running buffer', kind: 'select', default: 'TAE', options: ['TAE', 'TBE'].map((b) => ({ id: b, label: `1× ${b}` })), hint: 'Only changes the recipe label: the agarose mass is the same either way' },
   { key: 'stain', label: 'Stain stock', kind: 'number', default: '10000', unit: '× concentrate', hint: 'e.g. SYBR Safe 10000×. Leave empty for no stain' },
 ]
 
@@ -178,6 +236,10 @@ export const agaroseGel: CalcDef = {
   label: 'Agarose gel',
   blurb: 'Agarose, buffer and stain for any gel percentage and volume.',
   fields: agaroseFields,
+  notes: [
+    'TAE and TBE need the same mass of agarose, so the choice only changes the label on the flask.',
+    'TBE resolves small fragments better and is the usual pick above about 2 %; TAE is kinder to large fragments and to anything you will cut out and use downstream, since borate inhibits some enzymes.',
+  ],
   compute(v) {
     const p = num(v.percent)
     const ml = num(v.volume)

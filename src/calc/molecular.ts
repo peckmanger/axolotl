@@ -1,4 +1,5 @@
-import { num, sig, ul, vol } from './format'
+import { mmss, num, pickUnit, sig, ul, vol } from './format'
+import { polymerase, polymerases } from './polymerases'
 import { fail, pmol, rowsOf, str, type CalcDef, type Field } from './types'
 
 // SDS-PAGE gels, PCR master mixes and Gibson assembly, plus a generic
@@ -12,14 +13,14 @@ const sdsFields: Field[] = [
   { key: 'gels', label: 'Number of gels', kind: 'number', default: '2' },
   { key: 'resolving', label: 'Resolving gel', kind: 'number', default: '12', unit: '%' },
   { key: 'stacking', label: 'Stacking gel', kind: 'number', default: '4', unit: '%' },
-  { key: 'resVol', label: 'Resolving volume per gel', kind: 'number', default: '5', unit: 'ml', hint: '1.0 mm mini gel is about 5 ml' },
-  { key: 'stackVol', label: 'Stacking volume per gel', kind: 'number', default: '2', unit: 'ml' },
-  { key: 'excess', label: 'Extra', kind: 'number', default: '10', unit: '%' },
+  { key: 'resVol', label: 'Resolving volume per gel', kind: 'number', default: '5', unit: 'mL', hint: 'A 1.0 mm mini gel takes about 5 mL' },
+  { key: 'stackVol', label: 'Stacking volume per gel', kind: 'number', default: '2', unit: 'mL' },
+  { key: 'excess', label: 'Extra gel mix to make', kind: 'number', default: '10', unit: '%', hint: 'Covers what stays in the pipette and the tube' },
   { key: 'stock', label: 'Acrylamide stock', kind: 'select', default: '30', options: ['30', '40'].map((x) => ({ id: x, label: `${x} % acrylamide/bis` })) },
   { key: 'resBuf', label: 'Resolving buffer stock (Tris pH 8.8)', kind: 'number', default: '4', unit: '×' },
   { key: 'stackBuf', label: 'Stacking buffer stock (Tris pH 6.8)', kind: 'number', default: '8', unit: '×' },
-  { key: 'aps', label: '10 % APS', kind: 'number', default: '10', unit: 'µl per ml of gel' },
-  { key: 'temed', label: 'TEMED', kind: 'number', default: '1', unit: 'µl per ml of gel' },
+  { key: 'aps', label: '10 % APS', kind: 'number', default: '10', unit: 'µL per mL of gel' },
+  { key: 'temed', label: 'TEMED', kind: 'number', default: '1', unit: 'µL per mL of gel' },
 ]
 
 function gelMix(totalMl: number, pct: number, stock: number, bufX: number, apsPerMl: number, temedPerMl: number) {
@@ -64,7 +65,7 @@ export const sdsPage: CalcDef = {
         { label: `Stacking (${st} %)`, value: vol(k.total / 1e6), strong: true },
       ],
       table: {
-        columns: ['µl', `Resolving ${res} %`, `Stacking ${st} %`],
+        columns: ['Component (µL)', `Resolving ${res} %`, `Stacking ${st} %`],
         rows: [
           ['Water', ul(r.water), ul(k.water)],
           [`${stock} % acrylamide/bis`, ul(r.acryl), ul(k.acryl)],
@@ -81,23 +82,34 @@ export const sdsPage: CalcDef = {
 
 // ------------------------------------------------------------------ PCR
 
-const POLYMERASES: Record<string, { label: string; buffer: string; bufferX: number; primerUM: number; enzymePer50: number; gc?: boolean }> = {
-  q5: { label: 'Q5 High-Fidelity', buffer: 'Q5 reaction buffer', bufferX: 5, primerUM: 0.5, enzymePer50: 0.5 },
-  q5gc: { label: 'Q5 + GC enhancer', buffer: 'Q5 reaction buffer', bufferX: 5, primerUM: 0.5, enzymePer50: 0.5, gc: true },
-  onetaq: { label: 'OneTaq', buffer: 'OneTaq standard buffer', bufferX: 5, primerUM: 0.2, enzymePer50: 0.25 },
-  taq: { label: 'Taq (ThermoPol)', buffer: 'ThermoPol buffer', bufferX: 10, primerUM: 0.2, enzymePer50: 0.25 },
-}
+// Follows Paul's PCR sheet: the master mix carries the water, buffer, dNTPs
+// and template, and each tube then gets its own primers and enzyme, so one
+// mix can serve several different PCRs. A gradient is simply one PCR spread
+// over several tubes. Mix volumes and cycling conditions come from the
+// polymerase record, which is editable.
 
-const pcrFields: Field[] = [
-  { key: 'polymerase', label: 'Polymerase', kind: 'select', default: 'q5', options: Object.entries(POLYMERASES).map(([id, p]) => ({ id, label: p.label })) },
-  { key: 'reactions', label: 'Reactions', kind: 'number', default: '8' },
-  { key: 'volume', label: 'Reaction volume', kind: 'number', default: '25', unit: 'µl' },
-  { key: 'excess', label: 'Extra', kind: 'number', default: '10', unit: '%' },
-  { key: 'primerStock', label: 'Primer stocks', kind: 'number', default: '10', unit: 'µM' },
-  { key: 'primerFinal', label: 'Primer final', kind: 'number', default: '', unit: 'µM', placeholder: 'NEB default', hint: 'Empty uses the NEB default: Q5 0.5 µM, Taq and OneTaq 0.2 µM' },
+const pcrFields = (): Field[] => [
+  { key: 'polymerase', label: 'Polymerase', kind: 'select', default: 'taq', options: polymerases().map((p) => ({ id: p.id, label: p.name })), hint: 'Add your own, or change the conditions, with "Polymerases" above' },
+  { key: 'pcrs', label: 'Number of PCRs', kind: 'number', default: '1', hint: 'Different reactions pipetted from the one master mix' },
+  {
+    key: 'type',
+    label: 'Type of PCR',
+    kind: 'select',
+    default: 'single',
+    options: [
+      { id: 'single', label: 'Single — one tube each' },
+      { id: 'gradient', label: 'Gradient — several tubes each' },
+    ],
+  },
+  { key: 'gradTubes', label: 'Tubes per gradient', kind: 'number', default: '8', showIf: (v) => v.type === 'gradient' },
+  { key: 'annealLow', label: 'Annealing temperature, lowest', kind: 'number', default: '55', unit: '°C', showIf: (v) => v.type === 'gradient' },
+  { key: 'annealHigh', label: 'Annealing temperature, highest', kind: 'number', default: '68', unit: '°C', showIf: (v) => v.type === 'gradient' },
+  { key: 'anneal', label: 'Annealing temperature', kind: 'number', default: '', unit: '°C', placeholder: 'from the polymerase', hint: 'Usually the lower primer Tm plus a degree or two', showIf: (v) => v.type !== 'gradient' },
+  { key: 'volume', label: 'Volume of each PCR', kind: 'number', default: '25', unit: 'µL' },
+  { key: 'amplicon', label: 'Amplicon length', kind: 'number', default: '3000', unit: 'bp', hint: 'Sets the elongation time' },
   {
     key: 'template',
-    label: 'Template',
+    label: 'Type of template DNA',
     kind: 'select',
     default: 'plasmid',
     options: [
@@ -106,64 +118,123 @@ const pcrFields: Field[] = [
       { id: 'colony', label: 'Colony or other, added by hand' },
     ],
   },
-  { key: 'templateNg', label: 'Template per reaction', kind: 'number', default: '', unit: 'ng', placeholder: 'default', hint: 'Empty uses 5 ng plasmid or 100 ng genomic', showIf: (v) => v.template !== 'colony' },
-  { key: 'templateConc', label: 'Template concentration', kind: 'number', default: '10', unit: 'ng/µl', showIf: (v) => v.template !== 'colony' },
+  { key: 'templateConc', label: 'Template DNA concentration', kind: 'number', default: '4', unit: 'ng/µL', showIf: (v) => v.template !== 'colony' },
+  { key: 'templateNg', label: 'Template per reaction', kind: 'number', default: '', unit: 'ng', placeholder: 'NEB default', hint: 'Empty uses 5 ng of plasmid or 100 ng of genomic DNA per 50 µL, scaled to your reaction volume', showIf: (v) => v.template !== 'colony' },
+  { key: 'primerStock', label: 'Primer working concentration', kind: 'number', default: '10', unit: 'µM', hint: 'The dilution you pipette from, e.g. 10 µM is a 1:10 dilution of a 100 µM stock' },
+  { key: 'excess', label: 'Extra master mix to make', kind: 'number', default: '20', unit: '%', hint: 'So the last tube is not short. 20 % follows your sheet' },
 ]
 
 export const pcrMix: CalcDef = {
   id: 'pcr',
   label: 'PCR master mix',
-  blurb: 'Master mixes for Q5, OneTaq or Taq, with the template added per tube.',
-  fields: pcrFields,
+  blurb: 'Master mix, what goes into each tube, and the cycler programme.',
+  get fields() {
+    return pcrFields()
+  },
   notes: [
-    'NEB conditions as of January 2025: 200 µM of each dNTP, Q5 0.02 U/µl, Taq and OneTaq 0.025 U/µl.',
-    'Template defaults are 5 ng of plasmid or 100 ng of genomic DNA per reaction, and can be changed above.',
+    'The master mix holds the water, buffer, dNTPs and template, so every tube gets the same template; the primers and the enzyme go into each tube separately.',
+    'Template defaults are 5 ng of plasmid or 100 ng of genomic DNA per 50 µL reaction, scaled to your volume, and can be overridden above.',
+    'Mix and cycling conditions come from the polymerase record. The built-in ones follow NEB (January 2025); edit them to match your own lab.',
   ],
   compute(v) {
-    const p = POLYMERASES[str(v, 'polymerase')] ?? POLYMERASES.q5
-    const n = num(v.reactions)
+    const p = polymerase(str(v, 'polymerase'))
+    const pcrs = num(v.pcrs)
     const V = num(v.volume)
+    const gradient = v.type === 'gradient'
+    const perPcr = gradient ? num(v.gradTubes) : 1
     const ex = 1 + (num(v.excess) || 0) / 100
     const stock = num(v.primerStock)
-    const final = num(v.primerFinal) > 0 ? num(v.primerFinal) : p.primerUM
-    if (!(n > 0 && V > 0)) return fail('Enter the number of reactions and the reaction volume.')
-    if (!(stock > 0)) return fail('Enter the primer stock concentration.')
-    if (!(stock > final)) return fail('The primer stock must be stronger than the final primer concentration.')
+    const amplicon = num(v.amplicon)
+    if (!(pcrs > 0)) return fail('Enter the number of PCRs.')
+    if (gradient && !(perPcr > 1)) return fail('A gradient needs at least two tubes.')
+    if (!(V > 0)) return fail('Enter the volume of each PCR.')
+    if (!(stock > 0)) return fail('Enter the primer working concentration.')
+    if (!(stock >= p.primerUM)) return fail(`The primer working concentration must be at least the ${sig(p.primerUM)} µM wanted in the reaction.`)
 
     const byHand = v.template === 'colony'
-    const templateNg = byHand ? 0 : num(v.templateNg) > 0 ? num(v.templateNg) : v.template === 'genomic' ? 100 : 5
-    const templateUl = byHand ? 0 : templateNg / num(v.templateConc)
-    if (!byHand && !(templateUl > 0)) return fail('Enter the template concentration.')
+    const defaultNg = (v.template === 'genomic' ? 100 : 5) * (V / 50)
+    const templateNg = byHand ? 0 : num(v.templateNg) > 0 ? num(v.templateNg) : defaultNg
+    const conc = num(v.templateConc)
+    if (!byHand && !(conc > 0)) return fail('Enter the template DNA concentration.')
+    const templateUl = byHand ? 0 : templateNg / conc
 
-    const per: [string, number][] = [
-      [`${p.bufferX}× ${p.buffer}`, V / p.bufferX],
-      ['10 mM dNTPs', (V * 200) / 10000],
-      [`Forward primer (${stock} µM)`, (V * final) / stock],
-      [`Reverse primer (${stock} µM)`, (V * final) / stock],
+    // What each tube gets on its own.
+    const primer = (V * p.primerUM) / stock
+    const enzyme = (V * p.ulPer50) / 50
+    const own: [string, number][] = [
+      ['Forward primer', primer],
+      ['Reverse primer', primer],
+      [p.name, enzyme],
     ]
-    if (p.gc) per.push(['5× Q5 GC enhancer', V / 5])
-    per.push([`${p.label} polymerase`, (V / 50) * p.enzymePer50])
+    // What they share.
+    const shared: [string, number][] = [
+      [`${sig(p.bufferX)}× ${p.buffer}`, V / p.bufferX],
+      [`dNTPs (${sig(p.dntpStockMM)} mM)`, (V * p.dntpUM) / (p.dntpStockMM * 1000)],
+    ]
+    if (p.extra) shared.push([`${sig(p.extra.perX)}× ${p.extra.name}`, V / p.extra.perX])
+    if (!byHand) shared.push(['Template DNA', templateUl])
+    const sharedSum = shared.reduce((a, [, x]) => a + x, 0)
+    const ownSum = own.reduce((a, [, x]) => a + x, 0)
+    const water = V - sharedSum - ownSum
+    if (water < 0) return fail(`The components come to ${sig(sharedSum + ownSum)} µL, more than the ${sig(V)} µL reaction. A more concentrated template, weaker primers or a bigger reaction will fix it.`)
+    const mix: [string, number][] = [['MilliQ H₂O', water], ...shared]
+    const mixPerTube = water + sharedSum
 
-    const used = per.reduce((a, [, x]) => a + x, 0)
-    const water = V - used - templateUl
-    if (water < 0) return fail(`The components come to more than ${sig(V)} µl. Use a more concentrated template or a bigger reaction.`)
-    per.unshift(['Water', water])
+    const tubes = pcrs * perPcr
+    const k = tubes * ex
+    // pickUnit works in litres; these are microlitres.
+    const mixUnit = pickUnit(mix.map(([, x]) => x * k * 1e-6).concat(mixPerTube * k * 1e-6))
 
-    const k = n * ex
-    const mmPer = V - templateUl
+    const extendS = Math.max(p.minExtendS, (p.secPerKb * amplicon) / 1000)
+    const annealShown = gradient
+      ? `${sig(num(v.annealLow))}–${sig(num(v.annealHigh))} °C`
+      : num(v.anneal) > 0
+        ? `${sig(num(v.anneal))} °C`
+        : `${sig(p.annealC)} °C`
+
+    const warnings: string[] = []
+    if (!byHand && templateUl < 0.5) warnings.push(`Template is ${sig(templateUl)} µL per tube, which is hard to pipette. Dilute it, or let the master mix carry it as it does here.`)
+    if (primer < 0.5) warnings.push(`Each primer is ${sig(primer)} µL per tube. A weaker working dilution would pipette better.`)
+    if (enzyme < 0.3) warnings.push(`${p.name} is ${sig(enzyme)} µL per tube. Consider making an enzyme pre-dilution, or add it to the master mix if every tube uses this enzyme.`)
+    if (!(amplicon > 0)) warnings.push('Enter the amplicon length to get the elongation time.')
+    if (gradient && num(v.annealHigh) <= num(v.annealLow)) warnings.push('The highest gradient temperature should be above the lowest.')
+
     return {
-      summary: `${ul(mmPer)} µl master mix per tube${templateUl ? ` + ${ul(templateUl)} µl template` : ', template by hand'}`,
+      summary: `${mixUnit.show(mixPerTube * k * 1e-6)} ${mixUnit.unit} of master mix for ${sig(tubes)} tube${tubes === 1 ? '' : 's'}${gradient ? ` (${sig(pcrs)} × ${sig(perPcr)}-tube gradient)` : ''}`,
       rows: [
-        { label: 'Master mix per tube', value: `${ul(mmPer)} µl`, strong: true },
-        { label: 'Master mix in total', value: `${ul(mmPer * k)} µl`, strong: true },
-        byHand ? { label: 'Template', value: 'added by hand (colony or other)' } : { label: `Template per tube (${sig(templateNg)} ng)`, value: `${ul(templateUl)} µl`, strong: true },
+        { label: 'Master mix in total', value: `${mixUnit.show(mixPerTube * k * 1e-6)} ${mixUnit.unit}`, strong: true },
+        { label: 'Master mix per tube', value: `${ul(mixPerTube)} µL`, strong: true },
+        { label: 'Tubes', value: `${sig(tubes)}`, strong: true },
       ],
-      table: {
-        columns: ['Component', '1 reaction (µl)', `${sig(k)} reactions (µl)`],
-        rows: per.map(([name, x]) => [name, ul(x), ul(x * k)]),
-        total: ['Master mix', ul(mmPer), ul(mmPer * k)],
-      },
-      warnings: !byHand && templateUl < 0.5 ? ['Under 0.5 µl of template is hard to pipette. Dilute the template first.'] : [],
+      tables: [
+        {
+          title: `Master mix — ${sig(tubes)} tube${tubes === 1 ? '' : 's'} plus ${sig((ex - 1) * 100)} %`,
+          columns: ['Component', `1 reaction (µL)`, `All tubes (${mixUnit.unit})`],
+          rows: mix.map(([name, x]) => [name, ul(x), mixUnit.show(x * k * 1e-6)]),
+          total: ['Sum master mix', ul(mixPerTube), mixUnit.show(mixPerTube * k * 1e-6)],
+        },
+        {
+          title: 'Each tube',
+          columns: ['Component', 'µL'],
+          rows: [['Master mix', ul(mixPerTube)], ...own.map(([name, x]) => [name, ul(x)] as string[])],
+          total: ['Sum per tube', ul(V)],
+          note: byHand ? 'Template is added by hand — a colony, or whatever you are screening.' : undefined,
+        },
+        {
+          title: 'Cycler programme',
+          columns: ['Step', '', 'Temperature', 'Time'],
+          rows: [
+            ['Initial denaturation', '', `${sig(p.initialC)} °C`, mmss(p.initialS)],
+            ['Denaturation', `${sig(p.cycles)}×`, `${sig(p.denatureC)} °C`, mmss(p.denatureS)],
+            ['Primer annealing', '', annealShown, mmss(p.annealS)],
+            ['Elongation', '', `${sig(p.extendC)} °C`, mmss(extendS)],
+            ['Final extension', '', `${sig(p.extendC)} °C`, mmss(p.finalS)],
+            ['Hold', '', '4 °C', '∞'],
+          ],
+          note: `Elongation is ${sig(p.secPerKb)} s per kb for ${sig(amplicon)} bp${gradient ? ', with the annealing step run as a gradient' : ''}.`,
+        },
+      ],
+      warnings,
     }
   },
 }
@@ -173,18 +244,19 @@ export const pcrMix: CalcDef = {
 const gibsonFields: Field[] = [
   {
     key: 'kit',
-    label: 'Master mix',
+    label: 'Assembly kit',
     kind: 'select',
     default: 'hifi',
     options: [
       { id: 'hifi', label: 'NEBuilder HiFi (2×)' },
       { id: 'gibson', label: 'Gibson Assembly (2×)' },
     ],
+    hint: 'Same arithmetic either way — both are 2× mixes. The choice changes the recommended DNA range and the incubation.',
   },
-  { key: 'reaction', label: 'Reaction volume', kind: 'number', default: '20', unit: 'µl', hint: 'Half of it is master mix, so the DNA must fit in the other half' },
+  { key: 'reaction', label: 'Reaction volume', kind: 'number', default: '20', unit: 'µL', hint: 'Half of it is master mix, so the DNA must fit in the other half' },
   { key: 'vectorBp', label: 'Vector length', kind: 'number', default: '5000', unit: 'bp' },
   { key: 'vectorNg', label: 'Vector amount', kind: 'number', default: '50', unit: 'ng', hint: 'NEB suggests 50–100 ng' },
-  { key: 'vectorConc', label: 'Vector concentration', kind: 'number', default: '50', unit: 'ng/µl' },
+  { key: 'vectorConc', label: 'Vector concentration', kind: 'number', default: '50', unit: 'ng/µL', hint: 'Nanograms per microlitre, as a Nanodrop reads it' },
   { key: 'ratio', label: 'Insert : vector ratio', kind: 'number', default: '', unit: ': 1', placeholder: 'auto', hint: 'Empty follows NEB: 2:1 for up to 3 fragments, 1:1 for more, 5:1 for inserts under 200 bp' },
   {
     key: 'inserts',
@@ -196,7 +268,7 @@ const gibsonFields: Field[] = [
     item: [
       { key: 'name', label: 'Name', kind: 'text', default: '' },
       { key: 'bp', label: 'Length (bp)', kind: 'number', default: '1000' },
-      { key: 'conc', label: 'ng/µl', kind: 'number', default: '20' },
+      { key: 'conc', label: 'ng/µL', kind: 'number', default: '20' },
     ],
   },
 ]
@@ -208,7 +280,7 @@ export const gibson: CalcDef = {
   fields: gibsonFields,
   notes: [
     'pmol = ng ÷ (bp × 0.65).',
-    'NEB: 0.03–0.2 pmol of DNA in total for 2–3 fragments, 0.2–0.5 pmol for 4–6.',
+    'NEBuilder HiFi: 0.03–0.2 pmol of DNA in total for 2–3 fragments, 0.2–0.5 pmol for 4–6. Gibson Assembly: 0.02–0.5 pmol.',
     'The master mix is half the reaction, so the DNA has to fit in the other half.',
   ],
   compute(v) {
@@ -241,29 +313,33 @@ export const gibson: CalcDef = {
     }
 
     const mix = R / 2
-    const table = { columns: ['Fragment', 'Size and ratio', 'ng', 'pmol', 'µl'], rows }
+    const table = { columns: ['Fragment', 'Size and ratio', 'ng', 'pmol', 'µL'], rows }
     if (dnaUl > mix) {
       const fit = Math.max(1, Math.floor((vng * mix) / dnaUl))
       return fail(
-        `The DNA comes to ${ul(dnaUl)} µl, more than the ${ul(mix)} µl left once the master mix is in a ${sig(R)} µl reaction. Use about ${fit} ng of vector (the inserts scale with it), more concentrated DNA, or a bigger reaction.`,
+        `The DNA comes to ${ul(dnaUl)} µL, more than the ${ul(mix)} µL left once the master mix is in a ${sig(R)} µL reaction. Use about ${fit} ng of vector (the inserts scale with it), more concentrated DNA, or a bigger reaction.`,
         { table },
       )
     }
     const water = mix - dnaUl
-    const kit = str(v, 'kit') === 'gibson' ? 'Gibson Assembly master mix (2×)' : 'NEBuilder HiFi master mix (2×)'
-    const advice = fragments <= 3 ? [0.03, 0.2] : [0.2, 0.5]
+    const isGibson = str(v, 'kit') === 'gibson'
+    const kit = isGibson ? 'Gibson Assembly master mix (2×)' : 'NEBuilder HiFi master mix (2×)'
+    // NEB's published ranges: NEBuilder splits by fragment count, Gibson gives one range.
+    const advice = isGibson ? [0.02, 0.5] : fragments <= 3 ? [0.03, 0.2] : [0.2, 0.5]
+    const incubation = `${fragments <= 3 ? 15 : 60} min at 50 °C`
     const warnings: string[] = []
     if (pmolTotal < advice[0] || pmolTotal > advice[1]) {
       warnings.push(`Total DNA is ${sig(pmolTotal, 2)} pmol; NEB suggests ${advice[0]}–${advice[1]} pmol for ${fragments} fragments. Scale the vector amount to get there.`)
     }
-    if (rows.some((r) => num(r[4]) < 0.5)) warnings.push('Some volumes are under 0.5 µl. Dilute that fragment, or scale the whole reaction up.')
+    if (rows.some((r) => num(r[4]) < 0.5)) warnings.push('Some volumes are under 0.5 µL. Dilute that fragment, or scale the whole reaction up.')
 
     return {
-      summary: `${ul(dnaUl)} µl DNA + ${ul(water)} µl water + ${ul(mix)} µl master mix`,
+      summary: `${ul(dnaUl)} µL DNA + ${ul(water)} µL water + ${ul(mix)} µL master mix`,
       rows: [
-        { label: 'DNA in total', value: `${ul(dnaUl)} µl · ${sig(pmolTotal, 2)} pmol`, strong: true },
-        { label: 'Water', value: `${ul(water)} µl`, strong: true },
-        { label: kit, value: `${ul(mix)} µl`, strong: true },
+        { label: 'DNA in total', value: `${ul(dnaUl)} µL · ${sig(pmolTotal, 2)} pmol`, strong: true },
+        { label: 'Water', value: `${ul(water)} µL`, strong: true },
+        { label: kit, value: `${ul(mix)} µL`, strong: true },
+        { label: 'Incubate', value: incubation, strong: true },
       ],
       table,
       warnings,
@@ -273,9 +349,17 @@ export const gibson: CalcDef = {
 
 // ------------------------------------------------------------------ master mix
 
+const MIX_UNITS = [
+  { id: 'l', label: 'L', factor: 1 },
+  { id: 'ml', label: 'mL', factor: 1e-3 },
+  { id: 'ul', label: 'µL', factor: 1e-6 },
+  { id: 'nl', label: 'nL', factor: 1e-9 },
+]
+
 const mixFields: Field[] = [
-  { key: 'reactions', label: 'Reactions', kind: 'number', default: '12' },
-  { key: 'excess', label: 'Extra', kind: 'number', default: '10', unit: '%' },
+  { key: 'reactions', label: 'Number of reactions', kind: 'number', default: '12' },
+  { key: 'excess', label: 'Extra mix to make', kind: 'number', default: '10', unit: '%', hint: 'So the last tube is not short' },
+  { key: 'unit', label: 'Volumes are in', kind: 'select', default: 'ul', options: MIX_UNITS.map((u) => ({ id: u.id, label: u.label })) },
   {
     key: 'components',
     label: 'Components',
@@ -289,7 +373,7 @@ const mixFields: Field[] = [
     ],
     item: [
       { key: 'name', label: 'Component', kind: 'text', default: '' },
-      { key: 'ul', label: 'µl per reaction', kind: 'number', default: '1' },
+      { key: 'ul', label: 'Volume per reaction', kind: 'number', default: '1' },
     ],
   },
 ]
@@ -297,29 +381,34 @@ const mixFields: Field[] = [
 export const masterMix: CalcDef = {
   id: 'master_mix',
   label: 'Master mix',
-  blurb: 'Any mix, scaled to the number of reactions plus extra.',
+  blurb: 'Any mix, in the units you work in, scaled to the number of reactions plus extra.',
   fields: mixFields,
   compute(v) {
     const n = num(v.reactions)
     const ex = 1 + (num(v.excess) || 0) / 100
+    const u = MIX_UNITS.find((x) => x.id === str(v, 'unit')) ?? MIX_UNITS[2]
     const comps = rowsOf(v, 'components').filter((c) => c.name?.trim() || num(c.ul) > 0)
     if (!(n > 0)) return fail('Enter the number of reactions.')
     if (!comps.length) return fail('Add at least one component.')
     for (const [i, c] of comps.entries()) if (!(num(c.ul) >= 0)) return fail(`Enter the volume of component ${i + 1}.`)
     const k = n * ex
-    const per = comps.reduce((a, c) => a + num(c.ul), 0)
+    // Everything in litres, then shown in whichever unit keeps the numbers readable.
+    const litres = comps.map((c) => num(c.ul) * u.factor)
+    const per = litres.reduce((a, x) => a + x, 0)
+    const one = pickUnit([...litres, per])
+    const all = pickUnit([...litres.map((x) => x * k), per * k])
     return {
-      summary: `${ul(per)} µl per reaction, ${ul(per * k)} µl in total for ${sig(n)} reactions`,
+      summary: `${one.show(per)} ${one.unit} per reaction, ${all.show(per * k)} ${all.unit} in total for ${sig(n)} reactions`,
       rows: [
-        { label: 'Per reaction', value: `${ul(per)} µl`, strong: true },
-        { label: `Total (${sig(k)} reactions)`, value: `${ul(per * k)} µl`, strong: true },
+        { label: 'Per reaction', value: `${one.show(per)} ${one.unit}`, strong: true },
+        { label: `Total (${sig(n)} reactions plus ${sig((ex - 1) * 100)} %)`, value: `${all.show(per * k)} ${all.unit}`, strong: true },
       ],
       table: {
-        columns: ['Component', '1 reaction (µl)', `${sig(k)} reactions (µl)`],
-        rows: comps.map((c) => [c.name?.trim() || 'Component', ul(num(c.ul)), ul(num(c.ul) * k)]),
-        total: ['Total', ul(per), ul(per * k)],
+        columns: ['Component', `1 reaction (${one.unit})`, `${sig(n)} reactions (${all.unit})`],
+        rows: comps.map((c, i) => [c.name?.trim() || 'Component', one.show(litres[i]), all.show(litres[i] * k)]),
+        total: ['Total', one.show(per), all.show(per * k)],
       },
-      warnings: comps.some((c) => num(c.ul) > 0 && num(c.ul) < 0.5) ? ['Some components are under 0.5 µl per reaction, which is hard to pipette. A pre-dilution helps.'] : [],
+      warnings: litres.some((x) => x > 0 && x < 0.5e-6) ? ['Some components are under 0.5 µL per reaction, which is hard to pipette. A pre-dilution helps.'] : [],
     }
   },
 }

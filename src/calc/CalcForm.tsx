@@ -1,11 +1,19 @@
 import { useMemo, useState } from 'react'
 import { num } from './format'
+import { usePolymerases } from './polymerases'
 import { defaults, type CalcDef, type CalcResult, type Field, type ListField, type NumberField, type Values } from './types'
+
+/** Labels are uppercased for the house style, but "µ" uppercases into a capital
+ * Mu that reads as an M, so anything carrying a unit keeps its own case. */
+export const caseOf = (text: string) => (/[µ×]/.test(text) ? 'keepcase' : undefined)
 
 /** The inputs and the result of one calculator. Everything recomputes as you type. */
 export function CalcForm({ def, initial, onResult, children }: { def: CalcDef; initial?: Values; onResult?: (r: CalcResult, v: Values) => void; children?: (r: CalcResult, v: Values) => React.ReactNode }) {
   const [values, setValues] = useState<Values>(() => ({ ...defaults(def), ...(initial ?? {}) }))
-  const result = useMemo(() => def.compute(values), [def, values])
+  // Some calculators read editable settings (the polymerase list), so a change
+  // there has to recompute the result as well as redraw the fields.
+  const settings = usePolymerases()
+  const result = useMemo(() => def.compute(values), [def, values, settings])
   const set = (key: string, value: string) => setValues((v) => ({ ...v, [key]: value }))
   const shown = def.fields.filter((f) => !f.showIf || f.showIf(values))
   void onResult
@@ -39,12 +47,14 @@ export function ResultView({ def, result }: { def: CalcDef; result: CalcResult }
       <dl className="kv">
         {result.rows.map((r) => (
           <div key={r.label} className="kv-row">
-            <dt>{r.label}</dt>
+            <dt className={caseOf(r.label)}>{r.label}</dt>
             <dd className={r.strong ? 'num strong big' : ''}>{r.value}</dd>
           </div>
         ))}
       </dl>
-      {result.table && <ResultTable table={result.table} />}
+      {[...(result.table ? [result.table] : []), ...(result.tables ?? [])].map((t, i) => (
+        <ResultTable table={t} key={t.title ?? i} />
+      ))}
       {result.warnings.map((w) => (
         <p className="notice" key={w}>
           {w}
@@ -61,9 +71,10 @@ export function ResultView({ def, result }: { def: CalcDef; result: CalcResult }
   )
 }
 
-function ResultTable({ table }: { table: NonNullable<CalcResult['table']> }) {
+export function ResultTable({ table }: { table: NonNullable<CalcResult['table']> }) {
   return (
     <div className="table-wrap">
+      {table.title && <p className="table-title">{table.title}</p>}
       <table className="tbl">
         <thead>
           <tr>
@@ -93,6 +104,7 @@ function ResultTable({ table }: { table: NonNullable<CalcResult['table']> }) {
           )}
         </tbody>
       </table>
+      {table.note && <p className="hint">{table.note}</p>}
     </div>
   )
 }
@@ -102,7 +114,7 @@ function FieldInput({ f, values, set, setList }: { f: Field; values: Values; set
   if (f.kind === 'select')
     return (
       <div className="field">
-        <label htmlFor={id}>{f.label}</label>
+        <label htmlFor={id} className={caseOf(f.label)}>{f.label}</label>
         <select id={id} className="input" value={String(values[f.key] ?? f.default)} onChange={(e) => set(f.key, e.target.value)}>
           {f.options.map((o) => (
             <option key={o.id} value={o.id}>
@@ -116,7 +128,7 @@ function FieldInput({ f, values, set, setList }: { f: Field; values: Values; set
   if (f.kind === 'text')
     return (
       <div className="field">
-        <label htmlFor={id}>{f.label}</label>
+        <label htmlFor={id} className={caseOf(f.label)}>{f.label}</label>
         <input id={id} className="input" value={String(values[f.key] ?? '')} onChange={(e) => set(f.key, e.target.value)} />
       </div>
     )
@@ -130,7 +142,7 @@ function NumberInput({ f, values, set }: { f: NumberField; values: Values; set: 
   const bad = raw.trim() !== '' && Number.isNaN(num(raw))
   return (
     <div className="field">
-      <label htmlFor={id}>{f.label}</label>
+      <label htmlFor={id} className={caseOf(f.label)}>{f.label}</label>
       <div className="with-unit">
         <input
           id={id}
@@ -165,7 +177,7 @@ function ListInput({ f, rows, setRows }: { f: ListField; rows: Record<string, st
   const blank = () => Object.fromEntries(f.item.map((i) => [i.key, i.default]))
   return (
     <div className="field list-field">
-      <label>{f.label}</label>
+      <label className={caseOf(f.label)}>{f.label}</label>
       {rows.map((row, i) => (
         <div className="list-row" key={i}>
           <span className="num list-no">{i + 1}</span>

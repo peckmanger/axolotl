@@ -39,7 +39,8 @@ export interface CalcSaved {
   inputs: Record<string, unknown>
   summary: string
   rows: { label: string; value: string }[]
-  table?: { columns: string[]; rows: string[][]; total?: string[] }
+  table?: { title?: string; columns: string[]; rows: string[][]; total?: string[]; note?: string }
+  tables?: { title?: string; columns: string[]; rows: string[][]; total?: string[]; note?: string }[]
   savedAt: string
 }
 export interface CalculatorModule extends Base {
