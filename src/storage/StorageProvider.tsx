@@ -64,13 +64,22 @@ export function useStorage() {
 }
 
 /** Live list of cached records of one kind. Re-reads when that kind changes. */
-export function useRecords(kind: Kind): LocalRecord[] {
+export function useRecords(kind: Kind, opts: { includeDeleted?: boolean } = {}): LocalRecord[] {
   const { storage } = useStorage()
   const [records, setRecords] = useState<LocalRecord[]>([])
-  const load = useCallback(() => void storage.list(kind).then(setRecords), [storage, kind])
+  const includeDeleted = !!opts.includeDeleted
+  const load = useCallback(() => void storage.cache.list(kind, { includeDeleted }).then(setRecords), [storage, kind, includeDeleted])
   useEffect(() => {
     load()
     return storage.cache.subscribe((kinds) => kinds.has(kind) && load())
   }, [storage, kind, load])
   return records
+}
+
+/** True when this device may edit what the Mac authors: a Mac with its folder connected. */
+export function useCanAuthor(): { canAuthor: boolean; reason: string | null } {
+  const { storage, folder } = useStorage()
+  if (storage.role === 'viewer') return { canAuthor: false, reason: 'Edit this on your Mac. The phone shows what the Mac publishes.' }
+  if (folder.state !== 'ready') return { canAuthor: false, reason: 'Connect your lab book folder (Storage & security) to make changes.' }
+  return { canAuthor: true, reason: null }
 }

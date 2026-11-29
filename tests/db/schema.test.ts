@@ -12,7 +12,7 @@ beforeAll(async () => {
   db = await freshDb()
 })
 beforeEach(async () => {
-  await db.exec('truncate tasks, run_entries, runs, protocol_versions, projects, calendar_events, mfa_recovery_codes cascade')
+  await db.exec('truncate tasks, experiments, run_entries, runs, protocol_versions, projects, calendar_events, mfa_recovery_codes cascade')
 })
 
 const q = (sql: string, params: unknown[] = []) => db.query<Record<string, unknown>>(sql, params)
@@ -156,6 +156,39 @@ describe('immutable records', () => {
       as(db, B2, () => q(`insert into run_entries (id, run_id, kind, recorded_at) values ($1, $2, 'note', now())`, [uuid(), run])),
     ).resolves.toBeDefined() // B can only write rows they own…
     expect((await as(db, A2, () => q('select count(*)::int as n from run_entries'))).rows[0].n).toBe(1) // …and A never sees them
+  })
+})
+
+describe('experiments (step 1 migration)', () => {
+  it('are private to their owner and need MFA', async () => {
+    const x = uuid()
+    await as(db, A2, () => q(`insert into experiments (id, project_id, code, name) values ($1, $2, '1-1', 'Sync 3D7')`, [x, uuid()]))
+    expect((await as(db, B2, () => q('select * from experiments'))).rows).toEqual([])
+    expect((await as(db, { user: USER_A, aal: 'aal1' }, () => q('select * from experiments'))).rows).toEqual([])
+    const [row] = (await as(db, A2, () => q('select status, owner from experiments'))).rows
+    expect(row).toEqual({ status: 'planned', owner: USER_A })
+  })
+
+  it('reject an unknown status', async () => {
+    await expect(as(db, A2, () => q(`insert into experiments (id, project_id, name, status) values ($1, $2, 'x', 'maybe')`, [uuid(), uuid()]))).rejects.toThrow(/check/)
+  })
+
+  it('projects have notes', async () => {
+    await as(db, A2, () => q(`insert into projects (id, name, notes) values ($1, 'P', 'hello')`, [uuid()]))
+    expect((await as(db, A2, () => q('select notes from projects'))).rows).toEqual([{ notes: 'hello' }])
+  })
+
+  it('a locked version can still be refiled (folder, tags) and retired', async () => {
+    const id = await lockedVersion()
+    await as(db, A2, () => q(`update protocol_versions set folder = 'Culture', tags = '{sync}', deleted_at = now() where id = $1`, [id]))
+    const [row] = (await q('select folder, tags from protocol_versions where id = $1', [id])).rows
+    expect(row).toEqual({ folder: 'Culture', tags: ['sync'] })
+  })
+
+  it('the migration can be run twice without failing', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { join } = await import('node:path')
+    await db.exec(readFileSync(join(__dirname, '../../supabase/migrations/20261129120000_experiments.sql'), 'utf8'))
   })
 })
 

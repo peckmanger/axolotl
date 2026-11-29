@@ -1,0 +1,249 @@
+import { useMemo, useState, type FormEvent } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { moduleSummary } from '../domain/modules'
+import { allFolders, allTags, filterTemplates, newProtocol, nextDraft, versionRow, type ProtocolVersion, type Template } from '../domain/protocols'
+import { useAction } from '../lib/useAction'
+import { Empty, PageHead } from '../pages/Page'
+import { useTemplates } from '../projects/ProjectsPages'
+import { useCanAuthor, useStorage } from '../storage/StorageProvider'
+import { Builder } from './Builder'
+import { ModuleView, TypeMark } from './ModuleView'
+
+// ------------------------------------------------------------------ library
+
+function FolderTree({ folders, value, onChange, counts }: { folders: string[]; value: string | null; onChange: (f: string | null) => void; counts: (f: string | null) => number }) {
+  const item = (f: string | null, label: string, depth = 0) => (
+    <button key={f ?? '*'} type="button" className={`tree-item${value === f ? ' on' : ''}`} style={{ paddingLeft: 10 + depth * 14 }} onClick={() => onChange(f)} aria-pressed={value === f}>
+      <span className="grow ellipsis">{label}</span>
+      <span className="num muted">{counts(f)}</span>
+    </button>
+  )
+  return (
+    <nav className="tree" aria-label="Protocol folders">
+      {item(null, 'All protocols')}
+      {folders.map((f) => item(f, f.split('/').pop()!, f.split('/').length))}
+      {item('', 'Not in a folder')}
+    </nav>
+  )
+}
+
+export function ProtocolsPage() {
+  const { storage } = useStorage()
+  const { canAuthor, reason } = useCanAuthor()
+  const templates = useTemplates()
+  const [params, setParams] = useSearchParams()
+  const folder = params.has('folder') ? params.get('folder') : null
+  const [tags, setTags] = useState<string[]>([])
+  const [search, setSearch] = useState('')
+  const { busy, error, run } = useAction()
+  const navigate = useNavigate()
+
+  const folders = useMemo(() => allFolders(templates), [templates])
+  const tagList = useMemo(() => allTags(templates), [templates])
+  const shown = filterTemplates(templates, { folder, tags, search })
+  const setFolder = (f: string | null) => setParams(f === null ? {} : { folder: f }, { replace: true })
+
+  const create = (e?: FormEvent) => {
+    e?.preventDefault()
+    void run(async () => {
+      const v = newProtocol('Untitled protocol', folder || null)
+      await storage.save('protocol_versions', versionRow(v))
+      navigate(`/protocols/${v.template_id}`)
+    })
+  }
+
+  return (
+    <>
+      <PageHead
+        crumb="Protocols"
+        title="Protocols"
+        actions={
+          canAuthor ? (
+            <button className="btn primary" onClick={() => create()} disabled={busy}>
+              New protocol
+            </button>
+          ) : null
+        }
+      />
+      <div className="page wide">
+        {error && <p className="error" role="alert">{error}</p>}
+        {!canAuthor && reason && storage.role === 'master' && <p className="notice">{reason}</p>}
+        {templates.length === 0 ? (
+          <Empty title="No protocols yet">
+            {storage.role === 'master'
+              ? 'Click New protocol, then drag modules into it. Lock a version when it is ready to run; editing it afterwards makes a new version.'
+              : 'Protocols published from your Mac appear here, ready to run offline.'}
+          </Empty>
+        ) : (
+          <div className="library">
+            <FolderTree folders={folders} value={folder} onChange={setFolder} counts={(f) => filterTemplates(templates, { folder: f, tags: [], search: '' }).length} />
+            <section className="section" aria-label="Protocol list">
+              <div className="filters">
+                <input className="input sm" type="search" placeholder="Search name, folder or tag" aria-label="Search protocols" value={search} onChange={(e) => setSearch(e.target.value)} />
+                {tagList.length > 0 && (
+                  <div className="tagpicks" aria-label="Filter by tag">
+                    {tagList.map((t) => (
+                      <button key={t} type="button" className={`tagpick${tags.includes(t) ? ' on' : ''}`} aria-pressed={tags.includes(t)} onClick={() => setTags((s) => (s.includes(t) ? s.filter((x) => x !== t) : [...s, t]))}>
+                        #{t}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <div className="rule-top">
+                {shown.length === 0 && <div className="row muted">Nothing matches.</div>}
+                {shown.map((t) => (
+                  <TemplateRow key={t.templateId} t={t} />
+                ))}
+              </div>
+            </section>
+          </div>
+        )}
+      </div>
+    </>
+  )
+}
+
+function TemplateRow({ t }: { t: Template }) {
+  const v = t.latest
+  return (
+    <Link className="row link prow" to={`/protocols/${t.templateId}`}>
+      <span className="grow">
+        <span className="strong">{v.name}</span>
+        <span className="muted small">
+          {v.folder ? `${v.folder} · ` : ''}
+          {v.modules.length} module{v.modules.length === 1 ? '' : 's'}
+          {v.tags.length ? ` · ${v.tags.map((x) => `#${x}`).join(' ')}` : ''}
+        </span>
+      </span>
+      <span className="types" aria-hidden="true">
+        {[...new Set(v.modules.map((m) => m.type))].map((ty) => (
+          <TypeMark key={ty} type={ty} />
+        ))}
+      </span>
+      {t.draft ? <span className="tag idle">v{v.version_no} draft</span> : null}
+      {t.runnable ? <span className="tag ok">v{t.runnable.version_no} locked</span> : null}
+    </Link>
+  )
+}
+
+// ------------------------------------------------------------------ one protocol
+
+export function ProtocolPage() {
+  const { templateId } = useParams()
+  const { storage } = useStorage()
+  const { canAuthor } = useCanAuthor()
+  const templates = useTemplates()
+  const [params, setParams] = useSearchParams()
+  const { busy, error, run } = useAction()
+  const navigate = useNavigate()
+  const t = templates.find((x) => x.templateId === templateId)
+  const folders = useMemo(() => allFolders(templates), [templates])
+
+  if (!t)
+    return (
+      <>
+        <PageHead crumb="Protocols" title="Protocol not found" />
+        <div className="page">
+          <Link to="/protocols" className="linkbtn">Back to protocols</Link>
+        </div>
+      </>
+    )
+
+  const wanted = Number(params.get('v'))
+  const shown = t.versions.find((v) => v.version_no === wanted) ?? t.latest
+  const editing = canAuthor && !shown.locked
+  const pick = (v: ProtocolVersion) => setParams(v.id === t.latest.id ? {} : { v: String(v.version_no) }, { replace: true })
+
+  const newVersion = () =>
+    run(async () => {
+      const d = nextDraft(t)
+      await storage.save('protocol_versions', versionRow(d))
+      setParams({}, { replace: true })
+    })
+  const deleteAll = () => {
+    if (!confirm(`Delete “${t.latest.name}” and all ${t.versions.length} versions? Runs already done keep their own copy.`)) return
+    void run(async () => {
+      for (const v of t.versions) await storage.save('protocol_versions', versionRow({ ...v, deleted_at: new Date().toISOString() }))
+      navigate('/protocols')
+    })
+  }
+
+  return (
+    <>
+      <PageHead
+        crumb={`Protocols${shown.folder ? ` · ${shown.folder}` : ''}`}
+        title={shown.name}
+        actions={
+          <span className="actions tight" style={{ paddingTop: 0 }}>
+            {canAuthor && !t.draft && (
+              <>
+                <button className="btn" onClick={deleteAll} disabled={busy}>
+                  Delete
+                </button>
+                <button className="btn primary" onClick={() => void newVersion()} disabled={busy}>
+                  Edit as v{t.latest.version_no + 1}
+                </button>
+              </>
+            )}
+          </span>
+        }
+      />
+      <div className="vtabs" role="tablist" aria-label="Versions">
+        {t.versions.map((v) => (
+          <button key={v.id} role="tab" aria-selected={v.id === shown.id} className={v.id === shown.id ? 'on' : ''} onClick={() => pick(v)}>
+            v{v.version_no}
+            <span className={`tag ${v.locked ? 'ok' : 'idle'}`}>{v.locked ? 'Locked' : 'Draft'}</span>
+          </button>
+        ))}
+      </div>
+      {error && (
+        <div className="page">
+          <p className="error" role="alert">{error}</p>
+        </div>
+      )}
+      {editing ? (
+        <Builder version={shown} folders={folders} onlyVersion={t.versions.length === 1} onDiscarded={() => t.versions.length === 1 && navigate('/protocols')} />
+      ) : (
+        <div className="page">
+          {!shown.locked && <p className="notice">Draft. It can be run once it is locked on the Mac.</p>}
+          {canAuthor && shown.locked && t.draft && (
+            <p className="notice">
+              Locked. v{t.draft.version_no} is the open draft:{' '}
+              <button className="linkbtn" onClick={() => pick(t.draft!)}>
+                edit v{t.draft.version_no}
+              </button>
+            </p>
+          )}
+          <ProtocolReader v={shown} />
+        </div>
+      )}
+    </>
+  )
+}
+
+/** A whole protocol version, read-only, with day markers as section breaks. */
+export function ProtocolReader({ v }: { v: ProtocolVersion }) {
+  if (v.modules.length === 0) return <Empty title="Empty protocol">No modules yet.</Empty>
+  let step = 0
+  return (
+    <ol className="reader" aria-label="Protocol steps">
+      {v.modules.map((m) => {
+        if (m.type === 'day')
+          return (
+            <li key={m.id} className="reader-day">
+              <ModuleView m={m} />
+            </li>
+          )
+        step++
+        return (
+          <li key={m.id} className="reader-step" aria-label={`Step ${step}: ${moduleSummary(m)}`}>
+            <span className="num step-no">{step}</span>
+            <TypeMark type={m.type} />
+            <ModuleView m={m} />
+          </li>
+        )
+      })}
+    </ol>
+  )
+}

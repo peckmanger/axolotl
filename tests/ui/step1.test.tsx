@@ -1,0 +1,129 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { ExperimentPage, ProjectPage, ProjectsPage } from '../../src/projects/ProjectsPages'
+import { ProtocolPage, ProtocolsPage } from '../../src/protocols/ProtocolPages'
+import { LocalCache } from '../../src/storage/cache'
+import { FolderStore } from '../../src/storage/folder/folderStore'
+import { Storage } from '../../src/storage/storage'
+import { StorageProvider } from '../../src/storage/StorageProvider'
+import { MemoryRemote } from '../../src/storage/sync/memoryRemote'
+import { FakeDirHandle, FakeDisk, memoryHandleStore } from '../fakes/fakeFs'
+
+// Step 1 screens against real storage: a Mac with a (fake) iCloud folder, and a phone.
+
+let n = 0
+const ROOT = 'iCloud/Axolotl'
+
+async function mac() {
+  const disk = new FakeDisk()
+  disk.mkdir(ROOT)
+  const folder = new FolderStore(memoryHandleStore(), { supported: true, picker: async () => new FakeDirHandle(disk, ROOT), newId: () => 'lab' })
+  const storage = new Storage(await LocalCache.open(`ui-mac-${n++}`), folder, new MemoryRemote())
+  await folder.connect()
+  const files = (dir: string) => [...((disk.lookup(`${ROOT}/${dir}`) as { children?: Map<string, unknown> })?.children?.keys() ?? [])]
+  const json = (path: string) => JSON.parse(disk.read(`${ROOT}/${path}`)!)
+  return { storage, files, json }
+}
+
+function app(storage: Storage, path: string) {
+  return render(
+    <StorageProvider storage={storage}>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/projects" element={<ProjectsPage />} />
+          <Route path="/projects/:id" element={<ProjectPage />} />
+          <Route path="/experiments/:id" element={<ExperimentPage />} />
+          <Route path="/protocols" element={<ProtocolsPage />} />
+          <Route path="/protocols/:templateId" element={<ProtocolPage />} />
+        </Routes>
+      </MemoryRouter>
+    </StorageProvider>,
+  )
+}
+
+beforeEach(() => {
+  vi.spyOn(window, 'confirm').mockReturnValue(true)
+})
+
+describe('projects and experiments', () => {
+  it('codes are handed out (1, then 1-1, 1-2) and each is a file in the folder', async () => {
+    const m = await mac()
+    const user = userEvent.setup()
+    app(m.storage, '/projects')
+    await user.click(await screen.findByRole('button', { name: 'New project' }))
+    await user.type(screen.getByLabelText('Name'), 'PfEMP1 knock-outs')
+    await user.click(screen.getByRole('button', { name: 'Create project' }))
+
+    await screen.findByRole('heading', { name: 'PfEMP1 knock-outs' })
+    for (const name of ['Sync 3D7', 'Transfect']) {
+      await user.type(screen.getByLabelText('Experiment name'), name)
+      await user.click(screen.getByRole('button', { name: 'Add' }))
+      await screen.findByText(name)
+    }
+    expect(screen.getByText('1-1')).toBeInTheDocument()
+    expect(screen.getByText('1-2')).toBeInTheDocument()
+
+    const [p] = m.files('projects')
+    expect(m.json(`projects/${p}`)).toMatchObject({ code: '1', name: 'PfEMP1 knock-outs', status: 'active' })
+    const codes = m.files('experiments').map((f) => m.json(`experiments/${f}`).code)
+    expect(codes.sort()).toEqual(['1-1', '1-2'])
+  })
+})
+
+describe('protocol builder', () => {
+  it('builds a draft, locks it, then edits it as v2', async () => {
+    const m = await mac()
+    const user = userEvent.setup()
+    app(m.storage, '/protocols')
+    await user.click(await screen.findByRole('button', { name: 'New protocol' }))
+
+    const name = await screen.findByLabelText('Protocol name')
+    await user.clear(name)
+    await user.type(name, 'Sorbitol sync')
+    await user.click(screen.getByRole('button', { name: 'Add Timer' }))
+    await user.click(screen.getByRole('button', { name: 'Add Text' }))
+    await user.type(screen.getByLabelText('Instruction'), 'Spin 5 min')
+    // move the text above the timer
+    await user.click(screen.getByRole('button', { name: 'Move step 2 up' }))
+
+    const steps = within(screen.getByRole('list', { name: 'Protocol steps' }))
+    await waitFor(() => expect(steps.getAllByRole('listitem')[0]).toHaveTextContent('Spin 5 min'))
+    await screen.findByText('Saved to folder', {}, { timeout: 3000 })
+
+    const [file] = m.files('protocols')
+    const saved = m.json(`protocols/${file}`)
+    expect(saved).toMatchObject({ name: 'Sorbitol sync', version_no: 1, locked: false })
+    expect(saved.modules.map((x: { type: string }) => x.type)).toEqual(['text', 'timer'])
+
+    await user.click(screen.getByRole('button', { name: 'Lock v1' }))
+    await screen.findByRole('button', { name: 'Edit as v2' })
+    expect(m.json(`protocols/${file}`).locked).toBe(true)
+    // the locked version is shown read-only
+    expect(screen.queryByLabelText('Protocol name')).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Edit as v2' }))
+    await screen.findByRole('button', { name: 'Lock v2' })
+    const versions = m.files('protocols').map((f) => m.json(`protocols/${f}`))
+    expect(versions.map((v) => [v.version_no, v.locked]).sort()).toEqual([
+      [1, true],
+      [2, false],
+    ])
+    expect(versions[0].template_id).toBe(versions[1].template_id)
+  })
+})
+
+describe('on the phone', () => {
+  it('protocols are read-only', async () => {
+    const remote = new MemoryRemote()
+    await remote.upsert('protocol_versions', { id: 'v1', template_id: 't1', version_no: 1, name: 'Sorbitol sync', modules: [{ id: 'a', type: 'text', body: 'Spin **5 min**' }], locked: true, tags: [], folder: null })
+    const folder = new FolderStore(memoryHandleStore(), { supported: false, picker: async () => Promise.reject(new Error()) })
+    const storage = new Storage(await LocalCache.open(`ui-phone-${n++}`), folder, remote)
+    await storage.start()
+    await storage.syncNow()
+    app(storage, '/protocols/t1')
+    expect(await screen.findByText('5 min')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Edit as/ })).toBeNull()
+    expect(screen.queryByLabelText('Protocol name')).toBeNull()
+  })
+})

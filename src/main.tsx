@@ -10,10 +10,14 @@ import '@fontsource/inter-tight/latin-800.css'
 import '@fontsource/inter-tight/latin-900.css'
 import './styles/app.css'
 import { App } from './App'
+import { updateReady } from './lib/update'
 
-// New versions install in the background and take over on the next launch,
-// so an update never interrupts a run in progress.
-registerSW({ immediate: true })
+// New versions download in the background. The app then shows a Reload
+// button; it never reloads by itself, so an update can't interrupt a run.
+const updateSW = registerSW({
+  immediate: true,
+  onNeedRefresh: () => updateReady(() => updateSW(true)),
+})
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

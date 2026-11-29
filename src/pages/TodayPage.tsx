@@ -1,5 +1,9 @@
+import { Link } from 'react-router-dom'
+import { Chip, useExperiments, useProjects } from '../projects/ProjectsPages'
 import { useRecords, useStorage } from '../storage/StorageProvider'
 import { Empty } from './Page'
+
+const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
 const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString()
 
@@ -14,6 +18,8 @@ export function TodayPage() {
     .map((r) => r.data as { id: string; title: string; due?: string; done?: boolean })
     .filter((t) => !t.done)
   const runs = useRecords('runs').filter((r) => r.data.status === 'running')
+  const projects = useProjects().live
+  const planned = useExperiments().live.filter((x) => x.planned_date === isoDay(now) && x.status !== 'cancelled')
 
   return (
     <div className="page">
@@ -25,17 +31,27 @@ export function TodayPage() {
           {now.toLocaleDateString('en-GB', { month: 'short' })}
           <br />
           {now.toLocaleDateString('en-GB', { weekday: 'short' })}
-          <em>{runs.length ? `${runs.length} running` : `${events.length} planned`}</em>
+          <em>{runs.length ? `${runs.length} running` : `${events.length + planned.length} planned`}</em>
         </div>
       </div>
 
       <div className="today-grid">
         <section className="section rule-top" aria-label="Today's schedule">
-          {events.length === 0 ? (
+          {planned.map((x) => {
+            const p = projects.find((p) => p.id === x.project_id)
+            return (
+              <Link className="row link" key={x.id} to={`/experiments/${x.id}`}>
+                <Chip colour={p?.colour ?? '#0b0b0b'} label={x.code} />
+                <span className="grow strong">{x.name}</span>
+                <span className="tag idle">{x.status}</span>
+              </Link>
+            )
+          })}
+          {events.length === 0 && planned.length === 0 ? (
             <div style={{ paddingTop: 14 }}>
               <Empty title="Nothing scheduled">
                 {storage.role === 'master'
-                  ? 'Calendar entries from your folder show up here. The calendar arrives in a later step.'
+                  ? 'Experiments you plan for today show up here. Calendar entries follow in a later update.'
                   : 'Entries you plan on the Mac show up here, and stay available offline.'}
               </Empty>
             </div>

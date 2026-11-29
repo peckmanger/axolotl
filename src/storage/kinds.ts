@@ -5,7 +5,7 @@
 // and edit calendar entries, and logs runs. Runs and run entries flow up from
 // the phone, and the Mac writes them into the folder.
 
-export const KINDS = ['projects', 'protocol_versions', 'runs', 'run_entries', 'calendar_events', 'tasks'] as const
+export const KINDS = ['projects', 'experiments', 'protocol_versions', 'runs', 'run_entries', 'calendar_events', 'tasks'] as const
 export type Kind = (typeof KINDS)[number]
 
 export interface KindRule {
@@ -19,6 +19,7 @@ export interface KindRule {
 
 export const RULES: Record<Kind, KindRule> = {
   projects: { write: 'upsert', phoneWritable: false, folderAuthored: true },
+  experiments: { write: 'upsert', phoneWritable: false, folderAuthored: true },
   protocol_versions: { write: 'upsert', phoneWritable: false, folderAuthored: true },
   runs: { write: 'upsert', phoneWritable: true, folderAuthored: false },
   run_entries: { write: 'insert', phoneWritable: true, folderAuthored: false },
