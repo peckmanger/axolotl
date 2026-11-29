@@ -1,0 +1,113 @@
+import { useMemo, useState } from 'react'
+import { SidePanel, Tabs } from '../shell/SidePanel'
+import type { ExportDoc } from './document'
+import { fileName, FORMATS, renderAs, type FormatId } from './render'
+
+// Export in whichever shape the next tool wants: Markdown for a repository,
+// plain text for eLabFTW (which keeps no markup), or the browser's own print
+// dialogue for an A4 PDF. The text is on screen before you commit to it.
+
+function download(text: string, name: string, mime: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: `${mime};charset=utf-8` }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 4000)
+}
+
+/** Lays the page out in a hidden frame and opens the print dialogue on it. */
+function printHtml(html: string) {
+  const frame = document.createElement('iframe')
+  frame.setAttribute('aria-hidden', 'true')
+  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'
+  document.body.appendChild(frame)
+  const doc = frame.contentDocument
+  if (!doc) return false
+  doc.open()
+  doc.write(html)
+  doc.close()
+  const go = () => {
+    frame.contentWindow?.focus()
+    frame.contentWindow?.print()
+    setTimeout(() => frame.remove(), 60_000)
+  }
+  if (doc.readyState === 'complete') go()
+  else frame.onload = go
+  return true
+}
+
+export function ExportPanel({ doc, onClose }: { doc: ExportDoc; onClose: () => void }) {
+  const [format, setFormat] = useState<FormatId>('markdown')
+  const [said, setSaid] = useState('')
+  const text = useMemo(() => renderAs(doc, format), [doc, format])
+  const meta = FORMATS.find((f) => f.id === format)!
+  const say = (m: string) => {
+    setSaid(m)
+    setTimeout(() => setSaid(''), 2500)
+  }
+
+  return (
+    <SidePanel title="Export" onClose={onClose}>
+      <div className="stack">
+        <Tabs tabs={FORMATS.map((f) => ({ id: f.id, label: f.label }))} value={format} onChange={setFormat} />
+        <p className="hint">
+          {format === 'markdown'
+            ? 'Headings, tables and tick boxes, for anything that reads Markdown.'
+            : format === 'text'
+              ? 'No markup at all, with the tables spaced out by hand. This is the one to paste into eLabFTW.'
+              : 'Opens your print dialogue. Choose "Save as PDF" as the destination for an A4 file.'}
+        </p>
+        <div className="actions">
+          {format === 'pdf' ? (
+            <button className="btn primary" onClick={() => (printHtml(text) ? say('Print dialogue opened.') : say('The browser would not open a print view.'))}>
+              Print or save as PDF
+            </button>
+          ) : (
+            <>
+              <button
+                className="btn primary"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(text)
+                    say('Copied.')
+                  } catch {
+                    say('The browser would not let me copy. Select the text below instead.')
+                  }
+                }}
+              >
+                Copy
+              </button>
+              <button className="btn" onClick={() => download(text, fileName(doc, meta.ext), meta.mime)}>
+                Download .{meta.ext}
+              </button>
+            </>
+          )}
+          {said && (
+            <span className="hint" role="status">
+              {said}
+            </span>
+          )}
+        </div>
+        {format === 'pdf' ? (
+          <iframe className="print-preview" title="Print preview" srcDoc={text} />
+        ) : (
+          <textarea className="input export-text" readOnly value={text} aria-label={`${meta.label} export`} onFocus={(e) => e.currentTarget.select()} />
+        )}
+      </div>
+    </SidePanel>
+  )
+}
+
+/** The button that opens the panel. `doc` is built only when it is wanted. */
+export function ExportButton({ make, label = 'Export' }: { make: () => ExportDoc; label?: string }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <button className="btn" onClick={() => setOpen(true)}>
+        {label}
+      </button>
+      {open && <ExportPanel doc={make()} onClose={() => setOpen(false)} />}
+    </>
+  )
+}

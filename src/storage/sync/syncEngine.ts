@@ -29,7 +29,7 @@ export class SyncEngine {
 
   constructor(
     private cache: LocalCache,
-    private remote: RemoteStore,
+    readonly remote: RemoteStore,
     private opts: { kinds?: readonly Kind[]; onPulled?: (records: LocalRecord[]) => Promise<void> } = {},
   ) {}
 

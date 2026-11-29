@@ -179,6 +179,13 @@ export class FolderMirror {
     await this.setMirrored(path, await sha256(text))
   }
 
+  /** Takes a file out of the folder for good (a purge, not a soft delete). */
+  async removeLocal(kind: Kind, id: string) {
+    const path = this.pathFor(kind, id)
+    await this.folder.remove(path)
+    await this.setMirrored(path, null)
+  }
+
   /** A run in the lab book: its frozen protocol snapshot plus every entry, in order. */
   private async exportRun(runId: string) {
     const run = await this.cache.get('runs', runId)
