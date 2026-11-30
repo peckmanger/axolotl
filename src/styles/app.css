@@ -794,3 +794,60 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* ------------------------------------------------------------- notes */
+
+/* Cards, because a note is recognised by its shape and its first line long
+   before its title is read. Rows are there for finding one among hundreds. */
+.bento { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; padding-top: 12px; align-items: start; }
+.notecard {
+  display: flex; flex-direction: column; gap: 8px; min-height: 150px; padding: 14px;
+  border: var(--rule); background: var(--paper); color: inherit; text-decoration: none;
+}
+.notecard:hover { box-shadow: 5px 5px 0 var(--ink); }
+.notecard-top { display: flex; align-items: center; gap: 6px; min-height: 18px; }
+.notecard-title { font-family: var(--f-display); font-size: 16px; line-height: 1.2; }
+.notecard-body { margin: 0; font-size: 13px; color: var(--grey); flex: 1; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; }
+.notecard-tags { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.notecard-tags .tagpick { cursor: inherit; }
+.pinmark { margin-left: auto; color: var(--signal); font-size: 13px; }
+.chiprow { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 4px; }
+.chiprow .tagpick, .chiprow a.tagpick { text-decoration: none; color: inherit; }
+.props { display: flex; flex-direction: column; gap: 12px; }
+.title-input { font-family: var(--f-display); font-size: 20px; font-weight: 800; }
+
+/* ------------------------------------------------------------- editor */
+
+.editor { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; }
+.editor-head { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 4px; }
+.toolbar button {
+  border: 0; box-shadow: inset 0 0 0 1.5px var(--ink); background: var(--paper); color: inherit;
+  min-width: 32px; height: 32px; font-weight: 800; font-size: 13px; cursor: pointer;
+}
+.toolbar button:hover { background: var(--signal); }
+.editor-area { min-height: 320px; font-family: ui-monospace, Menlo, monospace; font-size: 13.5px; line-height: 1.55; resize: vertical; }
+.editor-preview { border: var(--rule); padding: 14px; background: var(--paper); min-height: 200px; }
+.rich h2 { font-family: var(--f-display); font-size: 20px; margin: 14px 0 6px; }
+.rich h3 { font-family: var(--f-display); font-size: 16px; margin: 12px 0 5px; }
+.rich h4 { font-size: 14px; margin: 10px 0 4px; }
+.rich > :first-child { margin-top: 0; }
+.rich hr { border: 0; border-top: var(--rule); margin: 14px 0; }
+.rich mark { background: var(--signal); color: var(--ink); }
+.rich .callout { margin: 10px 0; }
+.rich .table-wrap { margin: 10px 0; }
+.checklist .box.ticked { background: var(--ink); }
+.checklist li.done { color: var(--grey); }
+
+@media (max-width: 860px) {
+  /* Apple Notes' trick: the bar rides above the keyboard, so formatting is
+     one tap away instead of a scroll back up the page. */
+  .toolbar.lifted {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+    background: var(--paper); border-top: var(--rule); padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    flex-wrap: nowrap; overflow-x: auto; gap: 6px;
+  }
+  .toolbar.lifted button { min-width: 40px; height: 38px; flex: none; }
+  .editor-area { min-height: 260px; }
+  .bento { grid-template-columns: minmax(0, 1fr); }
+}

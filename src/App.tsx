@@ -17,6 +17,7 @@ import { ExperimentPage, ProjectPage, ProjectsPage } from './projects/ProjectsPa
 import { ExperimentsPage } from './experiments/ExperimentsPage'
 import { NewExperimentPage } from './experiments/NewExperimentPage'
 import { ProtocolPage, ProtocolsPage } from './protocols/ProtocolPages'
+import { NotePage, NotesPage } from './notes/NotesPages'
 import { SettingsPage } from './pages/SettingsPage'
 import { RunPage } from './runs/RunPage'
 
@@ -46,6 +47,8 @@ function SignedIn({ services, userId }: { services: Services; userId: string }) 
               <Route path="experiments/:id" element={<ExperimentPage />} />
               <Route path="protocols" element={<ProtocolsPage />} />
               <Route path="protocols/:templateId" element={<ProtocolPage />} />
+              <Route path="notes" element={<NotesPage />} />
+              <Route path="notes/:id" element={<NotePage />} />
               <Route path="book" element={<LabBookPage />} />
               <Route path="runs/:id" element={<RunPage />} />
               <Route path="plan" element={<PlanPage />} />

@@ -1,11 +1,11 @@
 // The record kinds that sync between devices, and who may write them.
 //
 // Mac folder is the master: it authors protocols, projects, calendar and
-// to-dos. The phone is a run-time view: it reads those, can tick off to-dos
-// and edit calendar entries, and logs runs. Runs and run entries flow up from
+// to-dos. The phone is a run-time view: it reads those, can tick off to-dos,
+// edit calendar entries and write notes, and logs runs. Runs and run entries flow up from
 // the phone, and the Mac writes them into the folder.
 
-export const KINDS = ['projects', 'experiments', 'protocol_versions', 'runs', 'run_entries', 'calendar_events', 'tasks'] as const
+export const KINDS = ['projects', 'experiments', 'protocol_versions', 'runs', 'run_entries', 'calendar_events', 'tasks', 'notes'] as const
 export type Kind = (typeof KINDS)[number]
 
 export interface KindRule {
@@ -25,6 +25,7 @@ export const RULES: Record<Kind, KindRule> = {
   run_entries: { write: 'insert', phoneWritable: true, folderAuthored: false },
   calendar_events: { write: 'upsert', phoneWritable: true, folderAuthored: true },
   tasks: { write: 'upsert', phoneWritable: true, folderAuthored: true },
+  notes: { write: 'upsert', phoneWritable: true, folderAuthored: true },
 }
 
 /** Columns the server owns. They are never sent up. */

@@ -28,7 +28,7 @@ export const FORMAT = 1
 //   * before a file is overwritten or deleted, its previous content is kept
 //     in .labcompanion/history (the newest HISTORY_KEEP copies per file)
 
-export const ALLOWED_ROOTS = ['projects', 'experiments', 'protocols', 'calendar', 'todos', 'lab-book', MANIFEST_DIR] as const
+export const ALLOWED_ROOTS = ['projects', 'experiments', 'protocols', 'calendar', 'todos', 'notes', 'lab-book', MANIFEST_DIR] as const
 export const HISTORY_DIR = `${MANIFEST_DIR}/history`
 export const HISTORY_KEEP = 10
 export const MAX_FILE_BYTES = 5 * 1024 * 1024

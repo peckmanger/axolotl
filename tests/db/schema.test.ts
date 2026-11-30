@@ -12,7 +12,7 @@ beforeAll(async () => {
   db = await freshDb()
 })
 beforeEach(async () => {
-  await db.exec('truncate tasks, experiments, run_entries, runs, protocol_versions, projects, calendar_events, mfa_recovery_codes cascade')
+  await db.exec('truncate notes, tasks, experiments, run_entries, runs, protocol_versions, projects, calendar_events, mfa_recovery_codes cascade')
 })
 
 const q = (sql: string, params: unknown[] = []) => db.query<Record<string, unknown>>(sql, params)
@@ -78,6 +78,17 @@ describe('row level security', () => {
     expect(new Set(res.rows.map((r) => `${r.table_name}:${r.privilege_type}`))).toEqual(
       new Set(['mfa_recovery_codes:DELETE', 'projects:DELETE', 'experiments:DELETE']),
     )
+  })
+
+  it('notes are private, need two factors, and cannot be hard-deleted', async () => {
+    const mine = crypto.randomUUID()
+    await as(db, A2, () => q(`insert into notes (id, title, tags) values ($1, 'Gel ran short', '{gel}')`, [mine]))
+    expect((await as(db, B2, () => q('select title from notes'))).rows).toEqual([])
+    await expect(as(db, { user: USER_A, aal: 'aal1' }, () => q(`insert into notes (id, title) values ($1, 'x')`, [crypto.randomUUID()]))).rejects.toThrow(/row-level security/)
+    await expect(as(db, A2, () => q(`delete from notes where id = $1`, [mine]))).rejects.toThrow(/permission denied/)
+    // Retiring one is an update, which is how every other kind is deleted too.
+    const retired = await as(db, A2, () => q(`update notes set deleted_at = now() where id = $1`, [mine]))
+    expect(retired.affectedRows).toBe(1)
   })
 
   it('a project can be purged, but only your own, and only at aal2', async () => {
