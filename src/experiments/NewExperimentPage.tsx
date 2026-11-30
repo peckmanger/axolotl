@@ -155,7 +155,7 @@ export function NewExperimentPage() {
             </div>
           </section>
         )}
-        {projects.length > 0 && template && (
+        {projects.length > 0 && (
           <section className="section">
             <h2 className="h2">Setting it up</h2>
             <RunSettingsFields settings={settings} offers={offers} hasDate={!!date} onChange={setSettings} idPrefix="nx" />

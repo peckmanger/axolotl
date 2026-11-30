@@ -680,13 +680,12 @@ export function ExperimentPage() {
             </dl>
           )}
         </section>
-        {template && (
-          <section className="section">
+        <section className="section">
             <h2 className="h2">Setting it up</h2>
             {canAuthor ? (
               <RunSettingsFields
                 settings={x.settings}
-                offers={offersOf((template.runnable ?? template.latest).modules)}
+                offers={offersOf(template ? (template.runnable ?? template.latest).modules : [])}
                 hasDate={!!x.planned_date}
                 onChange={(settings) => void save({ settings })}
                 idPrefix="xs"
@@ -699,8 +698,7 @@ export function ExperimentPage() {
                 <dd>{x.settings.samples?.join(', ') || '—'}</dd>
               </dl>
             )}
-          </section>
-        )}
+        </section>
         <Results experiment={x} canAuthor={canAuthor} />
         <Attachments experiment={x} />
         <ExperimentNotes experiment={x} />

@@ -10,6 +10,8 @@
 // day wherever you are, and an experiment planned for the 3rd should not slide
 // to the 2nd because the laptop crossed a time zone.
 
+import { showCode } from './codes'
+
 export type EventKind = 'experiment' | 'culture' | 'booking' | 'reminder' | 'event'
 
 export const EVENT_KINDS: { id: EventKind; label: string; colour: string }[] = [
@@ -267,7 +269,7 @@ export function planExperiment(
   const base = experiment.planned_date
   const labels = dayLabels.length ? dayLabels : ['']
   const events = labels.map((label, i) =>
-    newEvent(`${experiment.code} ${experiment.name}${label ? ` · ${label}` : ''}`, addDays(base, i), {
+    newEvent(`${showCode(experiment.code)} ${experiment.name}${label ? ` · ${label}` : ''}`, addDays(base, i), {
       kind: 'experiment',
       project_id: experiment.project_id,
       experiment_ref: experiment.id,
@@ -275,7 +277,7 @@ export function planExperiment(
   )
   for (const e of equipment) {
     events.push(
-      newEvent(`Book ${e.name} · ${experiment.code}`, addDays(base, -Math.max(0, e.leadDays)), {
+      newEvent(`Book ${e.name} · ${showCode(experiment.code)}`, addDays(base, -Math.max(0, e.leadDays)), {
         kind: 'booking',
         project_id: experiment.project_id,
         experiment_ref: experiment.id,
