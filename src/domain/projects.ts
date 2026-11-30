@@ -22,6 +22,23 @@ export interface Project {
   deleted_at?: string | null
 }
 
+/**
+ * How this experiment is to be run. Which of these apply depends on what the
+ * chosen protocol contains, so the page asks only for the ones it can use.
+ */
+export interface ExperimentSettings {
+  /** How many times each condition is done. 1 = no replicates. */
+  replicates?: number
+  /** What is going in, one per line in the UI. */
+  samples?: string[]
+  /** Put a booking on the calendar for each equipment module, ahead of the day. */
+  bookEquipment?: boolean
+  /** A reminder this many days before the planned date. 0 = none. */
+  remindDaysBefore?: number
+  /** Anything about the setup that is not covered above. */
+  setupNotes?: string
+}
+
 export interface Experiment {
   id: string
   project_id: string
@@ -31,6 +48,9 @@ export interface Experiment {
   planned_date: string | null
   protocol_template_id: string | null
   notes: string | null
+  /** The write-up, in the Markdown the notes editor writes. */
+  results: string
+  settings: ExperimentSettings
   deleted_at?: string | null
 }
 
@@ -61,8 +81,25 @@ export function toExperiment(d: Record<string, unknown>): Experiment {
     planned_date: opt(d.planned_date),
     protocol_template_id: opt(d.protocol_template_id),
     notes: opt(d.notes),
+    results: str(d.results),
+    settings: toSettings(d.settings),
     deleted_at: opt(d.deleted_at),
   }
+}
+
+/** Run settings as the app uses them, whatever is in the stored JSON. */
+export function toSettings(raw: unknown): ExperimentSettings {
+  if (!raw || typeof raw !== 'object') return {}
+  const d = raw as Record<string, unknown>
+  const out: ExperimentSettings = {}
+  const n = Number(d.replicates)
+  if (Number.isFinite(n) && n > 0) out.replicates = Math.min(99, Math.floor(n))
+  if (Array.isArray(d.samples)) out.samples = d.samples.map(String).filter((x) => x.trim())
+  if (typeof d.bookEquipment === 'boolean') out.bookEquipment = d.bookEquipment
+  const r = Number(d.remindDaysBefore)
+  if (Number.isFinite(r) && r > 0) out.remindDaysBefore = Math.min(60, Math.floor(r))
+  if (d.setupNotes) out.setupNotes = String(d.setupNotes)
+  return out
 }
 
 /** A project and every sub-project under it, at any depth. */
@@ -104,6 +141,8 @@ export function experimentRow(e: Experiment) {
     planned_date: e.planned_date,
     protocol_template_id: e.protocol_template_id,
     notes: e.notes,
+    results: e.results,
+    settings: e.settings,
     deleted_at: e.deleted_at ?? null,
   }
 }

@@ -259,6 +259,8 @@ export function planExperiment(
   experiment: { id: string; code: string; name: string; project_id: string | null; planned_date: string | null },
   dayLabels: string[],
   existing: CalendarEvent[] = [],
+  /** Kit the protocol asks for, booked that many days before the first day. */
+  equipment: { name: string; leadDays: number }[] = [],
 ): { events: CalendarEvent[]; replaces: CalendarEvent[] } {
   const replaces = existing.filter((e) => e.experiment_ref === experiment.id)
   if (!experiment.planned_date) return { events: [], replaces }
@@ -271,5 +273,14 @@ export function planExperiment(
       experiment_ref: experiment.id,
     }),
   )
+  for (const e of equipment) {
+    events.push(
+      newEvent(`Book ${e.name} · ${experiment.code}`, addDays(base, -Math.max(0, e.leadDays)), {
+        kind: 'booking',
+        project_id: experiment.project_id,
+        experiment_ref: experiment.id,
+      }),
+    )
+  }
   return { events, replaces }
 }

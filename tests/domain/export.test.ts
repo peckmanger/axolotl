@@ -1,4 +1,4 @@
-import { protocolDoc, runDoc } from '../../src/export/document'
+import { experimentDoc, protocolDoc, runDoc } from '../../src/export/document'
 import { fileName, toMarkdown, toPlainText, toPrintHtml } from '../../src/export/render'
 import { newModule, type ChecklistModule, type PlateModule, type TableModule, type TextModule } from '../../src/domain/modules'
 import { newProtocol } from '../../src/domain/protocols'
@@ -116,5 +116,54 @@ describe('plate layouts', () => {
     const md = toMarkdown(protocolDoc(v))
     expect(md).toMatch(/\| A \| Treated \| Treated \|/)
     expect(md).toMatch(/\*\*Treated:\*\* 2 wells/)
+  })
+})
+
+describe('one experiment, whole', () => {
+  const experiment = {
+    id: 'x1',
+    project_id: 'p1',
+    code: '0001-0000-0002',
+    name: 'Sorbitol sync of 3D7',
+    status: 'done' as const,
+    planned_date: '2026-12-01',
+    protocol_template_id: 't1',
+    notes: 'Asking whether sorbitol synchronises as well as the magnet.\n\n- cheaper\n- faster',
+    results: '## What happened\nRings at ==92 %==.\n\n| Sample | Rings |\n| --- | --- |\n| 3D7 | 92 |\n\n> [!warning] The second flask was left 10 min too long.',
+    settings: { replicates: 3, samples: ['3D7', 'KO 1'], setupNotes: 'Pre-warm the sorbitol.' },
+  }
+  const project = { id: 'p1', parent_id: null, code: '0001', name: 'Knock-outs', colour: '#000', status: 'active' as const, due_date: null, notes: null }
+
+  it('reads from why, through setup, to results', () => {
+    const doc = experimentDoc({ experiment, project })
+    const md = toMarkdown(doc)
+    expect(md).toContain('# 1-0-2 Sorbitol sync of 3D7')
+    expect(md).toContain('**Status:** done')
+    expect(md.indexOf('What this is, and why')).toBeLessThan(md.indexOf('Setup'))
+    expect(md.indexOf('Setup')).toBeLessThan(md.indexOf('Results'))
+    expect(md).toContain('- **Replicates:** 3')
+    expect(md).toContain('Pre-warm the sorbitol.')
+    // The written Markdown comes back as real blocks, not as one lump of text.
+    expect(md).toContain('| Sample | Rings |')
+    expect(md).toContain('> **⚠ The second flask was left 10 min too long.**')
+  })
+
+  it('the plain text for an eLN carries no markup', () => {
+    const text = toPlainText(experimentDoc({ experiment, project }))
+    expect(text).toContain('Rings at 92 %.')
+    expect(text).not.toContain('==92')
+    expect(text).not.toContain('## What happened')
+    expect(text).toContain('! The second flask was left 10 min too long.')
+  })
+
+  it('the printed page turns the markup into real markup', () => {
+    const html = toPrintHtml(experimentDoc({ experiment, project }))
+    expect(html).toContain('<mark>92 %</mark>')
+    expect(html).not.toContain('==92')
+  })
+
+  it('an experiment with nothing written still exports', () => {
+    const md = toMarkdown(experimentDoc({ experiment: { ...experiment, notes: null, results: '', settings: {} } }))
+    expect(md).toContain('Nothing written yet.')
   })
 })

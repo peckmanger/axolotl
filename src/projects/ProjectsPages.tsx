@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { SWATCHES } from '../domain/modules'
 import {
@@ -17,7 +17,7 @@ import {
   type Project,
 } from '../domain/projects'
 import { groupTemplates, toVersion, type ProtocolVersion } from '../domain/protocols'
-import { describeRule, eventRow, planExperiment, today } from '../domain/calendar'
+import { addDays, describeRule, eventRow, planExperiment, today } from '../domain/calendar'
 import { useEvents } from '../plan/usePlan'
 import { useAction } from '../lib/useAction'
 import { Empty, PageHead } from '../pages/Page'
@@ -29,6 +29,14 @@ import { SidePanel, Tabs } from '../shell/SidePanel'
 import { PinButton } from '../shell/PinButton'
 import { useOpenTab } from '../shell/tabs'
 import { startRun } from '../runs/startRun'
+import { experimentDoc } from '../export/document'
+import { toPlainText } from '../export/render'
+import { RichText } from '../notes/RichText'
+import { ExportButton } from '../export/ExportPanel'
+import { Editor } from '../notes/Editor'
+import { offersOf, RunSettingsFields } from '../experiments/RunSettings'
+import { useNotes } from '../notes/NotesPages'
+import { noteTitle } from '../domain/notes'
 
 const fmtDate = (d: string | null) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '')
 
@@ -670,7 +678,159 @@ export function ExperimentPage() {
             </dl>
           )}
         </section>
+        {template && (
+          <section className="section">
+            <h2 className="h2">Setting it up</h2>
+            {canAuthor ? (
+              <RunSettingsFields
+                settings={x.settings}
+                offers={offersOf((template.runnable ?? template.latest).modules)}
+                hasDate={!!x.planned_date}
+                onChange={(settings) => void save({ settings })}
+                idPrefix="xs"
+              />
+            ) : (
+              <dl className="kv">
+                <dt>Replicates</dt>
+                <dd>{x.settings.replicates ?? 1}</dd>
+                <dt>Samples</dt>
+                <dd>{x.settings.samples?.join(', ') || '—'}</dd>
+              </dl>
+            )}
+          </section>
+        )}
+        <Results experiment={x} canAuthor={canAuthor} />
+        <ExperimentNotes experiment={x} />
+        <section className="section">
+          <h2 className="h2">Take it with you</h2>
+          <p className="hint">
+            The whole experiment: why you did it, how it was set up, the protocol it followed, what the runs recorded, and the results.
+          </p>
+          <div className="actions">
+            <ExportButton
+              label="Export as PDF or text"
+              make={() =>
+                experimentDoc({
+                  experiment: x,
+                  project,
+                  protocol: template ? (template.runnable ?? template.latest) : null,
+                  runs: runs.slice().reverse().map(({ run, entries }) => ({ run, entries })),
+                })
+              }
+            />
+            <CopyPlainText make={() => experimentDoc({ experiment: x, project, protocol: template ? (template.runnable ?? template.latest) : null, runs: runs.slice().reverse().map(({ run, entries }) => ({ run, entries })) })} />
+          </div>
+        </section>
       </div>
+    </>
+  )
+}
+
+/** The write-up. Saved as you type, like the protocol builder. */
+function Results({ experiment, canAuthor }: { experiment: Experiment; canAuthor: boolean }) {
+  const { storage } = useStorage()
+  const [draft, setDraft] = useState<string | null>(null)
+  const [state, setState] = useState<'saved' | 'pending' | 'error'>('saved')
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const latest = useRef(experiment.results)
+  const text = draft ?? experiment.results
+
+  const flush = useCallback(async () => {
+    try {
+      await storage.save('experiments', experimentRow({ ...experiment, results: latest.current }))
+      setState('saved')
+    } catch {
+      setState('error')
+    }
+  }, [experiment, storage])
+
+  useEffect(
+    () => () => {
+      if (timer.current) {
+        clearTimeout(timer.current)
+        void flush()
+      }
+    },
+    [flush],
+  )
+
+  const change = (next: string) => {
+    latest.current = next
+    setDraft(next)
+    setState('pending')
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => void flush(), 600)
+  }
+
+  return (
+    <section className="section" aria-labelledby="s-results">
+      <div className="row-between">
+        <h2 className="h2" id="s-results">
+          Results
+        </h2>
+        {canAuthor && (
+          <span className={`tag ${state === 'error' ? 'warn' : state === 'saved' ? 'ok' : 'live'}`} role="status">
+            {state === 'saved' ? 'Saved' : state === 'error' ? 'Not saved' : 'Saving…'}
+          </span>
+        )}
+      </div>
+      {canAuthor ? (
+        <Editor
+          id="x-results"
+          label="Results"
+          value={text}
+          onChange={change}
+          placeholder="What happened, what it means, and what you would do differently. The bar above adds headings, callouts, tables and checklists."
+        />
+      ) : text.trim() ? (
+        <RichText text={text} />
+      ) : (
+        <p className="muted">Nothing written yet.</p>
+      )}
+    </section>
+  )
+}
+
+/** Notes filed against this experiment, so the write-up and the loose pages stay together. */
+function ExperimentNotes({ experiment }: { experiment: Experiment }) {
+  const notes = useNotes().filter((n) => !n.deleted_at && n.experiment_ref === experiment.id)
+  if (!notes.length) return null
+  return (
+    <section className="section" aria-labelledby="s-xnotes">
+      <h2 className="h2" id="s-xnotes">
+        Notes
+      </h2>
+      {notes.map((n) => (
+        <Link className="row link" key={n.id} to={`/notes/${n.id}`}>
+          <span className="grow">{noteTitle(n)}</span>
+          <span className="muted small">{n.tags.map((t) => `#${t}`).join(' ')}</span>
+        </Link>
+      ))}
+    </section>
+  )
+}
+
+/** Straight to the clipboard, for pasting into eLabFTW. */
+function CopyPlainText({ make }: { make: () => ReturnType<typeof experimentDoc> }) {
+  const [said, setSaid] = useState('')
+  const copy = () => {
+    const text = toPlainText(make())
+    void navigator.clipboard
+      ?.writeText(text)
+      .then(() => setSaid('Copied'))
+      .catch(() => setSaid('Could not copy'))
+    setTimeout(() => setSaid(''), 2500)
+  }
+  return (
+    <>
+      <button className="btn" onClick={copy}>
+        Copy as plain text
+      </button>
+      {said && (
+        <span className="hint" role="status">
+          {said}
+        </span>
+      )}
     </>
   )
 }
@@ -685,13 +845,22 @@ function PlanDays({ experiment, version, canAuthor }: { experiment: Experiment; 
   const { busy, error, run } = useAction()
   const events = useEvents()
   const mine = events.filter((e) => e.experiment_ref === experiment.id && !e.deleted_at)
-  const labels = useMemo(() => (version?.modules ?? []).filter((m) => m.type === 'day').map((m) => (m as { label: string }).label || 'Day'), [version])
+  const offers = useMemo(() => offersOf(version?.modules ?? []), [version])
+  const labels = offers.days
+  const equipment = experiment.settings.bookEquipment === false ? [] : offers.equipment
+  const remind = experiment.settings.remindDaysBefore ?? 0
 
   const plan = () =>
     run(async () => {
-      const { events: made, replaces } = planExperiment(experiment, labels, events)
+      const { events: made, replaces } = planExperiment(experiment, labels, events, equipment)
       for (const old of replaces) await storage.save('calendar_events', eventRow({ ...old, deleted_at: new Date().toISOString() }))
       for (const e of made) await storage.save('calendar_events', eventRow(e))
+      // The reminder is a to-do rather than a calendar entry, because it is
+      // something to do before the day, not something happening on it.
+      if (remind && experiment.planned_date) {
+        const due = addDays(experiment.planned_date, -remind)
+        await storage.save('tasks', taskRow(newTask(`Get ready for ${experiment.code} ${experiment.name}`, experiment.project_id, due, experiment.id)))
+      }
     })
 
   return (
@@ -732,6 +901,8 @@ function PlanDays({ experiment, version, canAuthor }: { experiment: Experiment; 
           : labels.length
             ? `${labels.length} day marker${labels.length === 1 ? '' : 's'} in the protocol: ${labels.join(', ')}.`
             : 'The protocol has no day markers, so this plans the one day.'}
+        {equipment.length ? ` Also books ${equipment.map((e) => e.name).join(', ')} ahead of the first day.` : ''}
+        {remind ? ` A to-do is made ${remind} day${remind === 1 ? '' : 's'} before.` : ''}
       </p>
     </section>
   )

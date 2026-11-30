@@ -851,3 +851,7 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
   .editor-area { min-height: 260px; }
   .bento { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* What a protocol brings with it, on the experiment's setup section. */
+.offers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 13.5px; }
+.offers li { display: flex; align-items: center; gap: 8px; }

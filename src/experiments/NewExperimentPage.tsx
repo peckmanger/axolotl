@@ -2,12 +2,13 @@ import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { eventRow, planExperiment, today } from '../domain/calendar'
 import { showCode } from '../domain/codes'
-import { experimentRow, nextExperimentCode, projectTree, type Experiment } from '../domain/projects'
+import { experimentRow, nextExperimentCode, projectTree, type Experiment, type ExperimentSettings } from '../domain/projects'
 import { useAction } from '../lib/useAction'
 import { Empty, PageHead } from '../pages/Page'
 import { useEvents } from '../plan/usePlan'
 import { useExperiments, useProjects, useTemplates } from '../projects/ProjectsPages'
 import { useCanAuthor, useStorage } from '../storage/StorageProvider'
+import { offersOf, RunSettingsFields } from './RunSettings'
 
 // Starting an experiment, on a page of its own rather than in a row at the
 // bottom of a list. Everything you know at the start goes in at the start:
@@ -32,16 +33,20 @@ export function NewExperimentPage() {
   const [template, setTemplate] = useState('')
   const [intro, setIntro] = useState('')
   const [onCalendar, setOnCalendar] = useState(true)
+  const [settings, setSettings] = useState<ExperimentSettings>({})
 
   // The list arrives a tick after the page does, so fall back to the first
   // project rather than leaving the form pointing at nothing.
   const chosen = projects.find((p) => p.id === project) ?? projects[0]
   const code = chosen ? nextExperimentCode(chosen.code, allExperiments.filter((x) => x.project_id === chosen.id)) : ''
-  const dayLabels = useMemo(() => {
+  // What the chosen protocol brings with it: the days it spans, and the kit,
+  // timers and tables the run will involve.
+  const offers = useMemo(() => {
     const t = templates.find((t) => t.templateId === template)
     const v = t?.runnable ?? t?.latest
-    return (v?.modules ?? []).filter((m) => m.type === 'day').map((m) => (m as { label: string }).label || 'Day')
+    return offersOf(v?.modules ?? [])
   }, [templates, template])
+  const dayLabels = offers.days
 
   const create = () =>
     run(async () => {
@@ -55,6 +60,8 @@ export function NewExperimentPage() {
         planned_date: date || null,
         protocol_template_id: template || null,
         notes: intro.trim() || null,
+        results: '',
+        settings,
       }
       await storage.save('experiments', experimentRow(x))
       if (onCalendar && x.planned_date) {
@@ -145,6 +152,18 @@ export function NewExperimentPage() {
                     : 'One entry on the planned date. A protocol with day markers makes one entry per day.'}
                 </p>
               </div>
+            </div>
+          </section>
+        )}
+        {projects.length > 0 && template && (
+          <section className="section">
+            <h2 className="h2">Setting it up</h2>
+            <RunSettingsFields settings={settings} offers={offers} hasDate={!!date} onChange={setSettings} idPrefix="nx" />
+          </section>
+        )}
+        {projects.length > 0 && (
+          <section className="section">
+            <div className="stack" style={{ paddingTop: 14 }}>
               <div className="actions">
                 <button className="btn primary" disabled={busy || !name.trim() || !chosen} onClick={() => void create()}>
                   Create experiment
