@@ -1,6 +1,6 @@
 import { LocalCache } from '../../src/storage/cache'
 import { BULK_DELETE_LIMIT } from '../../src/storage/folderMirror'
-import { BadPathError, FileTooLargeError, FolderStore, HISTORY_KEEP, MAX_FILE_BYTES } from '../../src/storage/folder/folderStore'
+import { BadPathError, FileTooLargeError, FolderStore, HISTORY_KEEP, MAX_BINARY_BYTES, MAX_FILE_BYTES } from '../../src/storage/folder/folderStore'
 import { Storage } from '../../src/storage/storage'
 import { MemoryRemote } from '../../src/storage/sync/memoryRemote'
 import type { RemoteStore } from '../../src/storage/sync/remote'
@@ -209,5 +209,40 @@ describe('many deletions at once wait for a yes', () => {
     const p = await phone(remote)
     await p.syncNow()
     expect(await p.list('tasks')).toHaveLength(0)
+  })
+})
+
+describe('attachments are the one exception to "only .json"', () => {
+  const png = () => new Blob([new Uint8Array([137, 80, 78, 71, 1, 2, 3])], { type: 'image/png' })
+
+  it('writes an image and reads its bytes back', async () => {
+    const { store, disk } = await connected()
+    await store.writeBinary('attachments/files/0001-20261130-001-blot.png', png())
+    expect(disk.bytesOf(`${ROOT}/attachments/files/0001-20261130-001-blot.png`)).toEqual(new Uint8Array([137, 80, 78, 71, 1, 2, 3]))
+    const back = await store.readBinary('attachments/files/0001-20261130-001-blot.png')
+    expect(new Uint8Array(await back!.arrayBuffer())).toEqual(new Uint8Array([137, 80, 78, 71, 1, 2, 3]))
+    expect(await store.readBinary('attachments/files/0001-20261130-002-blot.png')).toBeNull()
+  })
+
+  it('never overwrites one, so a name clash is an error rather than a loss', async () => {
+    const { store } = await connected()
+    await store.writeBinary('attachments/files/a-001-blot.png', png())
+    await expect(store.writeBinary('attachments/files/a-001-blot.png', png())).rejects.toThrow(BadPathError)
+  })
+
+  it('refuses anything that is not an image or a PDF, and anywhere else', async () => {
+    const { store } = await connected()
+    await expect(store.writeBinary('attachments/files/evil.svg', png())).rejects.toThrow(BadPathError)
+    await expect(store.writeBinary('attachments/files/evil.json', png())).rejects.toThrow(BadPathError)
+    await expect(store.writeBinary('protocols/sneak.png', png())).rejects.toThrow(BadPathError)
+    await expect(store.writeBinary('attachments/deeper/in/here.png', png())).rejects.toThrow(BadPathError)
+  })
+
+  it('holds the larger limit of its own', async () => {
+    const { store } = await connected()
+    const big = new Blob([new Uint8Array(MAX_BINARY_BYTES + 1)], { type: 'image/png' })
+    await expect(store.writeBinary('attachments/files/huge.png', big)).rejects.toThrow(FileTooLargeError)
+    // A record is still held to the smaller one.
+    await expect(store.writeText('projects/a.json', 'x'.repeat(MAX_FILE_BYTES + 1))).rejects.toThrow(FileTooLargeError)
   })
 })

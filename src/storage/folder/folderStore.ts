@@ -28,7 +28,17 @@ export const FORMAT = 1
 //   * before a file is overwritten or deleted, its previous content is kept
 //     in .labcompanion/history (the newest HISTORY_KEEP copies per file)
 
-export const ALLOWED_ROOTS = ['projects', 'experiments', 'protocols', 'calendar', 'todos', 'lab-book', MANIFEST_DIR] as const
+export const ALLOWED_ROOTS = ['projects', 'experiments', 'protocols', 'calendar', 'todos', 'notes', 'attachments', 'lab-book', MANIFEST_DIR] as const
+
+// Attachments are the one exception to "only .json": an experiment's images
+// and scans. They may live in exactly one place, carry one of these
+// extensions, are never overwritten (each has a unique name, so there is
+// nothing to keep in the history), and have a larger limit of their own,
+// because a plate scan is not a 5 MB record.
+export const BINARY_DIR = ['attachments', 'files'] as const
+export const BINARY_EXT = ['png', 'jpg', 'jpeg', 'webp', 'heic', 'heif', 'gif', 'tif', 'tiff', 'pdf'] as const
+export const MAX_BINARY_BYTES = 25 * 1024 * 1024
+export const isBinaryName = (name: string) => BINARY_EXT.some((e) => name.toLowerCase().endsWith(`.${e}`))
 export const HISTORY_DIR = `${MANIFEST_DIR}/history`
 export const HISTORY_KEEP = 10
 export const MAX_FILE_BYTES = 5 * 1024 * 1024
@@ -43,7 +53,7 @@ export class BadPathError extends Error {
 }
 
 /** Splits and checks a path the app wants to touch. Throws BadPathError for anything outside the rules. */
-export function checkPath(path: string, as: 'file' | 'dir'): string[] {
+export function checkPath(path: string, as: 'file' | 'dir' | 'binary'): string[] {
   if (typeof path !== 'string') throw new BadPathError(String(path), 'not text')
   const parts = path.split('/')
   if (parts.some((p) => p === '')) throw new BadPathError(path, 'empty part')
@@ -53,6 +63,11 @@ export function checkPath(path: string, as: 'file' | 'dir'): string[] {
     if (!SAFE_NAME.test(p) || p.includes('..')) throw new BadPathError(path, `"${p}" is not an allowed name`)
   })
   if (!(ALLOWED_ROOTS as readonly string[]).includes(parts[0])) throw new BadPathError(path, `"${parts[0]}" is not one of Axolotl's folders`)
+  if (as === 'binary') {
+    if (parts.length !== 3 || parts[0] !== BINARY_DIR[0] || parts[1] !== BINARY_DIR[1]) throw new BadPathError(path, `attachments go in ${BINARY_DIR.join('/')}`)
+    if (!isBinaryName(parts[2])) throw new BadPathError(path, 'not a kind of file Axolotl attaches')
+    return parts
+  }
   if (as === 'file' && (parts.length < 2 || !parts[parts.length - 1].endsWith('.json'))) throw new BadPathError(path, 'only .json files inside a folder')
   return parts
 }
@@ -265,6 +280,38 @@ export class FolderStore {
 
   async writeJson(path: string, value: unknown): Promise<void> {
     await this.writeText(path, JSON.stringify(value, null, 2) + '\n')
+  }
+
+  // -------------------------------------------------------------- attachments
+
+  /**
+   * Writes an attachment. It is never an overwrite: if something is already
+   * there the write is refused, because each attachment's name is unique and
+   * a clash means a mistake, not a new version.
+   */
+  async writeBinary(path: string, data: Blob): Promise<void> {
+    return this.withRoot(async (root) => {
+      const parts = checkPath(path, 'binary')
+      if (data.size > MAX_BINARY_BYTES) throw new FileTooLargeError(path, data.size)
+      if (await getFile(root, parts, false)) throw new BadPathError(path, 'a file of that name is already there')
+      const file = (await getFile(root, parts, true))!
+      const w = await file.createWritable()
+      await w.write(data)
+      await w.close()
+    })
+  }
+
+  /** An attachment's bytes, for showing it. Null if the file is not in the folder. */
+  async readBinary(path: string): Promise<Blob | null> {
+    return this.withRoot(async (root) => {
+      const parts = checkPath(path, 'binary')
+      const handle = await getFile(root, parts, false)
+      if (!handle) return null
+      const file = await handle.getFile()
+      if (typeof file.size === 'number' && file.size > MAX_BINARY_BYTES) throw new FileTooLargeError(path, file.size)
+      if (file.arrayBuffer) return new Blob([await file.arrayBuffer()], { type: file.type ?? '' })
+      return new Blob([await file.text()], { type: file.type ?? '' })
+    })
   }
 
   /**

@@ -1,12 +1,12 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { SWATCHES } from '../domain/modules'
 import {
   compareCodes,
   EXPERIMENT_STATUSES,
   experimentRow,
-  nextExperimentCode,
   nextProjectCode,
+  showCode,
   PROJECT_STATUSES,
   projectRow,
   projectTree,
@@ -17,7 +17,7 @@ import {
   type Project,
 } from '../domain/projects'
 import { groupTemplates, toVersion, type ProtocolVersion } from '../domain/protocols'
-import { describeRule, eventRow, planExperiment, today } from '../domain/calendar'
+import { addDays, describeRule, eventRow, planExperiment, today } from '../domain/calendar'
 import { useEvents } from '../plan/usePlan'
 import { useAction } from '../lib/useAction'
 import { Empty, PageHead } from '../pages/Page'
@@ -26,7 +26,18 @@ import { isOpen } from '../domain/runs'
 import { useRuns } from '../runs/useRuns'
 import { newTask, sortTasks, taskRow, toggleTask, toTask, type Task } from '../domain/tasks'
 import { SidePanel, Tabs } from '../shell/SidePanel'
+import { PinButton } from '../shell/PinButton'
+import { useOpenTab } from '../shell/tabs'
 import { startRun } from '../runs/startRun'
+import { experimentDoc } from '../export/document'
+import { toPlainText } from '../export/render'
+import { RichText } from '../notes/RichText'
+import { ExportButton } from '../export/ExportPanel'
+import { Editor } from '../notes/Editor'
+import { offersOf, RunSettingsFields } from '../experiments/RunSettings'
+import { Attachments, useAttachments } from '../experiments/Attachments'
+import { useNotes } from '../notes/NotesPages'
+import { noteTitle } from '../domain/notes'
 
 const fmtDate = (d: string | null) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '')
 
@@ -89,7 +100,7 @@ function NewProjectForm({ parent, onDone }: { parent: Project | null; onDone: (p
     <form className="stack" onSubmit={create} aria-label={parent ? 'New sub-project' : 'New project'}>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="eyebrow">
-        {parent ? `Sub-project of ${parent.code} ${parent.name}` : 'New project'} · code {code}
+        {parent ? `Sub-project of ${showCode(parent.code)} ${parent.name}` : 'New project'} · code {showCode(code)}
       </div>
       <div className="field">
         <label htmlFor="np-name">Name</label>
@@ -125,7 +136,7 @@ export function ProjectsPage() {
     <>
       <PageHead
         crumb="Projects"
-        title="Projects & experiments"
+        title="Projects"
         actions={
           canAuthor ? (
             <button className="btn primary" onClick={() => setAdding(true)}>
@@ -149,7 +160,7 @@ export function ProjectsPage() {
               return (
                 <Link className={`row link${depth ? ' sub' : ''}`} style={{ paddingLeft: depth * 22 }} key={p.id} to={`/projects/${p.id}`}>
                   {depth > 0 && <span className="branch" aria-hidden="true">└</span>}
-                  <Chip colour={p.colour} label={p.code} />
+                  <Chip colour={p.colour} label={showCode(p.code)} />
                   <span className="grow strong">{p.name}</span>
                   <span className={`tag ${STATUS_TAG[p.status]}`}>{p.status}</span>
                   <span className="end muted num nowrap">
@@ -208,7 +219,7 @@ export function ProjectPage() {
   const save = (patch: Partial<Project>) => run(() => storage.save('projects', projectRow({ ...project, ...patch })))
   const remove = () => {
     if (own.length || children.length) return
-    if (!confirm(`Delete project ${project.code} “${project.name}”?`)) return
+    if (!confirm(`Delete project ${showCode(project.code)} “${project.name}”?`)) return
     void run(async () => {
       await storage.save('projects', projectRow({ ...project, deleted_at: new Date().toISOString() }))
       navigate(project.parent_id ? `/projects/${project.parent_id}` : '/projects')
@@ -218,11 +229,12 @@ export function ProjectPage() {
   return (
     <>
       <PageHead
-        crumb={['Projects', ...ancestors.map((a) => `${a.code} ${a.name}`)].join(' / ')}
+        crumb={['Projects', ...ancestors.map((a) => `${showCode(a.code)} ${a.name}`)].join(' / ')}
         title={project.name}
         actions={
           <span className="actions tight" style={{ paddingTop: 0 }}>
-            <Chip colour={project.colour} label={project.code} />
+            <Chip colour={project.colour} label={showCode(project.code)} />
+            <PinButton kind="project" id={project.id} />
             {canAuthor && (
               <button className="btn" onClick={() => setPanel('edit')}>
                 Edit project
@@ -248,7 +260,7 @@ export function ProjectPage() {
         )}
       </div>
       {panel === 'edit' && (
-        <SidePanel title={`Edit ${project.code}`} onClose={() => setPanel(null)}>
+        <SidePanel title={`Edit ${showCode(project.code)}`} onClose={() => setPanel(null)}>
           <div className="stack">
             <div className="field">
               <label htmlFor="p-name">Name</label>
@@ -342,7 +354,7 @@ function Overview({
           <>
             <div className="next-date num">{next.planned_date ? fmtDate(next.planned_date) : 'No date yet'}</div>
             <Link to={`/experiments/${next.id}`} className="next-name">
-              <Chip colour={codeOf(next)?.colour ?? project.colour} label={next.code} /> {next.name}
+              <Chip colour={codeOf(next)?.colour ?? project.colour} label={showCode(next.code)} /> {next.name}
             </Link>
             <div className="muted">{nextTemplate ? `${nextTemplate.latest.name}${nextTemplate.runnable ? ` · v${nextTemplate.runnable.version_no} ready` : ' · not locked yet'}` : 'No protocol chosen'}</div>
             {nextTemplate?.runnable && (
@@ -388,7 +400,7 @@ function Overview({
         {experiments.length === 0 && <p className="muted">None yet.</p>}
         {experiments.slice(0, 8).map((x) => (
           <Link className="row link" key={x.id} to={`/experiments/${x.id}`}>
-            <b>{x.code}</b>
+            <b>{showCode(x.code)}</b>
             <span className="grow ellipsis">{x.name}</span>
             <span className={`tag ${STATUS_TAG[x.status]}`}>{x.status}</span>
           </Link>
@@ -426,7 +438,7 @@ function Overview({
         {children.length === 0 && <p className="muted">None.</p>}
         {children.map((c) => (
           <Link className="row link" key={c.id} to={`/projects/${c.id}`}>
-            <Chip colour={c.colour} label={c.code} />
+            <Chip colour={c.colour} label={showCode(c.code)} />
             <span className="grow ellipsis">{c.name}</span>
           </Link>
         ))}
@@ -457,7 +469,7 @@ function Overview({
           const x = experiments.find((e) => e.id === r.experiment_ref)
           return (
             <Link className="row link" key={r.id} to={`/runs/${r.id}`}>
-              <b>{x?.code}</b>
+              <b>{x ? showCode(x.code) : ""}</b>
               <span className="grow ellipsis">{fmtDate(r.started_at.slice(0, 10))}</span>
               {state.notes.some((n) => n.kind === 'deviation') && <span className="tag warn">dev</span>}
               <span className={`tag ${isOpen(r) ? 'live' : r.status === 'finished' ? 'ok' : 'warn'}`}>{r.status}</span>
@@ -469,40 +481,14 @@ function Overview({
   )
 }
 
-/** All experiments of a project and its sub-projects, with the add row. */
+/** All experiments of a project and its sub-projects. */
 function ExperimentsList({ project, projects, experiments, templates }: { project: Project; projects: Project[]; experiments: Experiment[]; templates: ReturnType<typeof useTemplates> }) {
-  const { storage } = useStorage()
   const { canAuthor } = useCanAuthor()
-  const allExps = useExperiments().all
-  const [expName, setExpName] = useState('')
-  const [expDate, setExpDate] = useState('')
-  const [expProtocol, setExpProtocol] = useState('')
-  const [target, setTarget] = useState(project.id)
-  const { busy, error, run } = useAction()
+  const openTab = useOpenTab()
   const tree = projectTree(projects).filter(({ project: p }) => subtreeIds(projects, project.id).has(p.id))
-  const targetProject = projects.find((p) => p.id === target) ?? project
-  const nextCode = nextExperimentCode(targetProject.code, allExps.filter((x) => x.project_id === targetProject.id))
-
-  const add = (e: FormEvent) => {
-    e.preventDefault()
-    if (!expName.trim()) return
-    const x: Experiment = {
-      id: crypto.randomUUID(),
-      project_id: targetProject.id,
-      code: nextCode,
-      name: expName.trim(),
-      status: 'planned',
-      planned_date: expDate || null,
-      protocol_template_id: expProtocol || null,
-      notes: null,
-    }
-    setExpName('')
-    void run(() => storage.save('experiments', experimentRow(x)))
-  }
 
   return (
     <section className="section">
-      {error && <p className="error" role="alert">{error}</p>}
       {tree.map(({ project: p }) => {
         const list = experiments.filter((e) => e.project_id === p.id)
         if (!list.length && p.id !== project.id) return null
@@ -510,7 +496,7 @@ function ExperimentsList({ project, projects, experiments, templates }: { projec
           <div key={p.id} className="exp-group">
             {tree.length > 1 && (
               <div className="exp-group-head">
-                <Chip colour={p.colour} label={p.code} /> <span className="strong">{p.name}</span>
+                <Chip colour={p.colour} label={showCode(p.code)} /> <span className="strong">{p.name}</span>
               </div>
             )}
             {list.length === 0 && <div className="row muted">No experiments yet.</div>}
@@ -518,7 +504,7 @@ function ExperimentsList({ project, projects, experiments, templates }: { projec
               const t = templates.find((t) => t.templateId === x.protocol_template_id)
               return (
                 <Link className="row link" key={x.id} to={`/experiments/${x.id}`}>
-                  <b>{x.code}</b>
+                  <b>{showCode(x.code)}</b>
                   <span className="grow strong">{x.name}</span>
                   {t && <span className="muted ellipsis">{t.latest.name}</span>}
                   <span className={`tag ${STATUS_TAG[x.status]}`}>{x.status}</span>
@@ -530,33 +516,16 @@ function ExperimentsList({ project, projects, experiments, templates }: { projec
         )
       })}
       {canAuthor && (
-        <form className="addrow" onSubmit={add} aria-label="New experiment">
-          <span className="eyebrow">{nextCode}</span>
-          <input className="input" aria-label="Experiment name" placeholder="New experiment name" value={expName} onChange={(e) => setExpName(e.target.value)} />
-          <input className="input" aria-label="Planned date" type="date" value={expDate} onChange={(e) => setExpDate(e.target.value)} />
-          <select className="input" aria-label="Protocol" value={expProtocol} onChange={(e) => setExpProtocol(e.target.value)}>
-            <option value="">No protocol yet</option>
-            {templates.map((t) => (
-              <option key={t.templateId} value={t.templateId}>
-                {t.latest.name}
-              </option>
-            ))}
-          </select>
-          {tree.length > 1 ? (
-            <select className="input" aria-label="In project" value={target} onChange={(e) => setTarget(e.target.value)}>
-              {tree.map(({ project: p }) => (
-                <option key={p.id} value={p.id}>
-                  {p.code} {p.name}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <span />
-          )}
-          <button className="btn primary" disabled={busy || !expName.trim()}>
-            Add
+        <div className="actions">
+          {/* Everything an experiment needs at the start goes on a page of its
+              own, so you are not left filling the rest in afterwards. */}
+          <button className="btn primary" onClick={() => openTab(`/experiments/new?project=${project.id}`, 'New experiment')}>
+            New experiment
           </button>
-        </form>
+          <Link className="btn" to="/experiments">
+            All experiments
+          </Link>
+        </div>
       )}
     </section>
   )
@@ -576,6 +545,7 @@ export function ExperimentPage() {
   const x = experiments.find((e) => e.id === id)
   const project = x && projects.find((p) => p.id === x.project_id)
   const runs = useRuns().filter((r) => r.run.experiment_ref === id)
+  const attachments = useAttachments(id ?? '')
 
   if (!x)
     return (
@@ -589,7 +559,7 @@ export function ExperimentPage() {
   const template = templates.find((t) => t.templateId === x.protocol_template_id)
   const save = (patch: Partial<Experiment>) => run(() => storage.save('experiments', experimentRow({ ...x, ...patch })))
   const remove = () => {
-    if (!confirm(`Delete experiment ${x.code} “${x.name}”? Its code is not reused.`)) return
+    if (!confirm(`Delete experiment ${showCode(x.code)} “${x.name}”? Its code is not reused.`)) return
     void run(async () => {
       await storage.save('experiments', experimentRow({ ...x, deleted_at: new Date().toISOString() }))
       navigate(project ? `/projects/${project.id}` : '/projects')
@@ -599,9 +569,14 @@ export function ExperimentPage() {
   return (
     <>
       <PageHead
-        crumb={project ? `${project.code} ${project.name} · ${x.code}` : x.code}
+        crumb={project ? `${showCode(project.code)} ${project.name} · ${showCode(x.code)}` : showCode(x.code)}
         title={x.name}
-        actions={project ? <Chip colour={project.colour} label={x.code} /> : undefined}
+        actions={
+          <span className="actions tight" style={{ paddingTop: 0 }}>
+            {project && <Chip colour={project.colour} label={showCode(x.code)} />}
+            <PinButton kind="experiment" id={x.id} />
+          </span>
+        }
       />
       <div className="page">
         {error && <p className="error" role="alert">{error}</p>}
@@ -705,7 +680,169 @@ export function ExperimentPage() {
             </dl>
           )}
         </section>
+        <section className="section">
+            <h2 className="h2">Setting it up</h2>
+            {canAuthor ? (
+              <RunSettingsFields
+                settings={x.settings}
+                offers={offersOf(template ? (template.runnable ?? template.latest).modules : [])}
+                hasDate={!!x.planned_date}
+                onChange={(settings) => void save({ settings })}
+                idPrefix="xs"
+              />
+            ) : (
+              <dl className="kv">
+                <dt>Replicates</dt>
+                <dd>{x.settings.replicates ?? 1}</dd>
+                <dt>Samples</dt>
+                <dd>{x.settings.samples?.join(', ') || '—'}</dd>
+              </dl>
+            )}
+        </section>
+        <Results experiment={x} canAuthor={canAuthor} />
+        <Attachments experiment={x} />
+        <ExperimentNotes experiment={x} />
+        <section className="section">
+          <h2 className="h2">Take it with you</h2>
+          <p className="hint">
+            The whole experiment: why you did it, how it was set up, the protocol it followed, what the runs recorded, and the results.
+          </p>
+          <div className="actions">
+            <ExportButton
+              label="Export as PDF or text"
+              make={() =>
+                experimentDoc({
+                  experiment: x,
+                  project,
+                  protocol: template ? (template.runnable ?? template.latest) : null,
+                  runs: runs.slice().reverse().map(({ run, entries }) => ({ run, entries })),
+                  attachments: attachments.map((a) => ({ name: a.file_name, caption: a.caption, kind: a.kind })),
+                })
+              }
+            />
+            <CopyPlainText
+              make={() =>
+                experimentDoc({
+                  experiment: x,
+                  project,
+                  protocol: template ? (template.runnable ?? template.latest) : null,
+                  runs: runs.slice().reverse().map(({ run, entries }) => ({ run, entries })),
+                  attachments: attachments.map((a) => ({ name: a.file_name, caption: a.caption, kind: a.kind })),
+                })
+              }
+            />
+          </div>
+        </section>
       </div>
+    </>
+  )
+}
+
+/** The write-up. Saved as you type, like the protocol builder. */
+function Results({ experiment, canAuthor }: { experiment: Experiment; canAuthor: boolean }) {
+  const { storage } = useStorage()
+  const [draft, setDraft] = useState<string | null>(null)
+  const [state, setState] = useState<'saved' | 'pending' | 'error'>('saved')
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const latest = useRef(experiment.results)
+  const text = draft ?? experiment.results
+
+  const flush = useCallback(async () => {
+    try {
+      await storage.save('experiments', experimentRow({ ...experiment, results: latest.current }))
+      setState('saved')
+    } catch {
+      setState('error')
+    }
+  }, [experiment, storage])
+
+  useEffect(
+    () => () => {
+      if (timer.current) {
+        clearTimeout(timer.current)
+        void flush()
+      }
+    },
+    [flush],
+  )
+
+  const change = (next: string) => {
+    latest.current = next
+    setDraft(next)
+    setState('pending')
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => void flush(), 600)
+  }
+
+  return (
+    <section className="section" aria-labelledby="s-results">
+      <div className="row-between">
+        <h2 className="h2" id="s-results">
+          Results
+        </h2>
+        {canAuthor && (
+          <span className={`tag ${state === 'error' ? 'warn' : state === 'saved' ? 'ok' : 'live'}`} role="status">
+            {state === 'saved' ? 'Saved' : state === 'error' ? 'Not saved' : 'Saving…'}
+          </span>
+        )}
+      </div>
+      {canAuthor ? (
+        <Editor
+          id="x-results"
+          label="Results"
+          value={text}
+          onChange={change}
+          placeholder="What happened, what it means, and what you would do differently. The bar above adds headings, callouts, tables and checklists."
+        />
+      ) : text.trim() ? (
+        <RichText text={text} />
+      ) : (
+        <p className="muted">Nothing written yet.</p>
+      )}
+    </section>
+  )
+}
+
+/** Notes filed against this experiment, so the write-up and the loose pages stay together. */
+function ExperimentNotes({ experiment }: { experiment: Experiment }) {
+  const notes = useNotes().filter((n) => !n.deleted_at && n.experiment_ref === experiment.id)
+  if (!notes.length) return null
+  return (
+    <section className="section" aria-labelledby="s-xnotes">
+      <h2 className="h2" id="s-xnotes">
+        Notes
+      </h2>
+      {notes.map((n) => (
+        <Link className="row link" key={n.id} to={`/notes/${n.id}`}>
+          <span className="grow">{noteTitle(n)}</span>
+          <span className="muted small">{n.tags.map((t) => `#${t}`).join(' ')}</span>
+        </Link>
+      ))}
+    </section>
+  )
+}
+
+/** Straight to the clipboard, for pasting into eLabFTW. */
+function CopyPlainText({ make }: { make: () => ReturnType<typeof experimentDoc> }) {
+  const [said, setSaid] = useState('')
+  const copy = () => {
+    const text = toPlainText(make())
+    void navigator.clipboard
+      ?.writeText(text)
+      .then(() => setSaid('Copied'))
+      .catch(() => setSaid('Could not copy'))
+    setTimeout(() => setSaid(''), 2500)
+  }
+  return (
+    <>
+      <button className="btn" onClick={copy}>
+        Copy as plain text
+      </button>
+      {said && (
+        <span className="hint" role="status">
+          {said}
+        </span>
+      )}
     </>
   )
 }
@@ -720,13 +857,22 @@ function PlanDays({ experiment, version, canAuthor }: { experiment: Experiment; 
   const { busy, error, run } = useAction()
   const events = useEvents()
   const mine = events.filter((e) => e.experiment_ref === experiment.id && !e.deleted_at)
-  const labels = useMemo(() => (version?.modules ?? []).filter((m) => m.type === 'day').map((m) => (m as { label: string }).label || 'Day'), [version])
+  const offers = useMemo(() => offersOf(version?.modules ?? []), [version])
+  const labels = offers.days
+  const equipment = experiment.settings.bookEquipment === false ? [] : offers.equipment
+  const remind = experiment.settings.remindDaysBefore ?? 0
 
   const plan = () =>
     run(async () => {
-      const { events: made, replaces } = planExperiment(experiment, labels, events)
+      const { events: made, replaces } = planExperiment(experiment, labels, events, equipment)
       for (const old of replaces) await storage.save('calendar_events', eventRow({ ...old, deleted_at: new Date().toISOString() }))
       for (const e of made) await storage.save('calendar_events', eventRow(e))
+      // The reminder is a to-do rather than a calendar entry, because it is
+      // something to do before the day, not something happening on it.
+      if (remind && experiment.planned_date) {
+        const due = addDays(experiment.planned_date, -remind)
+        await storage.save('tasks', taskRow(newTask(`Get ready for ${experiment.code} ${experiment.name}`, experiment.project_id, due, experiment.id)))
+      }
     })
 
   return (
@@ -767,6 +913,8 @@ function PlanDays({ experiment, version, canAuthor }: { experiment: Experiment; 
           : labels.length
             ? `${labels.length} day marker${labels.length === 1 ? '' : 's'} in the protocol: ${labels.join(', ')}.`
             : 'The protocol has no day markers, so this plans the one day.'}
+        {equipment.length ? ` Also books ${equipment.map((e) => e.name).join(', ')} ahead of the first day.` : ''}
+        {remind ? ` A to-do is made ${remind} day${remind === 1 ? '' : 's'} before.` : ''}
       </p>
     </section>
   )

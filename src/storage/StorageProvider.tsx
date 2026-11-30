@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import type { LocalRecord } from './cache'
 import type { FolderStatus } from './folder/folderStore'
-import type { Kind } from './kinds'
+import { RULES, type Kind } from './kinds'
 import type { Storage } from './storage'
 import type { SyncStatus } from './sync/syncEngine'
 
@@ -82,4 +82,18 @@ export function useCanAuthor(): { canAuthor: boolean; reason: string | null } {
   if (storage.role === 'viewer') return { canAuthor: false, reason: 'Edit this on your Mac. The phone shows what the Mac publishes.' }
   if (folder.state !== 'ready') return { canAuthor: false, reason: 'Connect your lab book folder (Storage & security) to make changes.' }
   return { canAuthor: true, reason: null }
+}
+
+/**
+ * The same question for one kind of record. The phone cannot write a protocol
+ * but it can add a calendar entry or tick a to-do, and a screen should offer
+ * exactly what the storage layer would accept.
+ */
+export function useCanWrite(kind: Kind): { canWrite: boolean; reason: string | null } {
+  const { storage, folder } = useStorage()
+  if (storage.role === 'viewer')
+    return RULES[kind].phoneWritable ? { canWrite: true, reason: null } : { canWrite: false, reason: 'Edit this on your Mac. The phone shows what the Mac publishes.' }
+  if (RULES[kind].folderAuthored && folder.state !== 'ready')
+    return { canWrite: false, reason: 'Connect your lab book folder (Storage & security) to make changes.' }
+  return { canWrite: true, reason: null }
 }

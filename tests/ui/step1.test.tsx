@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { NewExperimentPage } from '../../src/experiments/NewExperimentPage'
 import { ExperimentPage, ProjectPage, ProjectsPage } from '../../src/projects/ProjectsPages'
 import { ProtocolPage, ProtocolsPage } from '../../src/protocols/ProtocolPages'
 import { LocalCache } from '../../src/storage/cache'
@@ -33,6 +34,7 @@ function app(storage: Storage, path: string) {
         <Routes>
           <Route path="/projects" element={<ProjectsPage />} />
           <Route path="/projects/:id" element={<ProjectPage />} />
+          <Route path="/experiments/new" element={<NewExperimentPage />} />
           <Route path="/experiments/:id" element={<ExperimentPage />} />
           <Route path="/protocols" element={<ProtocolsPage />} />
           <Route path="/protocols/:templateId" element={<ProtocolPage />} />
@@ -47,7 +49,7 @@ beforeEach(() => {
 })
 
 describe('projects and experiments', () => {
-  it('codes are handed out (1, then 1-1, 1-2) and each is a file in the folder', async () => {
+  it('codes are handed out (1, then 1-0-1, 1-0-2) and each is a file in the folder', async () => {
     const m = await mac()
     const user = userEvent.setup()
     app(m.storage, '/projects')
@@ -58,30 +60,39 @@ describe('projects and experiments', () => {
     await screen.findByRole('heading', { name: 'PfEMP1 knock-outs' })
     await user.click(screen.getByRole('tab', { name: /Experiments/ }))
     for (const name of ['Sync 3D7', 'Transfect']) {
-      await user.type(screen.getByLabelText('Experiment name'), name)
-      await user.click(screen.getByRole('button', { name: 'Add' }))
-      await screen.findByText(name)
+      await user.click(screen.getByRole('button', { name: 'New experiment' }))
+      await user.type(await screen.findByLabelText('Name'), name)
+      await user.click(screen.getByLabelText('Put it on the calendar'))
+      await user.click(screen.getByRole('button', { name: 'Create experiment' }))
+      await screen.findByRole('heading', { name })
+      // The new-experiment page replaced itself, so one step back is the project.
+      await user.click(screen.getByRole('button', { name: 'Back' }))
+      await user.click(await screen.findByRole('tab', { name: /Experiments/ }))
     }
-    expect(screen.getByText('1-1')).toBeInTheDocument()
-    expect(screen.getByText('1-2')).toBeInTheDocument()
+    // Shown without the padding they are stored with.
+    expect(screen.getByText('1-0-1')).toBeInTheDocument()
+    expect(screen.getByText('1-0-2')).toBeInTheDocument()
 
     const [p] = m.files('projects')
-    expect(m.json(`projects/${p}`)).toMatchObject({ code: '1', name: 'PfEMP1 knock-outs', status: 'active' })
+    expect(m.json(`projects/${p}`)).toMatchObject({ code: '0001', name: 'PfEMP1 knock-outs', status: 'active' })
     const codes = m.files('experiments').map((f) => m.json(`experiments/${f}`).code)
-    expect(codes.sort()).toEqual(['1-1', '1-2'])
+    expect(codes.sort()).toEqual(['0001-0000-0001', '0001-0000-0002'])
 
-    // a sub-project gets 1.1, and its experiments 1.1-1
+    // a sub-project gets 1-1, and its experiments 1-1-1
     await user.click(screen.getByRole('tab', { name: 'Overview' }))
     await user.click(screen.getByRole('button', { name: '+ New sub-project' }))
     const panel = within(screen.getByRole('dialog', { name: 'New sub-project' }))
-    expect(panel.getByText(/code 1\.1$/)).toBeInTheDocument()
+    expect(panel.getByText(/code 1-1$/)).toBeInTheDocument()
     await user.type(panel.getByLabelText('Name'), 'KO lines')
     await user.click(panel.getByRole('button', { name: 'Create sub-project' }))
     await screen.findByRole('heading', { name: 'KO lines' })
     await user.click(screen.getByRole('tab', { name: /Experiments/ }))
-    await user.type(screen.getByLabelText('Experiment name'), 'Clone 1')
-    await user.click(screen.getByRole('button', { name: 'Add' }))
-    await screen.findByText('1.1-1')
+    await user.click(screen.getByRole('button', { name: 'New experiment' }))
+    await user.type(await screen.findByLabelText('Name'), 'Clone 1')
+    await user.click(screen.getByLabelText('Put it on the calendar'))
+    await user.click(screen.getByRole('button', { name: 'Create experiment' }))
+    await screen.findByRole('heading', { name: 'Clone 1' })
+    expect(screen.getByText('1-1-1')).toBeInTheDocument()
   })
 })
 

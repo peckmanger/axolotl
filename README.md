@@ -11,8 +11,10 @@ Phase 1 spine: app shell, sign-in with password + TOTP, and storage. No lab feat
   permission (one click to allow again), or the folder moved or vanished (pick it again).
   A marker file `.labcompanion/folder.json` stops a wrong or empty folder from being
   adopted without asking.
-- **iPhone**: no folder. It shows what the Mac publishes (protocols, calendar, to-dos),
-  cached in IndexedDB so it works offline, and logs runs.
+- **iPhone**: no folder. It shows what the Mac publishes (protocols, calendar, to-dos,
+  notes, results), cached in IndexedDB so it works offline, writes calendar entries,
+  to-dos and notes, and logs runs. Attachments are listed but not carried: the files
+  stay on the Mac.
 - **Supabase** relays between them. Runs logged on the phone go up when online, and the
   Mac writes them into `lab-book/runs/<id>.json`.
 
@@ -23,6 +25,13 @@ Phase 1 spine: app shell, sign-in with password + TOTP, and storage. No lab feat
   projects/<id>.json
   calendar/<id>.json
   todos/<id>.json
+  notes/<id>.json
+  experiments/<id>.json       including its results and its run settings
+  attachments/<id>.json       what a file is and how it is marked up
+  attachments/files/<code>-<date>-<n>-<name>.<ext>
+                              the images and PDFs themselves: the only files
+                              here that are not .json, and the only ones that
+                              never leave the Mac
   lab-book/runs/<id>.json     run snapshot + every entry, written by the app
 ```
 

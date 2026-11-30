@@ -1,11 +1,8 @@
-// Codes follow the project tree, so you can read where something belongs:
-//
-//   1        project
-//   1.2      second sub-project of project 1 (dots = levels of the tree)
-//   1.2-3    third experiment in sub-project 1.2 (dash = experiment)
-//
-// Codes are never reused, so a deleted experiment's code stays retired, and
-// a code never changes once given, even if a sub-project is moved.
+// Projects and experiments. The numbering they carry lives in `codes.ts`;
+// it is re-exported here because every caller wants both together.
+
+export { compareCodes, nextExperimentCode, nextProjectCode, showCode, storeCode } from './codes'
+import { compareCodes } from './codes'
 
 export type ProjectStatus = 'active' | 'paused' | 'done'
 export type ExperimentStatus = 'planned' | 'running' | 'done' | 'cancelled'
@@ -25,6 +22,23 @@ export interface Project {
   deleted_at?: string | null
 }
 
+/**
+ * How this experiment is to be run. Which of these apply depends on what the
+ * chosen protocol contains, so the page asks only for the ones it can use.
+ */
+export interface ExperimentSettings {
+  /** How many times each condition is done. 1 = no replicates. */
+  replicates?: number
+  /** What is going in, one per line in the UI. */
+  samples?: string[]
+  /** Put a booking on the calendar for each equipment module, ahead of the day. */
+  bookEquipment?: boolean
+  /** A reminder this many days before the planned date. 0 = none. */
+  remindDaysBefore?: number
+  /** Anything about the setup that is not covered above. */
+  setupNotes?: string
+}
+
 export interface Experiment {
   id: string
   project_id: string
@@ -34,6 +48,9 @@ export interface Experiment {
   planned_date: string | null
   protocol_template_id: string | null
   notes: string | null
+  /** The write-up, in the Markdown the notes editor writes. */
+  results: string
+  settings: ExperimentSettings
   deleted_at?: string | null
 }
 
@@ -64,21 +81,25 @@ export function toExperiment(d: Record<string, unknown>): Experiment {
     planned_date: opt(d.planned_date),
     protocol_template_id: opt(d.protocol_template_id),
     notes: opt(d.notes),
+    results: str(d.results),
+    settings: toSettings(d.settings),
     deleted_at: opt(d.deleted_at),
   }
 }
 
-/**
- * Next free code for a new project (1, 2 …) or, given its parent, a new
- * sub-project (1.1, 1.2 …). Counts deleted projects too, so codes are not reused.
- */
-export function nextProjectCode(all: { code: string }[], parent?: { code: string } | null): string {
-  const prefix = parent ? `${parent.code}.` : ''
-  const max = all.reduce((m, p) => {
-    const rest = p.code.startsWith(prefix) ? p.code.slice(prefix.length) : ''
-    return Math.max(m, /^\d+$/.test(rest) ? Number(rest) : 0)
-  }, 0)
-  return `${prefix}${max + 1}`
+/** Run settings as the app uses them, whatever is in the stored JSON. */
+export function toSettings(raw: unknown): ExperimentSettings {
+  if (!raw || typeof raw !== 'object') return {}
+  const d = raw as Record<string, unknown>
+  const out: ExperimentSettings = {}
+  const n = Number(d.replicates)
+  if (Number.isFinite(n) && n > 0) out.replicates = Math.min(99, Math.floor(n))
+  if (Array.isArray(d.samples)) out.samples = d.samples.map(String).filter((x) => x.trim())
+  if (typeof d.bookEquipment === 'boolean') out.bookEquipment = d.bookEquipment
+  const r = Number(d.remindDaysBefore)
+  if (Number.isFinite(r) && r > 0) out.remindDaysBefore = Math.min(60, Math.floor(r))
+  if (d.setupNotes) out.setupNotes = String(d.setupNotes)
+  return out
 }
 
 /** A project and every sub-project under it, at any depth. */
@@ -106,27 +127,6 @@ export function projectTree(projects: Project[]): { project: Project; depth: num
   return out
 }
 
-/** Next free experiment code in a project ("1-3"). Counts deleted experiments too. */
-export function nextExperimentCode(projectCode: string, inProject: { code: string }[]): string {
-  const prefix = `${projectCode}-`
-  const max = inProject.reduce((m, e) => {
-    const rest = e.code.startsWith(prefix) ? e.code.slice(prefix.length) : ''
-    return Math.max(m, /^\d+$/.test(rest) ? Number(rest) : 0)
-  }, 0)
-  return `${prefix}${max + 1}`
-}
-
-/** Sorts codes like 1, 2, 10 and 1-2, 1-10 in number order. */
-export function compareCodes(a: string, b: string): number {
-  const pa = a.split(/[.-]/).map(Number)
-  const pb = b.split(/[.-]/).map(Number)
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const d = (pa[i] ?? -1) - (pb[i] ?? -1)
-    if (d) return Number.isNaN(d) ? a.localeCompare(b) : d
-  }
-  return 0
-}
-
 export function projectRow(p: Project) {
   return { id: p.id, parent_id: p.parent_id, code: p.code, name: p.name, colour: p.colour, status: p.status, due_date: p.due_date, notes: p.notes, deleted_at: p.deleted_at ?? null }
 }
@@ -141,6 +141,8 @@ export function experimentRow(e: Experiment) {
     planned_date: e.planned_date,
     protocol_template_id: e.protocol_template_id,
     notes: e.notes,
+    results: e.results,
+    settings: e.settings,
     deleted_at: e.deleted_at ?? null,
   }
 }

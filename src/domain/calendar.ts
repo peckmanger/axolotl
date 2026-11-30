@@ -10,6 +10,8 @@
 // day wherever you are, and an experiment planned for the 3rd should not slide
 // to the 2nd because the laptop crossed a time zone.
 
+import { showCode } from './codes'
+
 export type EventKind = 'experiment' | 'culture' | 'booking' | 'reminder' | 'event'
 
 export const EVENT_KINDS: { id: EventKind; label: string; colour: string }[] = [
@@ -259,17 +261,28 @@ export function planExperiment(
   experiment: { id: string; code: string; name: string; project_id: string | null; planned_date: string | null },
   dayLabels: string[],
   existing: CalendarEvent[] = [],
+  /** Kit the protocol asks for, booked that many days before the first day. */
+  equipment: { name: string; leadDays: number }[] = [],
 ): { events: CalendarEvent[]; replaces: CalendarEvent[] } {
   const replaces = existing.filter((e) => e.experiment_ref === experiment.id)
   if (!experiment.planned_date) return { events: [], replaces }
   const base = experiment.planned_date
   const labels = dayLabels.length ? dayLabels : ['']
   const events = labels.map((label, i) =>
-    newEvent(`${experiment.code} ${experiment.name}${label ? ` · ${label}` : ''}`, addDays(base, i), {
+    newEvent(`${showCode(experiment.code)} ${experiment.name}${label ? ` · ${label}` : ''}`, addDays(base, i), {
       kind: 'experiment',
       project_id: experiment.project_id,
       experiment_ref: experiment.id,
     }),
   )
+  for (const e of equipment) {
+    events.push(
+      newEvent(`Book ${e.name} · ${showCode(experiment.code)}`, addDays(base, -Math.max(0, e.leadDays)), {
+        kind: 'booking',
+        project_id: experiment.project_id,
+        experiment_ref: experiment.id,
+      }),
+    )
+  }
   return { events, replaces }
 }

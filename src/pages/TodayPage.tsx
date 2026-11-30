@@ -1,10 +1,11 @@
+import { showCode } from '../domain/codes'
 import { Link } from 'react-router-dom'
 import { eventsOn, kindInfo, today as todayDay } from '../domain/calendar'
 import { dueBy, taskRow, toggleTask, type Task } from '../domain/tasks'
 import { useAction } from '../lib/useAction'
 import { useEvents, useTasks } from '../plan/usePlan'
 import { Chip, useExperiments, useProjects } from '../projects/ProjectsPages'
-import { useCanAuthor, useRecords, useStorage } from '../storage/StorageProvider'
+import { useCanWrite, useRecords, useStorage } from '../storage/StorageProvider'
 import { Empty } from './Page'
 
 // Today is the only page that merges the two halves of planning: what is
@@ -16,13 +17,16 @@ export function TodayPage() {
   const now = new Date()
   const day = todayDay(now)
   const { storage } = useStorage()
-  const { canAuthor } = useCanAuthor()
+  const { canWrite: canAuthor } = useCanWrite('tasks')
   const { busy, run } = useAction()
   const events = eventsOn(useEvents(), day)
   const owed = dueBy(useTasks(), day)
   const runs = useRecords('runs').filter((r) => r.data.status === 'running')
   const projects = useProjects().live
   const planned = useExperiments().live.filter((x) => x.planned_date === day && x.status !== 'cancelled')
+  // Something finished is still today's work and stays on the list, but it is
+  // no longer owed, so it drops out of the count at the top.
+  const owedToday = events.length + planned.filter((x) => x.status !== 'done').length
   const colourOf = (id: string | null) => projects.find((p) => p.id === id)?.colour
 
   const toggle = (t: Task) => run(async () => storage.save('tasks', taskRow(toggleTask(t))))
@@ -37,7 +41,7 @@ export function TodayPage() {
           {now.toLocaleDateString('en-GB', { month: 'short' })}
           <br />
           {now.toLocaleDateString('en-GB', { weekday: 'short' })}
-          <em>{runs.length ? `${runs.length} running` : `${events.length + planned.length} planned`}</em>
+          <em>{runs.length ? `${runs.length} running` : `${owedToday} planned`}</em>
         </div>
       </div>
 
@@ -45,9 +49,9 @@ export function TodayPage() {
         <section className="section rule-top" aria-label="Today's schedule">
           {planned.map((x) => (
             <Link className="row link" key={x.id} to={`/experiments/${x.id}`}>
-              <Chip colour={colourOf(x.project_id) ?? '#0b0b0b'} label={x.code} />
+              <Chip colour={colourOf(x.project_id) ?? '#0b0b0b'} label={showCode(x.code)} />
               <span className="grow strong">{x.name}</span>
-              <span className="tag idle">{x.status}</span>
+              <span className={`tag ${x.status === 'done' ? 'ok' : 'idle'}`}>{x.status}</span>
             </Link>
           ))}
           {events.map((e) => (
@@ -63,7 +67,7 @@ export function TodayPage() {
               <Empty title="Nothing scheduled">
                 {storage.role === 'master'
                   ? 'Experiments and calendar entries you plan for today show up here.'
-                  : 'Entries you plan on the Mac show up here, and stay available offline.'}
+                  : 'Experiments planned on the Mac show up here. You can add calendar entries and to-dos from here too.'}
               </Empty>
             </div>
           )}

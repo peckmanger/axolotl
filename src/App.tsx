@@ -5,6 +5,7 @@ import { ChallengeScreen, EnrolScreen, RecoveryCodesScreen, SignInScreen } from 
 import { config } from './lib/config'
 import { createServices, type Services } from './lib/services'
 import { AppShell } from './shell/AppShell'
+import { TabsProvider } from './shell/tabs'
 import { APP_NAME } from './shell/Brand'
 import { StorageProvider } from './storage/StorageProvider'
 import type { Storage } from './storage/storage'
@@ -13,7 +14,10 @@ import { LabBookPage } from './pages/Placeholders'
 import { PlanPage } from './plan/PlanPage'
 import { CalcListPage, CalcPage } from './calc/CalcPage'
 import { ExperimentPage, ProjectPage, ProjectsPage } from './projects/ProjectsPages'
+import { ExperimentsPage } from './experiments/ExperimentsPage'
+import { NewExperimentPage } from './experiments/NewExperimentPage'
 import { ProtocolPage, ProtocolsPage } from './protocols/ProtocolPages'
+import { NotePage, NotesPage } from './notes/NotesPages'
 import { SettingsPage } from './pages/SettingsPage'
 import { RunPage } from './runs/RunPage'
 
@@ -32,23 +36,29 @@ function SignedIn({ services, userId }: { services: Services; userId: string }) 
   return (
     <StorageProvider storage={storage}>
       <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '') || '/'}>
-        <Routes>
-          <Route element={<AppShell />}>
-            <Route index element={<TodayPage />} />
-            <Route path="projects" element={<ProjectsPage />} />
-            <Route path="projects/:id" element={<ProjectPage />} />
-            <Route path="experiments/:id" element={<ExperimentPage />} />
-            <Route path="protocols" element={<ProtocolsPage />} />
-            <Route path="protocols/:templateId" element={<ProtocolPage />} />
-            <Route path="book" element={<LabBookPage />} />
-            <Route path="runs/:id" element={<RunPage />} />
-            <Route path="plan" element={<PlanPage />} />
-            <Route path="calc" element={<CalcListPage />} />
-            <Route path="calc/:id" element={<CalcPage />} />
-            <Route path="settings" element={<SettingsPage />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Route>
-        </Routes>
+        <TabsProvider>
+          <Routes>
+            <Route element={<AppShell />}>
+              <Route index element={<TodayPage />} />
+              <Route path="projects" element={<ProjectsPage />} />
+              <Route path="projects/:id" element={<ProjectPage />} />
+              <Route path="experiments" element={<ExperimentsPage />} />
+              <Route path="experiments/new" element={<NewExperimentPage />} />
+              <Route path="experiments/:id" element={<ExperimentPage />} />
+              <Route path="protocols" element={<ProtocolsPage />} />
+              <Route path="protocols/:templateId" element={<ProtocolPage />} />
+              <Route path="notes" element={<NotesPage />} />
+              <Route path="notes/:id" element={<NotePage />} />
+              <Route path="book" element={<LabBookPage />} />
+              <Route path="runs/:id" element={<RunPage />} />
+              <Route path="plan" element={<PlanPage />} />
+              <Route path="calc" element={<CalcListPage />} />
+              <Route path="calc/:id" element={<CalcPage />} />
+              <Route path="settings" element={<SettingsPage />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Route>
+          </Routes>
+        </TabsProvider>
       </BrowserRouter>
     </StorageProvider>
   )

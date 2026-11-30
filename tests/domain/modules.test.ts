@@ -1,4 +1,4 @@
-import { cloneModule, insertAt, MODULE_INFO, moduleSummary, moveItem, newModule, plateWells, readModules, setPlateFormat, wellRange, type PlateModule } from '../../src/domain/modules'
+import { cloneModule, insertAt, MODULE_INFO, moduleSummary, moveItem, newModule, nextDayMarker, plateWells, readModules, setPlateFormat, wellRange, type PlateModule } from '../../src/domain/modules'
 
 describe('module set', () => {
   it('has the ten v1 modules, each with a working default', () => {
@@ -52,5 +52,22 @@ describe('plates', () => {
   it('switching to a smaller plate drops wells that no longer exist', () => {
     const p = { ...(newModule('plate') as PlateModule), wells: { A1: 'c', H12: 'c' } }
     expect(setPlateFormat(p, 24).wells).toEqual({ A1: 'c' })
+  })
+})
+
+describe('day markers', () => {
+  const day = (id: string, n: number, label?: string) => ({ id, type: 'day' as const, day: n, label: label ?? `Day ${n}` })
+
+  it('the first one is Day 1', () => {
+    expect(nextDayMarker([])).toEqual({ day: 1, label: 'Day 1' })
+    expect(nextDayMarker([{ id: 'a', type: 'text', body: 'x' }])).toEqual({ day: 1, label: 'Day 1' })
+  })
+  it('counts on from the markers already there', () => {
+    expect(nextDayMarker([day('a', 1), { id: 'b', type: 'text', body: 'x' }, day('c', 2)])).toEqual({ day: 3, label: 'Day 3' })
+  })
+  it('keeps the wording in use', () => {
+    expect(nextDayMarker([day('a', 1, 'Harvest 1')])).toEqual({ day: 2, label: 'Harvest 2' })
+    expect(nextDayMarker([day('a', 2, 'Day 2 (morning)')])).toEqual({ day: 3, label: 'Day 3 (morning)' })
+    expect(nextDayMarker([day('a', 4, 'Thaw')])).toEqual({ day: 5, label: 'Day 5' })
   })
 })

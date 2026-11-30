@@ -30,6 +30,8 @@ export const FOLDER_DIRS: Record<Kind, string> = {
   protocol_versions: 'protocols',
   calendar_events: 'calendar',
   tasks: 'todos',
+  notes: 'notes',
+  attachments: 'attachments',
   runs: 'lab-book/runs',
   run_entries: 'lab-book/runs',
 }

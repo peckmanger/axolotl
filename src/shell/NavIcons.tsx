@@ -1,0 +1,84 @@
+// Icons for the phone's tab bar. Line drawings on a 24-box, one stroke
+// weight, so they read at 22px against the dark bar. Each has a text label
+// beside it in the sheet and an aria-label on the bar, so nothing depends on
+// recognising a glyph.
+
+const box = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
+
+export type IconName = 'today' | 'projects' | 'experiments' | 'protocols' | 'notes' | 'book' | 'plan' | 'calc' | 'settings' | 'more'
+
+export function NavIcon({ name }: { name: IconName }) {
+  switch (name) {
+    case 'today':
+      return (
+        <svg {...box} aria-hidden="true">
+          <circle cx="12" cy="12" r="8.5" />
+          <path d="M12 7.5V12l3 1.8" />
+        </svg>
+      )
+    case 'projects':
+      return (
+        <svg {...box} aria-hidden="true">
+          <path d="M3.5 7.5h6l1.6 2h9.4v9.5h-17z" />
+          <path d="M3.5 7.5V5h5.2l1.5 2" />
+        </svg>
+      )
+    case 'experiments':
+      return (
+        <svg {...box} aria-hidden="true">
+          <path d="M10 3.5v6L5 18a2 2 0 0 0 1.7 3h10.6A2 2 0 0 0 19 18l-5-8.5v-6" />
+          <path d="M8.8 3.5h6.4M7.6 14h8.8" />
+        </svg>
+      )
+    case 'protocols':
+      return (
+        <svg {...box} aria-hidden="true">
+          <path d="M5.5 4h9l4 4v12h-13z" />
+          <path d="M14.5 4v4h4M8.5 12h7M8.5 16h5" />
+        </svg>
+      )
+    case 'notes':
+      return (
+        <svg {...box} aria-hidden="true">
+          <path d="M4.5 4.5h15v15h-15z" />
+          <path d="M8 9h8M8 12.5h8M8 16h4.5" />
+        </svg>
+      )
+    case 'book':
+      return (
+        <svg {...box} aria-hidden="true">
+          <path d="M5 4.5h8a3 3 0 0 1 3 3V20a2.5 2.5 0 0 0-2.5-2H5z" />
+          <path d="M19 6.5V20a2.5 2.5 0 0 0-2.5-2H16" />
+        </svg>
+      )
+    case 'plan':
+      return (
+        <svg {...box} aria-hidden="true">
+          <rect x="3.5" y="5.5" width="17" height="15" rx="1" />
+          <path d="M3.5 10h17M8 3.5v4M16 3.5v4" />
+        </svg>
+      )
+    case 'calc':
+      return (
+        <svg {...box} aria-hidden="true">
+          <rect x="4.5" y="3.5" width="15" height="17" rx="1" />
+          <path d="M7.5 7.5h9M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01" />
+        </svg>
+      )
+    case 'settings':
+      return (
+        <svg {...box} aria-hidden="true">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M12 3.5v2.2M12 18.3v2.2M20.5 12h-2.2M5.7 12H3.5M18 6l-1.6 1.6M7.6 16.4 6 18M18 18l-1.6-1.6M7.6 7.6 6 6" />
+        </svg>
+      )
+    case 'more':
+      return (
+        <svg {...box} aria-hidden="true">
+          <circle cx="5.5" cy="12" r="1.4" fill="currentColor" stroke="none" />
+          <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
+          <circle cx="18.5" cy="12" r="1.4" fill="currentColor" stroke="none" />
+        </svg>
+      )
+  }
+}

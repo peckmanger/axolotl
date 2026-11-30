@@ -10,6 +10,31 @@ import type { Block, ExportDoc } from './document'
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
+// Block text may carry the inline Markdown the editors write: **bold**,
+// *italic*, `code`, ==highlight== and [label](target). Markdown passes it
+// through; plain text takes it out; print turns it into real markup.
+const INLINE = /\*\*([^*]+)\*\*|(?<!\*)\*([^*]+)\*|`([^`]+)`|==([^=]+)==|\[([^\]]*)\]\(([^)\s]+)\)/g
+
+export function inlineToText(s: string): string {
+  return s.replace(INLINE, (_m, b, i, c, h, label, href) =>
+    b ?? i ?? c ?? h ?? (String(href).startsWith('/') ? String(label) : `${String(label)} (${String(href)})`),
+  )
+}
+
+/** Already-escaped text in, HTML out, so nothing from a note can inject markup. */
+function inlineToHtml(escaped: string): string {
+  return escaped.replace(INLINE, (_m, b, i, c, h, label, href) => {
+    if (b) return `<strong>${b}</strong>`
+    if (i) return `<em>${i}</em>`
+    if (c) return `<code>${c}</code>`
+    if (h) return `<mark>${h}</mark>`
+    // Only a plain http(s) or mailto target becomes a link; anything that
+    // could run (javascript:, data:) is printed as the text it is.
+    const target = String(href)
+    return /^(https?:\/\/|mailto:)/i.test(target) ? `<a href="${target}">${String(label) || target}</a>` : String(label) || target
+  })
+}
+
 // ------------------------------------------------------------------ markdown
 
 const mdCell = (s: string) => s.replace(/\|/g, '\\|').replace(/\n/g, ' ')
@@ -55,7 +80,8 @@ function textTable(columns: string[], rows: string[][]): string {
   return [line(columns), w.map((n) => '-'.repeat(n)).join('  '), ...rows.map((r) => line(columns.map((_, i) => r[i] ?? '')))].join('\n')
 }
 
-function textBlock(b: Block): string {
+function textBlock(block: Block): string {
+  const b = plainBlock(block)
   switch (b.kind) {
     case 'heading':
       return b.level === 1 ? `${b.text.toUpperCase()}\n${'='.repeat(b.text.length)}` : b.text
@@ -74,8 +100,28 @@ function textBlock(b: Block): string {
   }
 }
 
+/** The same block with the inline markup taken out of every piece of text. */
+function plainBlock(b: Block): Block {
+  switch (b.kind) {
+    case 'heading':
+      return { ...b, text: inlineToText(b.text) }
+    case 'para':
+      return { ...b, text: inlineToText(b.text) }
+    case 'note':
+      return { ...b, text: inlineToText(b.text) }
+    case 'list':
+      return { ...b, items: b.items.map((i) => ({ ...i, text: inlineToText(i.text) })) }
+    case 'table':
+      return { ...b, title: b.title ? inlineToText(b.title) : undefined, columns: b.columns.map(inlineToText), rows: b.rows.map((r) => r.map(inlineToText)) }
+    case 'kv':
+      return { ...b, rows: b.rows.map((r) => ({ label: inlineToText(r.label), value: inlineToText(r.value) })) }
+    case 'rule':
+      return b
+  }
+}
+
 export function toPlainText(doc: ExportDoc): string {
-  const head = [doc.title.toUpperCase(), '='.repeat(doc.title.length), doc.subtitle ?? '', ...doc.meta.map((m) => `${m.label}: ${m.value}`)].filter(Boolean).join('\n')
+  const head = [doc.title.toUpperCase(), '='.repeat(doc.title.length), doc.subtitle ?? '', ...doc.meta.map((m) => `${m.label}: ${inlineToText(m.value)}`)].filter(Boolean).join('\n')
   return [head, ...doc.blocks.map(textBlock)].join('\n\n').replace(/\n{3,}/g, '\n\n').trim() + '\n'
 }
 
@@ -84,21 +130,21 @@ export function toPlainText(doc: ExportDoc): string {
 function htmlBlock(b: Block): string {
   switch (b.kind) {
     case 'heading':
-      return `<h${b.level + 1}>${esc(b.text)}</h${b.level + 1}>`
+      return `<h${b.level + 1}>${inlineToHtml(esc(b.text))}</h${b.level + 1}>`
     case 'para':
-      return `<p>${esc(b.text).replace(/\n/g, '<br>')}</p>`
+      return `<p>${inlineToHtml(esc(b.text)).replace(/\n/g, '<br>')}</p>`
     case 'list':
       return `<ul class="${b.items.some((i) => i.checked !== undefined) ? 'ticks' : ''}">${b.items
-        .map((i) => `<li>${i.checked === undefined ? '' : `<span class="box">${i.checked ? '×' : ''}</span>`}${esc(i.text)}</li>`)
+        .map((i) => `<li>${i.checked === undefined ? '' : `<span class="box">${i.checked ? '×' : ''}</span>`}${inlineToHtml(esc(i.text))}</li>`)
         .join('')}</ul>`
     case 'table':
-      return `${b.title ? `<p class="tt">${esc(b.title)}</p>` : ''}<table><thead><tr>${b.columns.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${b.rows
-        .map((r) => `<tr>${b.columns.map((_, i) => `<td>${esc(r[i] ?? '')}</td>`).join('')}</tr>`)
+      return `${b.title ? `<p class="tt">${esc(b.title)}</p>` : ''}<table><thead><tr>${b.columns.map((c) => `<th>${inlineToHtml(esc(c))}</th>`).join('')}</tr></thead><tbody>${b.rows
+        .map((r) => `<tr>${b.columns.map((_, i) => `<td>${inlineToHtml(esc(r[i] ?? ''))}</td>`).join('')}</tr>`)
         .join('')}</tbody></table>`
     case 'kv':
       return `<dl>${b.rows.map((r) => `<dt>${esc(r.label)}</dt><dd>${esc(r.value)}</dd>`).join('')}</dl>`
     case 'note':
-      return `<p class="note ${b.tone ?? 'note'}">${esc(b.text)}</p>`
+      return `<p class="note ${b.tone ?? 'note'}">${inlineToHtml(esc(b.text))}</p>`
     case 'rule':
       return '<hr>'
   }
@@ -132,6 +178,9 @@ export function toPrintHtml(doc: ExportDoc): string {
   .box { display: inline-block; width: 11px; height: 11px; border: 1px solid #0b0b0b; margin-right: 7px; text-align: center; line-height: 10px; font-size: 9pt; }
   .note { border-left: 3px solid #0b0b0b; padding: 3px 8px; background: #f6f6f6; break-inside: avoid; }
   .note.warning { border-color: #ff5000; background: #fff4ee; }
+  mark { background: #ffe9dd; }
+  code { font-family: ui-monospace, Menlo, monospace; font-size: 9.5pt; }
+  a { color: inherit; }
   hr { border: 0; border-top: 1px solid #ccc; margin: 12px 0; }
   footer { margin-top: 18px; padding-top: 6px; border-top: 1px solid #ccc; color: #888; font-size: 8.5pt; }
 </style></head>

@@ -1,4 +1,5 @@
 import { formatDuration, plateWells, wellCounts, type Module, type PlateModule } from '../domain/modules'
+import { showCode, type Experiment, type Project } from '../domain/projects'
 import type { ProtocolVersion } from '../domain/protocols'
 import { replay, snapshotOf, stepsOf, type Entry, type Run } from '../domain/runs'
 
@@ -162,6 +163,167 @@ export function runDoc(run: Run, entries: Entry[], opts: { experiment?: string |
       { label: 'Steps done', value: `${steps.filter((s) => state.done.has(s.key)).length} of ${steps.length}` },
       ...(deviations.length ? [{ label: 'Deviations', value: String(deviations.length) }] : []),
       ...(run.device ? [{ label: 'Device', value: run.device }] : []),
+    ],
+    blocks,
+  }
+}
+
+// ------------------------------------------------------------------ written text
+
+const HEADING = /^(#{1,3})\s+(.*)$/
+const BULLET = /^\s*[-*•]\s+/
+const NUMBERED = /^\s*\d+[.)]\s+/
+const CHECK = /^\s*[-*]\s+\[([ xX])\]\s+/
+const QUOTE = /^>\s?/
+const CALLOUT = /^\[!(warning|note|tip)\]\s*/i
+const ROW = /^\s*\|(.*)\|\s*$/
+const DIVIDER = /^\s*(---+|\*\*\*+)\s*$/
+
+/**
+ * The Markdown the notes and results editor writes, as blocks. It is parsed
+ * rather than passed through so that every format — Markdown, plain text and
+ * the A4 page — gets the same headings, tables and callouts.
+ */
+export function writtenBlocks(text: string, headingLevel: 2 | 3 = 3): Block[] {
+  const lines = text.replace(/\r\n/g, '\n').split('\n')
+  const out: Block[] = []
+  let i = 0
+  while (i < lines.length) {
+    const line = lines[i]
+    if (!line.trim()) {
+      i++
+      continue
+    }
+    if (DIVIDER.test(line)) {
+      out.push({ kind: 'rule' })
+      i++
+      continue
+    }
+    const h = HEADING.exec(line)
+    if (h) {
+      const level = Math.min(3, headingLevel + h[1].length - 1) as 1 | 2 | 3
+      out.push({ kind: 'heading', text: h[2], level })
+      i++
+      continue
+    }
+    if (QUOTE.test(line)) {
+      const body: string[] = []
+      while (i < lines.length && QUOTE.test(lines[i])) body.push(lines[i++].replace(QUOTE, ''))
+      const c = CALLOUT.exec(body[0] ?? '')
+      if (c) body[0] = body[0].replace(CALLOUT, '')
+      out.push({ kind: 'note', text: body.join('\n').trim(), tone: (c?.[1].toLowerCase() as 'warning' | 'note' | 'tip') ?? 'note' })
+      continue
+    }
+    if (ROW.test(line)) {
+      const rows: string[][] = []
+      while (i < lines.length && ROW.test(lines[i])) {
+        const cells = lines[i++]
+          .replace(ROW, '$1')
+          .split('|')
+          .map((c) => c.trim())
+        if (!cells.every((c) => /^:?-{2,}:?$/.test(c))) rows.push(cells)
+      }
+      const [head, ...rest] = rows
+      if (head) out.push({ kind: 'table', columns: head, rows: rest })
+      continue
+    }
+    if (CHECK.test(line)) {
+      const items: { text: string; checked: boolean }[] = []
+      while (i < lines.length && CHECK.test(lines[i])) {
+        const checked = (CHECK.exec(lines[i])?.[1] ?? ' ').toLowerCase() === 'x'
+        items.push({ checked, text: lines[i++].replace(CHECK, '') })
+      }
+      out.push({ kind: 'list', items })
+      continue
+    }
+    if (BULLET.test(line) || NUMBERED.test(line)) {
+      const re = BULLET.test(line) ? BULLET : NUMBERED
+      const items: { text: string }[] = []
+      while (i < lines.length && re.test(lines[i]) && !CHECK.test(lines[i])) items.push({ text: lines[i++].replace(re, '') })
+      out.push({ kind: 'list', items, ordered: re === NUMBERED })
+      continue
+    }
+    const para: string[] = []
+    const plain = (l: string) => l.trim() && !HEADING.test(l) && !BULLET.test(l) && !NUMBERED.test(l) && !QUOTE.test(l) && !ROW.test(l) && !DIVIDER.test(l)
+    while (i < lines.length && plain(lines[i])) para.push(lines[i++])
+    out.push({ kind: 'para', text: para.join('\n') })
+  }
+  return out
+}
+
+// ------------------------------------------------------------------ experiment
+
+export interface ExperimentExport {
+  experiment: Experiment
+  project?: Project | null
+  /** The protocol as it stands, included in full so the export reads on its own. */
+  protocol?: ProtocolVersion | null
+  /** Runs of this experiment, newest last, each with its entries. */
+  runs?: { run: Run; entries: Entry[] }[]
+  /** Files kept in the Mac folder for this experiment. */
+  attachments?: { name: string; caption?: string | null; kind?: string | null }[]
+}
+
+/**
+ * One experiment, whole: why it was done, how it was set up, the protocol it
+ * followed, what the runs recorded, and the results. This is the thing that
+ * is printed or pasted into an eLN.
+ */
+export function experimentDoc({ experiment: x, project, protocol, runs = [], attachments = [] }: ExperimentExport): ExportDoc {
+  const s = x.settings
+  const blocks: Block[] = []
+
+  if (x.notes?.trim()) {
+    blocks.push({ kind: 'heading', text: 'What this is, and why', level: 1 })
+    blocks.push(...writtenBlocks(x.notes))
+  }
+
+  const setup: { label: string; value: string }[] = [
+    ...(s.replicates && s.replicates > 1 ? [{ label: 'Replicates', value: String(s.replicates) }] : []),
+    ...(s.samples?.length ? [{ label: 'Samples', value: s.samples.join(', ') }] : []),
+    ...(s.remindDaysBefore ? [{ label: 'Reminder', value: `${s.remindDaysBefore} day${s.remindDaysBefore === 1 ? '' : 's'} before` }] : []),
+  ]
+  if (setup.length || s.setupNotes?.trim()) {
+    blocks.push({ kind: 'heading', text: 'Setup', level: 1 })
+    if (setup.length) blocks.push({ kind: 'kv', rows: setup })
+    if (s.setupNotes?.trim()) blocks.push(...writtenBlocks(s.setupNotes))
+  }
+
+  if (protocol) {
+    blocks.push({ kind: 'heading', text: `Protocol · ${protocol.name} v${protocol.version_no}${protocol.locked ? '' : ' (draft)'}`, level: 1 })
+    blocks.push(...protocolDoc(protocol).blocks)
+  }
+
+  for (const { run, entries } of runs) {
+    const doc = runDoc(run, entries)
+    blocks.push({ kind: 'rule' })
+    blocks.push({ kind: 'heading', text: `Run · ${when(run.started_at)}`, level: 1 })
+    blocks.push({ kind: 'kv', rows: doc.meta })
+    blocks.push(...doc.blocks)
+  }
+
+  blocks.push({ kind: 'rule' })
+  blocks.push({ kind: 'heading', text: 'Results', level: 1 })
+  blocks.push(...(x.results.trim() ? writtenBlocks(x.results) : [{ kind: 'para', text: 'Nothing written yet.' } as Block]))
+
+  if (attachments.length) {
+    blocks.push({ kind: 'heading', text: 'Attachments', level: 2 })
+    blocks.push({
+      kind: 'table',
+      columns: ['File', 'What it is'],
+      rows: attachments.map((a) => [a.name, a.caption || a.kind || '']),
+    })
+    blocks.push({ kind: 'para', text: 'The files themselves are in the lab book folder on the Mac, next to this experiment.' })
+  }
+
+  return {
+    title: `${showCode(x.code)} ${x.name}`,
+    subtitle: project ? `${showCode(project.code)} ${project.name}` : undefined,
+    meta: [
+      { label: 'Status', value: x.status },
+      ...(x.planned_date ? [{ label: 'Planned', value: x.planned_date }] : []),
+      ...(protocol ? [{ label: 'Protocol', value: `${protocol.name} v${protocol.version_no}` }] : []),
+      ...(runs.length ? [{ label: 'Runs', value: String(runs.length) }] : []),
     ],
     blocks,
   }

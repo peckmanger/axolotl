@@ -1,5 +1,5 @@
 import { newModule } from '../../src/domain/modules'
-import { allFolders, filterTemplates, groupTemplates, newProtocol, nextDraft, normaliseFolder, parseTags, toVersion, versionRow } from '../../src/domain/protocols'
+import { allFolders, filterTemplates, groupTemplates, newProtocol, nextDraft, normaliseFolder, sortTemplates, parseTags, toVersion, versionRow } from '../../src/domain/protocols'
 import { compareCodes, nextExperimentCode, nextProjectCode, projectTree, subtreeIds, toProject } from '../../src/domain/projects'
 
 let n = 0
@@ -60,27 +60,63 @@ describe('folders and tags', () => {
 
 describe('codes', () => {
   it('projects count up and deleted codes are not reused', () => {
-    expect(nextProjectCode([])).toBe('1')
-    expect(nextProjectCode([{ code: '1' }, { code: '3' }, { code: 'x' }])).toBe('4')
+    expect(nextProjectCode([])).toBe('0001')
+    expect(nextProjectCode([{ code: '0001' }, { code: '0003' }, { code: 'x' }])).toBe('0004')
   })
   it('experiments are numbered inside their project', () => {
-    expect(nextExperimentCode('2', [])).toBe('2-1')
-    expect(nextExperimentCode('2', [{ code: '2-1' }, { code: '2-9' }, { code: '12-40' }])).toBe('2-10')
+    expect(nextExperimentCode('0002', [])).toBe('0002-0000-0001')
+    expect(nextExperimentCode('0002', [{ code: '0002-0000-0009' }, { code: '0012-0000-0040' }])).toBe('0002-0000-0010')
   })
   it('sub-projects count up under their parent', () => {
-    const all = [{ code: '1' }, { code: '1.1' }, { code: '1.2' }, { code: '1.2.1' }, { code: '2' }]
-    expect(nextProjectCode(all, { code: '1' })).toBe('1.3')
-    expect(nextProjectCode(all, { code: '1.2' })).toBe('1.2.2')
-    expect(nextProjectCode(all)).toBe('3')
-    expect(nextExperimentCode('1.2', [{ code: '1.2-4' }, { code: '1-9' }])).toBe('1.2-5')
+    const all = [{ code: '0001' }, { code: '0001-0001' }, { code: '0001-0002' }, { code: '0001-0002-0001' }, { code: '0002' }]
+    expect(nextProjectCode(all, { code: '0001' })).toBe('0001-0003')
+    expect(nextProjectCode(all, { code: '0001-0002' })).toBe('0001-0002-0002')
+    expect(nextProjectCode(all)).toBe('0003')
+    expect(nextExperimentCode('0001-0002', [{ code: '0001-0002-0004' }])).toBe('0001-0002-0005')
   })
   it('projects form a tree', () => {
     const p = (id: string, code: string, parent_id: string | null = null) => toProject({ id, code, parent_id, name: id })
-    const list = [p('b', '2'), p('a1', '1.1', 'a'), p('a', '1'), p('a11', '1.1.1', 'a1')]
-    expect(projectTree(list).map((x) => `${x.project.code}@${x.depth}`)).toEqual(['1@0', '1.1@1', '1.1.1@2', '2@0'])
+    const list = [p('b', '0002'), p('a1', '0001-0001', 'a'), p('a', '0001'), p('a11', '0001-0001-0001', 'a1')]
+    expect(projectTree(list).map((x) => `${x.project.code}@${x.depth}`)).toEqual(['0001@0', '0001-0001@1', '0001-0001-0001@2', '0002@0'])
     expect([...subtreeIds(list, 'a')].sort()).toEqual(['a', 'a1', 'a11'])
   })
   it('codes sort as numbers', () => {
     expect(['10', '2', '1-10', '1-2', '1', '1.10', '1.2'].sort(compareCodes)).toEqual(['1', '1-2', '1.2', '1-10', '1.10', '2', '10'])
+  })
+})
+
+describe('library sort and filter', () => {
+  const t = (name: string, opts: { folder?: string | null; locked?: boolean; draft?: boolean; steps?: number } = {}) => {
+    const v = (no: number, locked: boolean) => ({
+      id: `${name}-${no}`,
+      template_id: name,
+      version_no: no,
+      name,
+      folder: opts.folder ?? null,
+      tags: [],
+      modules: Array.from({ length: opts.steps ?? 1 }, (_, i) => ({ id: `${name}-m${i}`, type: 'text' as const, body: '' })),
+      schema_version: 1,
+      locked,
+    })
+    const versions = [...(opts.locked ? [v(1, true)] : []), ...(opts.draft ? [v(opts.locked ? 2 : 1, false)] : [])]
+    const latest = versions[versions.length - 1]
+    return { templateId: name, latest, runnable: versions.find((x) => x.locked) ?? null, draft: latest.locked ? null : latest, versions }
+  }
+
+  const ready = t('Bravo', { locked: true, steps: 3 })
+  const drafting = t('alpha', { locked: true, draft: true, folder: 'Cloning', steps: 1 })
+  const fresh = t('Charlie', { draft: true, steps: 7 })
+  const all = [ready, drafting, fresh]
+
+  it('sorts by name, folder, length and readiness', () => {
+    expect(sortTemplates(all, 'name').map((x) => x.templateId)).toEqual(['alpha', 'Bravo', 'Charlie'])
+    expect(sortTemplates(all, 'folder')[0].templateId).toBe('alpha')
+    expect(sortTemplates(all, 'steps').map((x) => x.templateId)).toEqual(['Charlie', 'Bravo', 'alpha'])
+    expect(sortTemplates(all, 'state').map((x) => x.templateId)).toEqual(['alpha', 'Bravo', 'Charlie'])
+  })
+  it('filters to what can be run, and to what is still being written', () => {
+    expect(filterTemplates(all, { folder: null, tags: [], search: '', state: 'ready' }).map((x) => x.templateId).sort()).toEqual(['Bravo', 'alpha'])
+    expect(filterTemplates(all, { folder: null, tags: [], search: '', state: 'draft' }).map((x) => x.templateId).sort()).toEqual(['Charlie', 'alpha'])
+    expect(filterTemplates(all, { folder: null, tags: [], search: '' })).toHaveLength(3)
   })
 })
