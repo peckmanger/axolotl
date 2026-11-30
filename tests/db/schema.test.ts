@@ -115,16 +115,51 @@ describe('row level security', () => {
 
     const granted = await q(`select p.proname from pg_proc p
       join pg_namespace n on n.oid = p.pronamespace
-      where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute')
-        and p.prorettype <> 'trigger'::regtype`)
-    // The helpers read the caller's own token and tell you nothing you did not
-    // already know; ping is the only function written to be called from outside.
-    expect(granted.rows.map((r) => r.proname).sort()).toEqual(['can_read', 'is_aal2', 'ping'])
+      where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute')`)
+    // ping is the only function written to be called from outside. Trigger
+    // functions and the RLS helpers are closed to anon (least-privilege migration).
+    expect(granted.rows.map((r) => r.proname).sort()).toEqual(['ping'])
 
     // It reads no table, so it can leak nothing even if the key is public.
     const src = await q(`select prosrc from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'public' and p.proname = 'ping'`)
     expect(String(src.rows[0].prosrc).toLowerCase()).not.toMatch(/\bfrom\s+\w/)
+  })
+
+  it('signed-in users can call only what their policies and the app need', async () => {
+    const granted = await q(`select p.proname from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public' and has_function_privilege('authenticated', p.oid, 'execute')`)
+    expect(granted.rows.map((r) => r.proname).sort()).toEqual(['can_read', 'is_aal2', 'ping', 'replace_recovery_codes'])
+  })
+
+  it('triggers still fire after their functions were closed to the API roles', async () => {
+    // Supabase's auth server inserts users as its own role, not as a superuser.
+    await db.exec(`do $$ begin create role auth_admin_test nologin; exception when duplicate_object then null; end $$;
+      grant usage on schema auth to auth_admin_test; grant insert on auth.users to auth_admin_test`)
+    const id = uuid()
+    await db.exec('set role auth_admin_test')
+    try {
+      await db.query(`insert into auth.users (id, email) values ($1, 'c@x.org')`, [id])
+    } finally {
+      await db.exec('reset role')
+    }
+    expect((await q('select id from profiles where id = $1', [id])).rows).toHaveLength(1)
+    await insertTask() // sync_row_defaults still runs for an API user
+  })
+
+  it('a table or function added later is closed to the API until a migration opens it', async () => {
+    await db.exec(`create table if not exists public.added_later (id int); create or replace function public.added_later_fn() returns int language sql as 'select 1'`)
+    try {
+      const t = await q(`select privilege_type from information_schema.role_table_grants
+        where table_name = 'added_later' and grantee in ('anon', 'authenticated')`)
+      expect(t.rows).toEqual([])
+      const f = await q(`select has_function_privilege('anon', 'public.added_later_fn()', 'execute') as anon,
+        has_function_privilege('authenticated', 'public.added_later_fn()', 'execute') as authd`)
+      expect(f.rows[0]).toEqual({ anon: false, authd: false })
+    } finally {
+      await db.exec('drop table public.added_later; drop function public.added_later_fn()')
+    }
   })
 
   it('every data table has RLS switched on', async () => {

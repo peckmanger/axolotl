@@ -2,8 +2,10 @@ node_modules
 dist
 dev-dist
 coverage
-.env.local
-.env.*.local
+# Settings files with keys never go into the repository (only the example does).
+.env
+.env.*
+!.env.example
 *.log
 .DS_Store
 supabase/.temp

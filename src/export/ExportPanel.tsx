@@ -90,7 +90,7 @@ export function ExportPanel({ doc, onClose }: { doc: ExportDoc; onClose: () => v
           )}
         </div>
         {format === 'pdf' ? (
-          <iframe className="print-preview" title="Print preview" srcDoc={text} />
+          <iframe className="print-preview" title="Print preview" sandbox="" srcDoc={text} />
         ) : (
           <textarea className="input export-text" readOnly value={text} aria-label={`${meta.label} export`} onFocus={(e) => e.currentTarget.select()} />
         )}

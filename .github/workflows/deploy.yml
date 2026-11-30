@@ -31,6 +31,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Stops the deploy if anything that ships to the browser has a known
+      # high or critical vulnerability. Build-only tools are not checked here;
+      # Dependabot covers those.
+      - run: npm audit --omit=dev --audit-level=high
       - run: npm test
       - name: Check the Supabase settings are there
         env:

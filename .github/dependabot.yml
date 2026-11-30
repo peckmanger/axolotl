@@ -1,0 +1,19 @@
+# Dependabot opens a pull request when a dependency has a security fix or a
+# new version. Nothing merges by itself: each PR runs the tests, and you
+# merge it on github.com like any other (SETUP.md, Part 13).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      # One PR a week for all the small updates, instead of one each.
+      minor-and-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

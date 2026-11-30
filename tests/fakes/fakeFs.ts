@@ -137,7 +137,7 @@ export class FakeDirHandle implements DirHandleLike {
         self.node()
         const f = disk.lookup(path)
         if (!f || f.kind !== 'file') throw domError('NotFoundError')
-        return { text: async () => f.text, lastModified: f.lastModified }
+        return { text: async () => f.text, lastModified: f.lastModified, size: new TextEncoder().encode(f.text).length }
       },
       async createWritable() {
         let buf = ''

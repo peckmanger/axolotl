@@ -1,6 +1,25 @@
 import { defineConfig } from 'vitest/config'
+import { loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+import { contentSecurityPolicy } from './src/lib/csp'
+
+/** Puts the Content Security Policy into the built index.html (GitHub Pages can't send it as a header). */
+function csp(): Plugin {
+  let supabaseUrl: string | undefined
+  return {
+    name: 'axolotl-csp',
+    apply: 'build',
+    configResolved(config) {
+      const env = { ...loadEnv(config.mode, process.cwd(), 'VITE_'), ...process.env }
+      supabaseUrl = env.VITE_DEMO === '1' ? undefined : env.VITE_SUPABASE_URL
+    },
+    transformIndexHtml: {
+      order: 'post',
+      handler: () => [{ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: contentSecurityPolicy(supabaseUrl) }, injectTo: 'head-prepend' }],
+    },
+  }
+}
 
 // Where the app is served from: '/' locally, '/axolotl/' on GitHub Pages
 // (https://<you>.github.io/axolotl/). The deploy workflow sets BASE_PATH.
@@ -14,6 +33,7 @@ export default defineConfig({
   define: { 'import.meta.env.VITE_BUILD': JSON.stringify(build) },
   plugins: [
     react(),
+    csp(),
     VitePWA({
       registerType: 'prompt',
       includeAssets: ['favicon.svg', 'icons/apple-touch-icon.png'],
@@ -35,8 +55,13 @@ export default defineConfig({
           { src: 'icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
+      // The service worker precaches the app's own built files and nothing
+      // else. There is deliberately no runtimeCaching: answers from Supabase
+      // (your data, your session) never go into the service worker cache.
+      // Offline data lives in IndexedDB, under the app's own control.
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        cleanupOutdatedCaches: true,
         navigateFallback: `${base}index.html`,
       },
     }),
