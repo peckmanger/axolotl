@@ -23,7 +23,17 @@ const TONES = { warning: 'Warning', note: 'Note', tip: 'Tip' } as const
 export function safeHref(href: string): string | null {
   const value = href.trim()
   if (value.startsWith('/')) return value
-  return /^(https?:\/\/|mailto:)[^\s]+$/i.test(value) ? value : null
+  let url: URL
+  try {
+    // Parsing rather than matching: the URL parser is what the browser will
+    // use, so tricks that read as http to a regex and as something else to
+    // the browser (newlines inside the scheme, odd encodings) cannot pass.
+    url = new URL(value)
+  } catch {
+    return null
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:' && url.protocol !== 'mailto:') return null
+  return url.href
 }
 export type Tone = keyof typeof TONES
 

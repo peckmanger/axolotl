@@ -97,7 +97,7 @@ describe('links in a note', () => {
     expect(safeHref('https://example.org/p')).toBe('https://example.org/p')
     expect(safeHref('  mailto:paul@example.org ')).toBe('mailto:paul@example.org')
     expect(safeHref('/experiments/abc')).toBe('/experiments/abc')
-    for (const bad of ['javascript:alert(1)', 'JaVaScRiPt:alert(1)', 'data:text/html;base64,PHN2Zz4=', 'vbscript:x', 'file:///etc/passwd', 'http://'])
+    for (const bad of ['javascript:alert(1)', 'JaVaScRiPt:alert(1)', 'java\nscript:alert(1)', 'data:text/html;base64,PHN2Zz4=', 'vbscript:x', 'file:///etc/passwd', 'http://', 'not a url'])
       expect(safeHref(bad)).toBeNull()
   })
 
