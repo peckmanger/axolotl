@@ -6,7 +6,7 @@ import type { DirHandleLike, FileHandleLike, PermissionState } from '../../src/s
 
 const domError = (name: string, message = name) => Object.assign(new Error(message), { name })
 
-type Node = { kind: 'file'; text: string; lastModified: number } | { kind: 'dir'; children: Map<string, Node> }
+type Node = { kind: 'file'; text: string; bytes?: Uint8Array; lastModified: number } | { kind: 'dir'; children: Map<string, Node> }
 
 export class FakeDisk {
   root: Node & { kind: 'dir' } = { kind: 'dir', children: new Map() }
@@ -31,10 +31,16 @@ export class FakeDisk {
     return n
   }
 
-  write(path: string, text: string) {
+  write(path: string, text: string, bytes?: Uint8Array) {
     const parts = path.split('/').filter(Boolean)
     const dir = this.mkdir(parts.slice(0, -1).join('/'))
-    dir.children.set(parts[parts.length - 1], { kind: 'file', text, lastModified: Date.now() })
+    dir.children.set(parts[parts.length - 1], { kind: 'file', text, bytes, lastModified: Date.now() })
+  }
+
+  /** The bytes of a file written as a Blob (an attachment). */
+  bytesOf(path: string): Uint8Array | undefined {
+    const n = this.lookup(path)
+    return n?.kind === 'file' ? n.bytes : undefined
   }
 
   read(path: string): string | undefined {
@@ -137,17 +143,25 @@ export class FakeDirHandle implements DirHandleLike {
         self.node()
         const f = disk.lookup(path)
         if (!f || f.kind !== 'file') throw domError('NotFoundError')
-        return { text: async () => f.text, lastModified: f.lastModified, size: new TextEncoder().encode(f.text).length }
+        const bytes = f.bytes
+        return {
+          text: async () => f.text,
+          arrayBuffer: async () => (bytes ? (bytes.slice().buffer as ArrayBuffer) : (new TextEncoder().encode(f.text).slice().buffer as ArrayBuffer)),
+          lastModified: f.lastModified,
+          size: bytes ? bytes.length : new TextEncoder().encode(f.text).length,
+        }
       },
       async createWritable() {
         let buf = ''
+        let bytes: Uint8Array | undefined
         return {
-          async write(data: string) {
-            buf += data
+          async write(data: string | Blob | ArrayBuffer) {
+            if (typeof data === 'string') buf += data
+            else bytes = new Uint8Array(data instanceof ArrayBuffer ? data : await data.arrayBuffer())
           },
           async close() {
             self.node()
-            disk.write(path, buf)
+            disk.write(path, buf, bytes)
           },
         }
       },

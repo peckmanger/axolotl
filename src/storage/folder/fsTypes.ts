@@ -7,11 +7,20 @@ export interface PermissionOpts {
   mode: 'read' | 'readwrite'
 }
 
+/** What the app needs of a File: text for records, bytes for attachments. */
+export interface FileLike {
+  text(): Promise<string>
+  arrayBuffer?(): Promise<ArrayBuffer>
+  lastModified: number
+  size?: number
+  type?: string
+}
+
 export interface FileHandleLike {
   kind: 'file'
   name: string
-  getFile(): Promise<{ text(): Promise<string>; lastModified: number; size?: number }>
-  createWritable(): Promise<{ write(data: string): Promise<void>; close(): Promise<void> }>
+  getFile(): Promise<FileLike>
+  createWritable(): Promise<{ write(data: string | Blob | ArrayBuffer): Promise<void>; close(): Promise<void> }>
 }
 
 export interface DirHandleLike {

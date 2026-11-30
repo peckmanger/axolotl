@@ -11,7 +11,9 @@
 //   connect-src                only this site and the one Supabase project
 //   style-src 'unsafe-inline'  inline styles only (the A4 print page carries
 //                              its own <style>); styles cannot run code
-//   img-src data: blob:        the authenticator QR code is a data: image
+//   img-src data: blob:        the authenticator QR code is a data: image, and
+//                              an attachment read out of the Mac folder is a
+//                              blob: one. Neither can run anything.
 //
 // Two directives are ignored in a <meta> tag and cannot be set on GitHub
 // Pages: frame-ancestors (main.tsx refuses to run inside a frame instead) and

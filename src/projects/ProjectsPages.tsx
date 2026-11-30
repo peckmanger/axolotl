@@ -35,6 +35,7 @@ import { RichText } from '../notes/RichText'
 import { ExportButton } from '../export/ExportPanel'
 import { Editor } from '../notes/Editor'
 import { offersOf, RunSettingsFields } from '../experiments/RunSettings'
+import { Attachments, useAttachments } from '../experiments/Attachments'
 import { useNotes } from '../notes/NotesPages'
 import { noteTitle } from '../domain/notes'
 
@@ -544,6 +545,7 @@ export function ExperimentPage() {
   const x = experiments.find((e) => e.id === id)
   const project = x && projects.find((p) => p.id === x.project_id)
   const runs = useRuns().filter((r) => r.run.experiment_ref === id)
+  const attachments = useAttachments(id ?? '')
 
   if (!x)
     return (
@@ -700,6 +702,7 @@ export function ExperimentPage() {
           </section>
         )}
         <Results experiment={x} canAuthor={canAuthor} />
+        <Attachments experiment={x} />
         <ExperimentNotes experiment={x} />
         <section className="section">
           <h2 className="h2">Take it with you</h2>
@@ -715,10 +718,21 @@ export function ExperimentPage() {
                   project,
                   protocol: template ? (template.runnable ?? template.latest) : null,
                   runs: runs.slice().reverse().map(({ run, entries }) => ({ run, entries })),
+                  attachments: attachments.map((a) => ({ name: a.file_name, caption: a.caption, kind: a.kind })),
                 })
               }
             />
-            <CopyPlainText make={() => experimentDoc({ experiment: x, project, protocol: template ? (template.runnable ?? template.latest) : null, runs: runs.slice().reverse().map(({ run, entries }) => ({ run, entries })) })} />
+            <CopyPlainText
+              make={() =>
+                experimentDoc({
+                  experiment: x,
+                  project,
+                  protocol: template ? (template.runnable ?? template.latest) : null,
+                  runs: runs.slice().reverse().map(({ run, entries }) => ({ run, entries })),
+                  attachments: attachments.map((a) => ({ name: a.file_name, caption: a.caption, kind: a.kind })),
+                })
+              }
+            />
           </div>
         </section>
       </div>
