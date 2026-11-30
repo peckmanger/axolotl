@@ -153,7 +153,7 @@ describe('reading and writing', () => {
     expect(await store.readJson('protocols/p1.json')).toEqual({ id: 'p1' })
     expect(await store.readText('protocols/none.json')).toBeNull()
     expect((await store.list('protocols')).files).toEqual(['p1.json', 'p2.json'])
-    expect(await store.list('nothing-here')).toEqual({ files: [], notDownloaded: [] })
+    expect(await store.list('calendar')).toEqual({ files: [], notDownloaded: [] })
   })
 
   it('reports iCloud files that are not downloaded to this Mac', async () => {
@@ -181,7 +181,7 @@ describe('reading and writing', () => {
     const seen: string[] = []
     store.subscribe((s) => seen.push(s.state))
     disk.remove('iCloud/Lab')
-    await expect(store.writeText('runs/r1.json', '{}')).rejects.toBeInstanceOf(FolderUnavailableError)
+    await expect(store.writeText('lab-book/runs/r1.json', '{}')).rejects.toBeInstanceOf(FolderUnavailableError)
     expect(store.status.state).toBe('missing')
     expect(seen.at(-1)).toBe('missing')
   })
@@ -190,7 +190,7 @@ describe('reading and writing', () => {
     const { store, handles } = setup()
     await store.connect()
     ;(handles.saved!.handle as FakeDirHandle).permission = 'prompt'
-    await expect(store.readText('a.json')).rejects.toBeInstanceOf(FolderUnavailableError)
+    await expect(store.readText('todos/a.json')).rejects.toBeInstanceOf(FolderUnavailableError)
     expect(store.status.state).toBe('needs_permission')
   })
 

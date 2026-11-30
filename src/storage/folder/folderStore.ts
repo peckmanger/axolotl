@@ -15,6 +15,55 @@ export const MANIFEST_DIR = '.labcompanion'
 export const MANIFEST_FILE = 'folder.json'
 export const FORMAT = 1
 
+// ------------------------------------------------------------------ safety rules
+//
+// The browser grants the folder to the whole app, not to this file, so the
+// limits on what the app may touch live here, and every read, write, list
+// and delete goes through them:
+//
+//   * only these top-level folders, and only .json files inside them
+//   * every name is plain letters, digits, dot, dash or underscore, so a
+//     name can never climb out ("..") or reach a file it was not meant to
+//   * no file over MAX_FILE_BYTES is read or written
+//   * before a file is overwritten or deleted, its previous content is kept
+//     in .labcompanion/history (the newest HISTORY_KEEP copies per file)
+
+export const ALLOWED_ROOTS = ['projects', 'experiments', 'protocols', 'calendar', 'todos', 'lab-book', MANIFEST_DIR] as const
+export const HISTORY_DIR = `${MANIFEST_DIR}/history`
+export const HISTORY_KEEP = 10
+export const MAX_FILE_BYTES = 5 * 1024 * 1024
+const MAX_DEPTH = 6
+const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
+
+export class BadPathError extends Error {
+  constructor(path: string, why: string) {
+    super(`Bad path: ${path} (${why})`)
+    this.name = 'BadPathError'
+  }
+}
+
+/** Splits and checks a path the app wants to touch. Throws BadPathError for anything outside the rules. */
+export function checkPath(path: string, as: 'file' | 'dir'): string[] {
+  if (typeof path !== 'string') throw new BadPathError(String(path), 'not text')
+  const parts = path.split('/')
+  if (parts.some((p) => p === '')) throw new BadPathError(path, 'empty part')
+  if (parts.length > MAX_DEPTH) throw new BadPathError(path, 'too deep')
+  parts.forEach((p, i) => {
+    if (i === 0 && p === MANIFEST_DIR) return
+    if (!SAFE_NAME.test(p) || p.includes('..')) throw new BadPathError(path, `"${p}" is not an allowed name`)
+  })
+  if (!(ALLOWED_ROOTS as readonly string[]).includes(parts[0])) throw new BadPathError(path, `"${parts[0]}" is not one of Axolotl's folders`)
+  if (as === 'file' && (parts.length < 2 || !parts[parts.length - 1].endsWith('.json'))) throw new BadPathError(path, 'only .json files inside a folder')
+  return parts
+}
+
+export class FileTooLargeError extends Error {
+  constructor(path: string, bytes: number) {
+    super(`${path} is ${Math.round(bytes / 1024)} KB, over the ${MAX_FILE_BYTES / 1024 / 1024} MB limit`)
+    this.name = 'FileTooLargeError'
+  }
+}
+
 export interface FolderManifest {
   id: string
   format: number
@@ -188,19 +237,24 @@ export class FolderStore {
   }
 
   async readText(path: string): Promise<string | null> {
-    return this.withRoot(async (root) => {
-      const file = await getFile(root, path, false)
-      return file ? (await file.getFile()).text() : null
-    })
+    return this.withRoot(async (root) => readFileText(root, checkPath(path, 'file')))
   }
 
+  /**
+   * Writes a file. createWritable writes to a swap file and replaces the
+   * original only on close, so a failed write never leaves half a file. If
+   * the file already held something different, that is kept in the history
+   * first.
+   */
   async writeText(path: string, text: string): Promise<void> {
     return this.withRoot(async (root) => {
-      const file = (await getFile(root, path, true))!
-      // createWritable writes to a swap file and replaces the original on close.
-      const w = await file.createWritable()
-      await w.write(text)
-      await w.close()
+      const parts = checkPath(path, 'file')
+      const bytes = new TextEncoder().encode(text).length
+      if (bytes > MAX_FILE_BYTES) throw new FileTooLargeError(path, bytes)
+      const before = await readFileText(root, parts)
+      if (before === text) return
+      if (before !== null) await this.keepHistory(root, parts, before)
+      await writeFileText(root, parts, text)
     })
   }
 
@@ -218,26 +272,17 @@ export class FolderStore {
    * files not downloaded to this Mac) are reported separately.
    */
   async list(dir: string): Promise<{ files: string[]; notDownloaded: string[] }> {
-    return this.withRoot(async (root) => {
-      const d = await getDir(root, dir, false)
-      const files: string[] = []
-      const notDownloaded: string[] = []
-      if (!d) return { files, notDownloaded }
-      for await (const entry of d.values()) {
-        if (entry.kind !== 'file') continue
-        const m = /^\.(.+)\.icloud$/.exec(entry.name)
-        if (m) notDownloaded.push(m[1])
-        else if (!entry.name.startsWith('.')) files.push(entry.name)
-      }
-      return { files: files.sort(), notDownloaded: notDownloaded.sort() }
-    })
+    return this.withRoot(async (root) => listDir(root, checkPath(dir, 'dir')))
   }
 
+  /** Deletes one file (never a folder). Its last content is kept in the history first. */
   async remove(path: string): Promise<void> {
     return this.withRoot(async (root) => {
-      const parts = splitPath(path)
-      const d = await getDir(root, parts.slice(0, -1).join('/'), false)
+      const parts = checkPath(path, 'file')
+      const d = await getDir(root, parts.slice(0, -1), false)
       if (!d) return
+      const before = await readFileText(root, parts)
+      if (before !== null) await this.keepHistory(root, parts, before)
       try {
         await d.removeEntry(parts[parts.length - 1])
       } catch (e) {
@@ -245,19 +290,69 @@ export class FolderStore {
       }
     })
   }
+
+  /** Earlier versions of a file, newest first, as paths you can read with readText. */
+  async history(path: string): Promise<string[]> {
+    const dir = historyDirFor(checkPath(path, 'file'))
+    if (!dir) return []
+    const { files } = await this.list(dir.join('/'))
+    return files.reverse().map((f) => `${dir.join('/')}/${f}`)
+  }
+
+  /** Copies a file's old content into .labcompanion/history/<path>/<time>.json and trims old copies. */
+  private async keepHistory(root: DirHandleLike, parts: string[], text: string) {
+    const dir = historyDirFor(parts)
+    if (!dir) return
+    const stamp = (this.opts.now?.() ?? new Date()).toISOString().replace(/[:.]/g, '-')
+    await writeFileText(root, [...dir, `${stamp}.json`], text)
+    const { files } = await listDir(root, dir)
+    const d = await getDir(root, dir, false)
+    for (const old of files.slice(0, Math.max(0, files.length - HISTORY_KEEP))) await d?.removeEntry(old).catch(() => undefined)
+  }
 }
 
 // ------------------------------------------------------------------ helpers
 
-function splitPath(path: string): string[] {
-  const parts = path.split('/').filter(Boolean)
-  if (parts.some((p) => p === '..' || p === '.')) throw new Error(`Bad path: ${path}`)
-  return parts
+/** Where earlier versions of a file go. Files inside .labcompanion itself have no history. */
+function historyDirFor(parts: string[]): string[] | null {
+  if (parts[0] === MANIFEST_DIR) return null
+  const name = parts[parts.length - 1].replace(/\.json$/, '')
+  const dir = [...HISTORY_DIR.split('/'), ...parts.slice(0, -1), name]
+  return dir.length < MAX_DEPTH ? dir : null
 }
 
-async function getDir(root: DirHandleLike, path: string, create: boolean): Promise<DirHandleLike | null> {
+async function readFileText(root: DirHandleLike, parts: string[]): Promise<string | null> {
+  const handle = await getFile(root, parts, false)
+  if (!handle) return null
+  const file = await handle.getFile()
+  if (typeof file.size === 'number' && file.size > MAX_FILE_BYTES) throw new FileTooLargeError(parts.join('/'), file.size)
+  return file.text()
+}
+
+async function writeFileText(root: DirHandleLike, parts: string[], text: string) {
+  const file = (await getFile(root, parts, true))!
+  const w = await file.createWritable()
+  await w.write(text)
+  await w.close()
+}
+
+async function listDir(root: DirHandleLike, parts: string[]) {
+  const d = await getDir(root, parts, false)
+  const files: string[] = []
+  const notDownloaded: string[] = []
+  if (!d) return { files, notDownloaded }
+  for await (const entry of d.values()) {
+    if (entry.kind !== 'file') continue
+    const m = /^\.(.+)\.icloud$/.exec(entry.name)
+    if (m) notDownloaded.push(m[1])
+    else if (!entry.name.startsWith('.')) files.push(entry.name)
+  }
+  return { files: files.sort(), notDownloaded: notDownloaded.sort() }
+}
+
+async function getDir(root: DirHandleLike, parts: string[], create: boolean): Promise<DirHandleLike | null> {
   let d = root
-  for (const part of splitPath(path)) {
+  for (const part of parts) {
     try {
       d = await d.getDirectoryHandle(part, { create })
     } catch (e) {
@@ -268,9 +363,8 @@ async function getDir(root: DirHandleLike, path: string, create: boolean): Promi
   return d
 }
 
-async function getFile(root: DirHandleLike, path: string, create: boolean): Promise<FileHandleLike | null> {
-  const parts = splitPath(path)
-  const dir = await getDir(root, parts.slice(0, -1).join('/'), create)
+async function getFile(root: DirHandleLike, parts: string[], create: boolean): Promise<FileHandleLike | null> {
+  const dir = await getDir(root, parts.slice(0, -1), create)
   if (!dir) return null
   try {
     return await dir.getFileHandle(parts[parts.length - 1], { create })
@@ -281,7 +375,7 @@ async function getFile(root: DirHandleLike, path: string, create: boolean): Prom
 }
 
 async function readManifest(root: DirHandleLike): Promise<FolderManifest | null> {
-  const f = await getFile(root, `${MANIFEST_DIR}/${MANIFEST_FILE}`, false)
+  const f = await getFile(root, [MANIFEST_DIR, MANIFEST_FILE], false)
   if (!f) return null
   try {
     const m = JSON.parse(await (await f.getFile()).text()) as FolderManifest
@@ -293,7 +387,7 @@ async function readManifest(root: DirHandleLike): Promise<FolderManifest | null>
 
 async function writeManifest(root: DirHandleLike, id: string, now: Date): Promise<FolderManifest> {
   const m: FolderManifest = { id, format: FORMAT, createdAt: now.toISOString(), app: 'lab-companion' }
-  const f = (await getFile(root, `${MANIFEST_DIR}/${MANIFEST_FILE}`, true))!
+  const f = (await getFile(root, [MANIFEST_DIR, MANIFEST_FILE], true))!
   const w = await f.createWritable()
   await w.write(JSON.stringify(m, null, 2) + '\n')
   await w.close()

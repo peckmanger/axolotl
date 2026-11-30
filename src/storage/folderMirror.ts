@@ -1,5 +1,5 @@
 import type { LocalCache, LocalRecord } from './cache'
-import type { FolderStore } from './folder/folderStore'
+import { BadPathError, type FolderStore } from './folder/folderStore'
 import { RULES, stripServerColumns, type Kind, type Row } from './kinds'
 import { sha256, stableStringify } from './stable'
 
@@ -12,6 +12,17 @@ import { sha256, stableStringify } from './stable'
 // file changed in the folder AND the server sent a different version, the
 // folder wins, and the server's version is saved next to it as
 // "<id>.conflict-<time>.json" so nothing is lost.
+//
+// Two safety rules on top, because the folder must survive bad data from the
+// server and accidents on the Mac:
+//
+//   * A file name is only ever built from an id that is plain letters,
+//     digits, dash or underscore (a UUID in practice). Anything else, from
+//     the server or from a file, is refused, so a record can never name a
+//     path of its own choosing.
+//   * More than BULK_DELETE_LIMIT deletions in one go are held, not done,
+//     until you confirm them. That covers the server asking to remove many
+//     files at once, and many files vanishing from the folder at once.
 
 export const FOLDER_DIRS: Record<Kind, string> = {
   projects: 'projects',
@@ -23,6 +34,16 @@ export const FOLDER_DIRS: Record<Kind, string> = {
   run_entries: 'lab-book/runs',
 }
 
+export const BULK_DELETE_LIMIT = 5
+const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
+export const isSafeId = (id: unknown): id is string => typeof id === 'string' && SAFE_ID.test(id)
+
+/** Deletions waiting for a yes: either the server asked for them, or the files vanished from the folder. */
+export interface HeldDeletes {
+  source: 'server' | 'folder'
+  items: { kind: Kind; id: string }[]
+}
+
 const FOLDER_AUTHORED = (Object.keys(RULES) as Kind[]).filter((k) => RULES[k].folderAuthored)
 
 export interface ImportReport {
@@ -31,6 +52,8 @@ export interface ImportReport {
   conflicts: string[]
   problems: string[]
   notDownloaded: string[]
+  /** Files that vanished from the folder but were held back, because there were too many at once. */
+  held: number
 }
 
 const fileText = (row: Row) => JSON.stringify(sortedObject(row), null, 2) + '\n'
@@ -48,14 +71,22 @@ function sortedObject(row: Row): Row {
 }
 
 export class FolderMirror {
+  held: HeldDeletes | null = null
+
   constructor(
     private folder: FolderStore,
     private cache: LocalCache,
-    private opts: { now?: () => Date } = {},
+    private opts: { now?: () => Date; onHeld?: (h: HeldDeletes | null) => void } = {},
   ) {}
 
   pathFor(kind: Kind, id: string) {
+    if (!isSafeId(id)) throw new BadPathError(String(id), 'a record id may only hold letters, digits, - and _')
     return `${FOLDER_DIRS[kind]}/${id}.json`
+  }
+
+  private setHeld(h: HeldDeletes | null) {
+    this.held = h
+    this.opts.onHeld?.(h)
   }
 
   private async mirrored(path: string) {
@@ -69,7 +100,8 @@ export class FolderMirror {
 
   /** Reads every authored file; anything new or changed is saved to the cache and queued for sync. */
   async importFromFolder(): Promise<ImportReport> {
-    const report: ImportReport = { imported: 0, removed: 0, conflicts: [], problems: [], notDownloaded: [] }
+    const report: ImportReport = { imported: 0, removed: 0, conflicts: [], problems: [], notDownloaded: [], held: 0 }
+    const gone: { kind: Kind; id: string }[] = []
     for (const kind of FOLDER_AUTHORED) {
       const dir = FOLDER_DIRS[kind]
       const { files, notDownloaded } = await this.folder.list(dir)
@@ -92,6 +124,10 @@ export class FolderMirror {
           report.problems.push(`${path}: "id" must match the file name`)
           continue
         }
+        if (!isSafeId(row.id)) {
+          report.problems.push(`${path}: the id may only hold letters, digits, - and _`)
+          continue
+        }
         seen.add(row.id)
         if (hash === (await this.mirrored(path))) continue
 
@@ -106,29 +142,70 @@ export class FolderMirror {
 
       // A file that was mirrored before and is now gone was deleted on the Mac.
       for (const rec of await this.cache.list(kind)) {
-        if (seen.has(rec.id) || report.notDownloaded.includes(this.pathFor(kind, rec.id))) continue
-        const path = this.pathFor(kind, rec.id)
-        if (await this.mirrored(path)) {
-          await this.cache.remove(kind, rec.id)
-          await this.setMirrored(path, null)
-          report.removed++
-        }
+        if (seen.has(rec.id) || !isSafeId(rec.id) || report.notDownloaded.includes(this.pathFor(kind, rec.id))) continue
+        if (await this.mirrored(this.pathFor(kind, rec.id))) gone.push({ kind, id: rec.id })
       }
     }
+
+    if (gone.length > BULK_DELETE_LIMIT) {
+      report.held = gone.length
+      this.setHeld({ source: 'folder', items: gone })
+    } else {
+      for (const g of gone) await this.forgetFile(g.kind, g.id)
+      report.removed = gone.length
+      if (this.held?.source === 'folder') this.setHeld(null)
+    }
     return report
+  }
+
+  /** A file deleted on the Mac: retire the record everywhere else. */
+  private async forgetFile(kind: Kind, id: string) {
+    await this.cache.remove(kind, id)
+    await this.setMirrored(this.pathFor(kind, id), null)
+  }
+
+  /**
+   * Answers a held deletion. `apply` does the deletions; `undo` reverses the
+   * cause instead: files that vanished from the folder are written back, and
+   * records the server retired are published again.
+   */
+  async resolveHeld(choice: 'apply' | 'undo') {
+    const held = this.held
+    if (!held) return
+    for (const { kind, id } of held.items) {
+      const rec = await this.cache.get(kind, id)
+      if (held.source === 'folder') {
+        if (choice === 'apply') await this.forgetFile(kind, id)
+        else if (rec && !rec.deleted) await this.writeLocal(rec)
+      } else if (choice === 'apply') {
+        await this.removeLocal(kind, id)
+      } else if (rec) {
+        await this.writeLocal(await this.cache.write(kind, { ...rec.data, deleted_at: null }))
+      }
+    }
+    this.setHeld(null)
   }
 
   /** Writes records that came from the server into the folder. Returns paths of conflict copies. */
   async exportToFolder(records: LocalRecord[]): Promise<string[]> {
     const conflicts: string[] = []
+    const removals: LocalRecord[] = []
     const runIds = new Set<string>()
     for (const rec of records) {
+      if (!isSafeId(rec.id)) continue // never becomes a file name
       if (rec.kind === 'runs') runIds.add(rec.id)
-      else if (rec.kind === 'run_entries') runIds.add(String(rec.data.run_id))
-      else if (RULES[rec.kind].folderAuthored) {
+      else if (rec.kind === 'run_entries') {
+        if (isSafeId(rec.data.run_id)) runIds.add(rec.data.run_id)
+      } else if (RULES[rec.kind].folderAuthored) {
         const c = await this.exportAuthored(rec)
-        if (c) conflicts.push(c)
+        if (c === 'remove') removals.push(rec)
+        else if (c) conflicts.push(c)
       }
+    }
+    if (removals.length > BULK_DELETE_LIMIT) {
+      this.setHeld({ source: 'server', items: removals.map((r) => ({ kind: r.kind, id: r.id })) })
+    } else {
+      for (const rec of removals) await this.removeLocal(rec.kind, rec.id)
     }
     for (const runId of runIds) await this.exportRun(runId)
     return conflicts
@@ -141,7 +218,8 @@ export class FolderMirror {
     return this.exportToFolder(all)
   }
 
-  private async exportAuthored(rec: LocalRecord): Promise<string | null> {
+  /** Writes one authored record. Returns a conflict copy's path, or 'remove' when the server retired a file that is still there. */
+  private async exportAuthored(rec: LocalRecord): Promise<string | 'remove' | null> {
     const path = this.pathFor(rec.kind, rec.id)
     const existing = await this.folder.readText(path)
     const known = await this.mirrored(path)
@@ -155,7 +233,7 @@ export class FolderMirror {
       return conflictPath
     }
     if (rec.deleted) {
-      if (existing !== null) await this.folder.remove(path)
+      if (existing !== null) return 'remove'
       await this.setMirrored(path, null)
       return null
     }

@@ -1,5 +1,5 @@
 import type { LocalCache, LocalRecord } from './cache'
-import { FolderMirror, type ImportReport } from './folderMirror'
+import { FolderMirror, type HeldDeletes, type ImportReport } from './folderMirror'
 import { FolderUnavailableError, type FolderStatus, type FolderStore } from './folder/folderStore'
 import { RULES, type Kind, type Row } from './kinds'
 import { SyncEngine, type SyncStatus } from './sync/syncEngine'
@@ -26,13 +26,14 @@ export class Storage {
   readonly mirror: FolderMirror
   lastImport: ImportReport | null = null
   lastConflicts: string[] = []
+  private heldListeners = new Set<(h: HeldDeletes | null) => void>()
 
   constructor(
     readonly cache: LocalCache,
     readonly folder: FolderStore,
     remote: RemoteStore,
   ) {
-    this.mirror = new FolderMirror(folder, cache)
+    this.mirror = new FolderMirror(folder, cache, { onHeld: (h) => this.heldListeners.forEach((l) => l(h)) })
     this.sync = new SyncEngine(cache, remote, {
       onPulled: async (records) => {
         if (this.folder.ready) this.lastConflicts = await this.mirror.exportToFolder(records)
@@ -116,6 +117,24 @@ export class Storage {
       await this.cache.purge(kind, id)
     }
     await this.sync.refreshCounts()
+  }
+
+  /** Deletions held back because there were too many at once (see FolderMirror). */
+  get held(): HeldDeletes | null {
+    return this.mirror.held
+  }
+
+  onHeld(l: (h: HeldDeletes | null) => void) {
+    this.heldListeners.add(l)
+    return () => {
+      this.heldListeners.delete(l)
+    }
+  }
+
+  /** The user's answer to held deletions: do them, or put things back. */
+  async resolveHeld(choice: 'apply' | 'undo') {
+    await this.mirror.resolveHeld(choice)
+    void this.syncNow()
   }
 
   onStatus(l: (s: SyncStatus) => void) {

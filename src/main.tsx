@@ -13,6 +13,14 @@ import './styles/app.css'
 import { App } from './App'
 import { updateReady } from './lib/update'
 
+// The app holds your folder permission, so it never runs inside someone
+// else's page (clickjacking). A real header would do this, but GitHub Pages
+// can't send one, and frame-ancestors is ignored in a <meta> policy.
+if (window.top !== window.self) {
+  document.body.textContent = 'Axolotl only runs in its own window.'
+  throw new Error('Axolotl refuses to run inside a frame')
+}
+
 // New versions download in the background. The app then shows a Reload
 // button; it never reloads by itself, so an update can't interrupt a run.
 const updateSW = registerSW({

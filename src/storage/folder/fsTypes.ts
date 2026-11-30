@@ -10,7 +10,7 @@ export interface PermissionOpts {
 export interface FileHandleLike {
   kind: 'file'
   name: string
-  getFile(): Promise<{ text(): Promise<string>; lastModified: number }>
+  getFile(): Promise<{ text(): Promise<string>; lastModified: number; size?: number }>
   createWritable(): Promise<{ write(data: string): Promise<void>; close(): Promise<void> }>
 }
 

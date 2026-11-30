@@ -131,6 +131,15 @@ export function SettingsPage() {
                 <dd>Kept your folder version. The other copy was saved as {storage.lastConflicts.join(', ')}.</dd>
               </>
             )}
+            {storage.role === 'master' && (
+              <>
+                <dt>Earlier versions</dt>
+                <dd>
+                  Before Axolotl overwrites or deletes a file, it keeps the old version (the last 10 of each file) in the hidden folder .labcompanion/history inside
+                  your lab book folder. In Finder, press ⌘ ⇧ . to show hidden folders.
+                </dd>
+              </>
+            )}
           </dl>
           {storage.role === 'master' && (
             <div className="actions">

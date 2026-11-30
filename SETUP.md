@@ -590,3 +590,159 @@ and running the migration is all it needs.
 If Axolotl ever becomes something you cannot have down for an afternoon, the
 Pro plan ($25/month) is never paused — but for one person's lab book, the
 scheduled ping plus reading Supabase's warning emails is the sensible answer.
+
+---
+
+## Part 13 · Security settings only you can switch on
+
+The app itself was hardened on 30 Nov 2026 (see *What the app now does* at
+the end). These are the settings that live in your accounts and on your
+Mac, so only you can change them. Each takes a minute or two. Steps marked
+**SQL** need the Supabase SQL Editor; nothing else does.
+
+### 13.1 Merge the update and run its migration (**SQL**)
+
+1. Open
+   <https://github.com/peckmanger/axolotl/compare/main...claude/project-thread-q8nbe4>
+   and click **Create pull request**, then **Create pull request** again.
+2. Wait for the checks to go green, click **Merge pull request** →
+   **Confirm merge**.
+3. Open <https://supabase.com/dashboard>, click your project, then **SQL
+   Editor** in the left sidebar → **+ New query**.
+4. On github.com, open
+   `supabase/migrations/20261130090000_least_privilege.sql`, click the
+   **Copy raw file** icon (two overlapping squares, top right of the file),
+   paste it into the Supabase query, and click **Run**. It should say
+   *Success. No rows returned*. Running it twice does no harm.
+5. In the Axolotl app, click **Reload** when the "new version" bar appears
+   (or close every Axolotl window and open it again).
+
+### 13.2 GitHub: secret scanning, push protection, Dependabot, code scanning
+
+1. Open <https://github.com/peckmanger/axolotl> → **Settings** (the gear tab
+   at the top right of the repository) → in the left sidebar, **Advanced
+   Security** (older layouts call it **Code security and analysis**).
+2. Click **Enable** (or switch on) for each of these, in this order:
+   - **Dependency graph** (usually already on for a public repository)
+   - **Dependabot alerts**
+   - **Dependabot security updates**
+   - **Grouped security updates**
+   - **Secret Protection** / **Secret scanning** (on by default for public
+     repositories; leave it on)
+   - **Push protection** (under secret scanning): this blocks a push that
+     contains a secret key before it reaches GitHub
+3. Under **Code scanning**, next to **CodeQL analysis**, click **Set up** →
+   **Default** → **Enable CodeQL**. It runs on every pull request and once a
+   week; results appear under the **Security** tab.
+4. **Dependabot version updates** need nothing: the repository now has a
+   `.github/dependabot.yml`, so every Monday Dependabot opens at most one
+   grouped pull request with updates. Read the list, wait for the green
+   checks, then merge it like any other pull request.
+
+### 13.3 GitHub: protect the account that can deploy
+
+Anyone who can push to `main` can change the app that holds your folder
+permission, so the GitHub account is worth protecting.
+
+1. Click your avatar (top right) → **Settings** → **Password and
+   authentication**.
+2. Under **Two-factor authentication**, if it says *Not enabled*, click
+   **Enable two-factor authentication** and follow the steps with your
+   authenticator app. Save the recovery codes somewhere offline.
+3. Back in the repository: **Settings** → **Actions** → **General**. Under
+   **Fork pull request workflows from outside collaborators**, choose
+   **Require approval for all outside collaborators**. Under **Workflow
+   permissions**, choose **Read repository contents and packages
+   permissions**, then click **Save** under each section you changed.
+
+### 13.4 Supabase: Security Advisor and your own account
+
+1. In the Supabase dashboard, click your project → **Advisors** in the left
+   sidebar → **Security Advisor** → **Rerun linter** (or **Refresh**).
+2. Expected result after 13.1: no errors. A warning about **Leaked password
+   protection** is a paid-plan feature and can be ignored. If anything else
+   shows up, copy its title into the project chat.
+3. Protect the Supabase account itself: click your avatar (bottom left or
+   top right) → **Account preferences** → **Security** → **Multi-factor
+   authentication** → **Add new app** and scan the code.
+4. Check **Authentication** → **Sign In / Providers** → **Allow new users to
+   sign up** is **off** (Part 11).
+5. Never paste the **secret** (`sb_secret_…`) or **service_role** key
+   anywhere: not in GitHub, not in `.env.local`. The app refuses to start
+   with one. If you ever did, go to **Project Settings** → **API Keys** and
+   create a new secret key / roll the JWT secret, then tell me.
+
+### 13.5 The Mac
+
+1. **FileVault (disk encryption):** Apple menu  → **System Settings** →
+   **Privacy & Security** → scroll down to **FileVault** → **Turn On…**.
+   Choose to store the recovery key in your iCloud account or write it down.
+2. **Lock the screen:** System Settings → **Lock Screen** → **Require
+   password after screen saver begins or display is turned off** →
+   **Immediately**.
+3. **Updates:** System Settings → **General** → **Software Update** →
+   the **(i)** next to *Automatic updates* → switch everything on. Chrome
+   updates itself; ⋮ → **Help** → **About Google Chrome** shows if one is
+   waiting.
+
+### 13.6 A Chrome profile just for Axolotl
+
+A separate profile has no extensions, so no extension can read the app's
+pages or use its folder permission.
+
+1. In Chrome, click your profile picture (top right) → **Add Chrome
+   profile** (or **Add**) → **Continue without an account** → name it
+   **Axolotl** → **Done**. A new window opens.
+2. In that window, go to <https://peckmanger.github.io/axolotl/>, then
+   ⋮ → **Cast, save and share** → **Install page as app…** → **Install**.
+3. Open the new app, sign in, and choose your lab folder again (13.7).
+4. In the old profile, uninstall the old Axolotl app: open it → ⋮ (top
+   right of the app window) → **Uninstall Axolotl…**. Your data is safe in
+   the folder and in Supabase.
+5. Leave this profile without extensions: ⋮ → **Extensions** →
+   **Manage Extensions** should show none.
+
+### 13.7 The folder
+
+1. Use one folder that holds nothing but the lab book, for example
+   **iCloud Drive → Axolotl → Lab book**. Never choose Documents, Desktop,
+   Downloads, your home folder or the top of iCloud Drive.
+2. The app now only ever touches its own subfolders (`projects`,
+   `experiments`, `protocols`, `calendar`, `todos`, `lab-book`) and the
+   hidden `.labcompanion` folder, and only `.json` files.
+3. To see what the app is allowed to do, or to revoke it: in the app window,
+   click the **site info icon** left of the address (or ⋮ → **App info**) →
+   **Site settings** → **File editing**.
+
+### 13.8 Backups that are not iCloud
+
+iCloud syncs mistakes too, so keep an independent copy.
+
+1. Make sure the lab book is really on the Mac: System Settings → click
+   **your name** at the top → **iCloud** → **Drive** (or **iCloud Drive**)
+   → switch **Optimise Mac Storage** **off**.
+2. Plug in an external disk → System Settings → **General** → **Time
+   Machine** → **Add Backup Disk…** → choose it → **Set Up Disk**. Time
+   Machine then keeps hourly versions of the folder.
+3. If files are ever deleted in iCloud, <https://www.icloud.com/iclouddrive>
+   → **Recently Deleted** keeps them for 30 days.
+4. Inside the app, every file it overwrites or deletes is also kept (last
+   10 versions) in the hidden `.labcompanion/history` folder. In Finder,
+   press **⌘ ⇧ .** to show hidden folders.
+
+### What the app now does
+
+- **Folder:** only its own subfolders and `.json` files; names from
+  Supabase or from files must be plain letters, digits, `-` and `_`, so a
+  record can never point at another file; no file over 5 MB is read or
+  written; the old version is kept before any overwrite or delete; and if
+  more than 5 files would be deleted at once (asked by the server, or
+  vanished from the folder), a bar asks you first.
+- **Content Security Policy** in the page: only the app's own scripts run,
+  and data can only go to this site and your Supabase project.
+- **No framing:** the app refuses to run inside another page.
+- **Service worker** caches only the app's own files, never Supabase data.
+- **Database:** helper and trigger functions are no longer callable from
+  the API, and any table added later stays closed until a migration opens it.
+- **Deploy** stops if a shipped dependency has a known high-severity
+  vulnerability.
