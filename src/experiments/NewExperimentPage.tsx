@@ -1,0 +1,160 @@
+import { useMemo, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { eventRow, planExperiment, today } from '../domain/calendar'
+import { showCode } from '../domain/codes'
+import { experimentRow, nextExperimentCode, projectTree, type Experiment } from '../domain/projects'
+import { useAction } from '../lib/useAction'
+import { Empty, PageHead } from '../pages/Page'
+import { useEvents } from '../plan/usePlan'
+import { useExperiments, useProjects, useTemplates } from '../projects/ProjectsPages'
+import { useCanAuthor, useStorage } from '../storage/StorageProvider'
+
+// Starting an experiment, on a page of its own rather than in a row at the
+// bottom of a list. Everything you know at the start goes in at the start:
+// which project, when, which protocol, and why you are doing it. The page is
+// deliberately the same shape as the experiment you end up on.
+
+export function NewExperimentPage() {
+  const [params] = useSearchParams()
+  const navigate = useNavigate()
+  const { storage } = useStorage()
+  const { canAuthor, reason } = useCanAuthor()
+  const { busy, error, run } = useAction()
+  const projects = useProjects().live
+  const allExperiments = useExperiments().all
+  const templates = useTemplates()
+  const events = useEvents()
+
+  const tree = useMemo(() => projectTree(projects), [projects])
+  const [project, setProject] = useState(params.get('project') ?? tree[0]?.project.id ?? '')
+  const [name, setName] = useState('')
+  const [date, setDate] = useState(params.get('day') ?? today())
+  const [template, setTemplate] = useState('')
+  const [intro, setIntro] = useState('')
+  const [onCalendar, setOnCalendar] = useState(true)
+
+  const chosen = projects.find((p) => p.id === project)
+  const code = chosen ? nextExperimentCode(chosen.code, allExperiments.filter((x) => x.project_id === chosen.id)) : ''
+  const dayLabels = useMemo(() => {
+    const t = templates.find((t) => t.templateId === template)
+    const v = t?.runnable ?? t?.latest
+    return (v?.modules ?? []).filter((m) => m.type === 'day').map((m) => (m as { label: string }).label || 'Day')
+  }, [templates, template])
+
+  const create = () =>
+    run(async () => {
+      if (!chosen || !name.trim()) return
+      const x: Experiment = {
+        id: crypto.randomUUID(),
+        project_id: chosen.id,
+        code,
+        name: name.trim(),
+        status: 'planned',
+        planned_date: date || null,
+        protocol_template_id: template || null,
+        notes: intro.trim() || null,
+      }
+      await storage.save('experiments', experimentRow(x))
+      if (onCalendar && x.planned_date) {
+        const { events: made } = planExperiment(x, dayLabels, events)
+        for (const e of made) await storage.save('calendar_events', eventRow(e))
+      }
+      navigate(`/experiments/${x.id}`, { replace: true })
+    })
+
+  if (!canAuthor)
+    return (
+      <>
+        <PageHead crumb="Experiments" title="New experiment" />
+        <div className="page">
+          <Empty title="Not on this device">{reason ?? 'Experiments are started on the Mac.'}</Empty>
+        </div>
+      </>
+    )
+
+  return (
+    <>
+      <PageHead crumb="Experiments" title="New experiment" tabTitle="New experiment" />
+      <div className="page">
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        {projects.length === 0 ? (
+          <Empty title="Make a project first">An experiment lives inside a project, and takes its number from one.</Empty>
+        ) : (
+          <section className="section">
+            <h2 className="h2">The plan</h2>
+            <div className="stack" style={{ paddingTop: 14 }}>
+              <div className="grid2">
+                <div className="field">
+                  <label htmlFor="nx-project">Project</label>
+                  <select id="nx-project" className="input" value={project} onChange={(e) => setProject(e.target.value)}>
+                    {tree.map(({ project: p, depth }) => (
+                      <option key={p.id} value={p.id}>
+                        {'— '.repeat(depth)}
+                        {showCode(p.code)} {p.name}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="hint">This experiment will be {showCode(code) || '—'}.</p>
+                </div>
+                <div className="field">
+                  <label htmlFor="nx-date">Planned date</label>
+                  <input id="nx-date" className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+                </div>
+              </div>
+              <div className="field">
+                <label htmlFor="nx-name">Name</label>
+                <input id="nx-name" className="input" autoFocus placeholder="Sorbitol sync of 3D7" value={name} onChange={(e) => setName(e.target.value)} />
+              </div>
+              <div className="field">
+                <label htmlFor="nx-protocol">Protocol</label>
+                <select id="nx-protocol" className="input" value={template} onChange={(e) => setTemplate(e.target.value)}>
+                  <option value="">Decide later</option>
+                  {templates.map((t) => (
+                    <option key={t.templateId} value={t.templateId}>
+                      {t.latest.name}
+                      {t.runnable ? ` · v${t.runnable.version_no} ready to run` : ' · not locked yet'}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="nx-intro">What you are doing, and why</label>
+                <textarea
+                  id="nx-intro"
+                  className="input"
+                  rows={5}
+                  placeholder="The question this answers, what it follows on from, and what would count as an answer."
+                  value={intro}
+                  onChange={(e) => setIntro(e.target.value)}
+                />
+                <p className="hint">This is the first thing in the export, and the thing you will be glad of in six months.</p>
+              </div>
+              <div className="field">
+                <label className="checkline">
+                  <input type="checkbox" checked={onCalendar} onChange={(e) => setOnCalendar(e.target.checked)} /> Put it on the calendar
+                </label>
+                <p className="hint">
+                  {dayLabels.length
+                    ? `${dayLabels.length} entries, one per day marker in the protocol: ${dayLabels.join(', ')}.`
+                    : 'One entry on the planned date. A protocol with day markers makes one entry per day.'}
+                </p>
+              </div>
+              <div className="actions">
+                <button className="btn primary" disabled={busy || !name.trim() || !chosen} onClick={() => void create()}>
+                  Create experiment
+                </button>
+                <button className="btn" onClick={() => navigate(-1)}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </section>
+        )}
+      </div>
+    </>
+  )
+}

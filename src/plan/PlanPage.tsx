@@ -1,3 +1,4 @@
+import { showCode } from '../domain/codes'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -245,7 +246,7 @@ function TaskList({ tasks, projects, canAuthor }: { tasks: Task[]; projects: { i
             <option value="">No project</option>
             {projects.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.code}
+                {showCode(p.code)}
               </option>
             ))}
           </select>
@@ -263,12 +264,12 @@ function TaskList({ tasks, projects, canAuthor }: { tasks: Task[]; projects: { i
           return (
             <div className={`row${t.done ? ' done' : ''}`} key={t.id}>
               <input type="checkbox" checked={t.done} disabled={busy} aria-label={t.title} onChange={() => void toggle(t)} />
-              {p && <Chip colour={p.colour} label={p.code} />}
+              {p && <Chip colour={p.colour} label={showCode(p.code)} />}
               <span className="grow">
                 {t.title}
                 {exp && (
                   <Link className="hint" to={`/experiments/${exp.id}`} style={{ marginLeft: 8 }}>
-                    {exp.code}
+                    {showCode(exp.code)}
                   </Link>
                 )}
               </span>
@@ -343,7 +344,7 @@ function EventEditor({
             <option value="">No project</option>
             {projects.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.code} · {p.name}
+                {showCode(p.code)} · {p.name}
               </option>
             ))}
           </select>

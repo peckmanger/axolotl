@@ -60,24 +60,24 @@ describe('folders and tags', () => {
 
 describe('codes', () => {
   it('projects count up and deleted codes are not reused', () => {
-    expect(nextProjectCode([])).toBe('1')
-    expect(nextProjectCode([{ code: '1' }, { code: '3' }, { code: 'x' }])).toBe('4')
+    expect(nextProjectCode([])).toBe('0001')
+    expect(nextProjectCode([{ code: '0001' }, { code: '0003' }, { code: 'x' }])).toBe('0004')
   })
   it('experiments are numbered inside their project', () => {
-    expect(nextExperimentCode('2', [])).toBe('2-1')
-    expect(nextExperimentCode('2', [{ code: '2-1' }, { code: '2-9' }, { code: '12-40' }])).toBe('2-10')
+    expect(nextExperimentCode('0002', [])).toBe('0002-0000-0001')
+    expect(nextExperimentCode('0002', [{ code: '0002-0000-0009' }, { code: '0012-0000-0040' }])).toBe('0002-0000-0010')
   })
   it('sub-projects count up under their parent', () => {
-    const all = [{ code: '1' }, { code: '1.1' }, { code: '1.2' }, { code: '1.2.1' }, { code: '2' }]
-    expect(nextProjectCode(all, { code: '1' })).toBe('1.3')
-    expect(nextProjectCode(all, { code: '1.2' })).toBe('1.2.2')
-    expect(nextProjectCode(all)).toBe('3')
-    expect(nextExperimentCode('1.2', [{ code: '1.2-4' }, { code: '1-9' }])).toBe('1.2-5')
+    const all = [{ code: '0001' }, { code: '0001-0001' }, { code: '0001-0002' }, { code: '0001-0002-0001' }, { code: '0002' }]
+    expect(nextProjectCode(all, { code: '0001' })).toBe('0001-0003')
+    expect(nextProjectCode(all, { code: '0001-0002' })).toBe('0001-0002-0002')
+    expect(nextProjectCode(all)).toBe('0003')
+    expect(nextExperimentCode('0001-0002', [{ code: '0001-0002-0004' }])).toBe('0001-0002-0005')
   })
   it('projects form a tree', () => {
     const p = (id: string, code: string, parent_id: string | null = null) => toProject({ id, code, parent_id, name: id })
-    const list = [p('b', '2'), p('a1', '1.1', 'a'), p('a', '1'), p('a11', '1.1.1', 'a1')]
-    expect(projectTree(list).map((x) => `${x.project.code}@${x.depth}`)).toEqual(['1@0', '1.1@1', '1.1.1@2', '2@0'])
+    const list = [p('b', '0002'), p('a1', '0001-0001', 'a'), p('a', '0001'), p('a11', '0001-0001-0001', 'a1')]
+    expect(projectTree(list).map((x) => `${x.project.code}@${x.depth}`)).toEqual(['0001@0', '0001-0001@1', '0001-0001-0001@2', '0002@0'])
     expect([...subtreeIds(list, 'a')].sort()).toEqual(['a', 'a1', 'a11'])
   })
   it('codes sort as numbers', () => {

@@ -1,18 +1,18 @@
 import { useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { CALC_KINDS, type CalcSaved, type CalculatorModule } from '../domain/modules'
+import { useOpenTab } from '../shell/tabs'
 import { caseOf, ResultTable } from './CalcForm'
-import { calcTarget, calcUrl, onCalcAnswer, openCalculator } from './link'
+import { calcTarget, calcUrl, onCalcAnswer } from './link'
 import type { Values } from './types'
 
 const labelOf = (m: CalculatorModule) => CALC_KINDS.find((c) => c.id === m.calc)?.label ?? 'Calculator'
 
 /**
- * The button that opens the calculator (its own tab on the Mac, this window
- * on the phone) and takes the answer back when you press "Use these numbers".
+ * The button that opens the calculator in a tab of its own, and takes the
+ * answer back when you press "Use these numbers".
  */
 export function OpenCalculator({ m, runId, onResult, label = 'Open calculator' }: { m: CalculatorModule; runId?: string; onResult: (r: CalcSaved) => void; label?: string }) {
-  const navigate = useNavigate()
+  const openTab = useOpenTab()
   const target = calcTarget(m.id, runId)
 
   useEffect(() => onCalcAnswer(target, (a) => onResult(a as CalcSaved)), [target, onResult])
@@ -21,7 +21,7 @@ export function OpenCalculator({ m, runId, onResult, label = 'Open calculator' }
     <button
       type="button"
       className="btn"
-      onClick={() => openCalculator(calcUrl(m.calc, target, m.title?.trim() || labelOf(m), (m.result?.inputs ?? m.inputs) as Values), navigate)}
+      onClick={() => openTab(calcUrl(m.calc, target, m.title?.trim() || labelOf(m), (m.result?.inputs ?? m.inputs) as Values), labelOf(m))}
     >
       {label}
     </button>

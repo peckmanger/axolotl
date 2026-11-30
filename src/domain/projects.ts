@@ -1,11 +1,8 @@
-// Codes follow the project tree, so you can read where something belongs:
-//
-//   1        project
-//   1.2      second sub-project of project 1 (dots = levels of the tree)
-//   1.2-3    third experiment in sub-project 1.2 (dash = experiment)
-//
-// Codes are never reused, so a deleted experiment's code stays retired, and
-// a code never changes once given, even if a sub-project is moved.
+// Projects and experiments. The numbering they carry lives in `codes.ts`;
+// it is re-exported here because every caller wants both together.
+
+export { compareCodes, nextExperimentCode, nextProjectCode, showCode, storeCode } from './codes'
+import { compareCodes } from './codes'
 
 export type ProjectStatus = 'active' | 'paused' | 'done'
 export type ExperimentStatus = 'planned' | 'running' | 'done' | 'cancelled'
@@ -68,19 +65,6 @@ export function toExperiment(d: Record<string, unknown>): Experiment {
   }
 }
 
-/**
- * Next free code for a new project (1, 2 …) or, given its parent, a new
- * sub-project (1.1, 1.2 …). Counts deleted projects too, so codes are not reused.
- */
-export function nextProjectCode(all: { code: string }[], parent?: { code: string } | null): string {
-  const prefix = parent ? `${parent.code}.` : ''
-  const max = all.reduce((m, p) => {
-    const rest = p.code.startsWith(prefix) ? p.code.slice(prefix.length) : ''
-    return Math.max(m, /^\d+$/.test(rest) ? Number(rest) : 0)
-  }, 0)
-  return `${prefix}${max + 1}`
-}
-
 /** A project and every sub-project under it, at any depth. */
 export function subtreeIds(projects: Project[], rootId: string): Set<string> {
   const ids = new Set([rootId])
@@ -104,27 +88,6 @@ export function projectTree(projects: Project[]): { project: Project; depth: num
   }
   walk(null, 0)
   return out
-}
-
-/** Next free experiment code in a project ("1-3"). Counts deleted experiments too. */
-export function nextExperimentCode(projectCode: string, inProject: { code: string }[]): string {
-  const prefix = `${projectCode}-`
-  const max = inProject.reduce((m, e) => {
-    const rest = e.code.startsWith(prefix) ? e.code.slice(prefix.length) : ''
-    return Math.max(m, /^\d+$/.test(rest) ? Number(rest) : 0)
-  }, 0)
-  return `${prefix}${max + 1}`
-}
-
-/** Sorts codes like 1, 2, 10 and 1-2, 1-10 in number order. */
-export function compareCodes(a: string, b: string): number {
-  const pa = a.split(/[.-]/).map(Number)
-  const pb = b.split(/[.-]/).map(Number)
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const d = (pa[i] ?? -1) - (pb[i] ?? -1)
-    if (d) return Number.isNaN(d) ? a.localeCompare(b) : d
-  }
-  return 0
 }
 
 export function projectRow(p: Project) {

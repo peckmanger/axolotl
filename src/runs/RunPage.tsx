@@ -1,3 +1,4 @@
+import { showCode } from '../domain/codes'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { moduleInfo, moduleSummary, type CalculatorModule, type Module, type ChecklistModule, type TableModule, type TimerModule } from '../domain/modules'
@@ -116,11 +117,11 @@ function RunScreen({ run, state, entries }: { run: Run; state: RunState; entries
   return (
     <div className="run">
       <PageHead
-        crumb={`${experiment ? `${experiment.code} · ` : ''}${v.name} · v${v.version_no}`}
+        crumb={`${experiment ? `${showCode(experiment.code)} · ` : ''}${v.name} · v${v.version_no}`}
         title={`Step ${i + 1} of ${steps.length}`}
         actions={
           <span className="actions tight" style={{ paddingTop: 0 }}>
-            <ExportButton make={() => runDoc(run, entries, { experiment: experiment ? `${experiment.code} · ${experiment.name}` : null })} label="Export run" />
+            <ExportButton make={() => runDoc(run, entries, { experiment: experiment ? `${showCode(experiment.code)} · ${experiment.name}` : null })} label="Export run" />
             <button className="btn" onClick={() => setOutline((o) => !o)} aria-expanded={outline}>
               {outline ? 'Close outline' : 'Outline'}
             </button>

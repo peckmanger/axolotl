@@ -25,7 +25,7 @@ function Appearance() {
       </h2>
       <div className="field">
         <label id="l-theme">Theme</label>
-        <div className="seg" role="group" aria-labelledby="l-theme">
+        <div className="choices" role="group" aria-labelledby="l-theme">
           {THEMES.map((x) => (
             <button key={x.id} type="button" aria-pressed={t === x.id} onClick={() => setTheme(x.id)}>
               {x.label}
@@ -36,7 +36,7 @@ function Appearance() {
       </div>
       <div className="field">
         <label id="l-numbers">Numbers</label>
-        <div className="seg" role="group" aria-labelledby="l-numbers">
+        <div className="choices" role="group" aria-labelledby="l-numbers">
           {NUMBER_FORMATS.map((x) => (
             <button key={x.id} type="button" aria-pressed={f === x.id} onClick={() => setNumberFormat(x.id)}>
               {x.example}

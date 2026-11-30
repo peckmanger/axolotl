@@ -1,3 +1,4 @@
+import { showCode } from '../domain/codes'
 import { Link } from 'react-router-dom'
 import { eventsOn, kindInfo, today as todayDay } from '../domain/calendar'
 import { dueBy, taskRow, toggleTask, type Task } from '../domain/tasks'
@@ -45,7 +46,7 @@ export function TodayPage() {
         <section className="section rule-top" aria-label="Today's schedule">
           {planned.map((x) => (
             <Link className="row link" key={x.id} to={`/experiments/${x.id}`}>
-              <Chip colour={colourOf(x.project_id) ?? '#0b0b0b'} label={x.code} />
+              <Chip colour={colourOf(x.project_id) ?? '#0b0b0b'} label={showCode(x.code)} />
               <span className="grow strong">{x.name}</span>
               <span className="tag idle">{x.status}</span>
             </Link>

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useTabTitle } from '../shell/tabs'
 
 /**
  * Back and forward, under the section title on every page. The phone has no
@@ -20,7 +21,8 @@ function History() {
   )
 }
 
-export function PageHead({ crumb, title, actions }: { crumb: string; title: string; actions?: ReactNode }) {
+export function PageHead({ crumb, title, actions, tabTitle }: { crumb: string; title: string; actions?: ReactNode; tabTitle?: string }) {
+  useTabTitle(tabTitle ?? title)
   return (
     <header className="page-head">
       <div className="page-head-main">

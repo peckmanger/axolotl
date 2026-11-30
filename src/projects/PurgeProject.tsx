@@ -1,3 +1,4 @@
+import { compareCodes, showCode } from '../domain/codes'
 import { useMemo, useState } from 'react'
 import { subtreeIds, toExperiment, toProject, type Project } from '../domain/projects'
 import { useAction } from '../lib/useAction'
@@ -35,7 +36,7 @@ export function PurgeProject() {
       for (const e of plan.exps) await storage.purge('experiments', [e.id])
       // Children before parents, so a half-finished purge never orphans one.
       await storage.purge('projects', [...plan.ids].reverse())
-      setDone(`${chosen.code} ${chosen.name} is gone, along with everything under it. The number ${chosen.code} is no longer taken.`)
+      setDone(`${showCode(chosen.code)} ${chosen.name} is gone, along with everything under it. The number ${showCode(chosen.code)} is no longer taken.`)
       setId('')
       setTyped('')
     })
@@ -66,10 +67,10 @@ export function PurgeProject() {
         >
           <option value="">Choose a project…</option>
           {[...projects]
-            .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }))
+            .sort((a, b) => compareCodes(a.code, b.code))
             .map((p) => (
               <option key={p.id} value={p.id}>
-                {p.code} · {p.name}
+                {showCode(p.code)} · {p.name}
                 {p.deleted_at ? ' (deleted)' : ''}
               </option>
             ))}
@@ -102,7 +103,7 @@ function Confirm({
       <dl className="kv">
         <dt>Will be removed</dt>
         <dd>
-          {chosen.code} {chosen.name}
+          {showCode(chosen.code)} {chosen.name}
           {plan.children > 0 && `, ${plan.children} sub-project${plan.children === 1 ? '' : 's'}`}
           {plan.exps.length > 0 && `, ${plan.exps.length} experiment${plan.exps.length === 1 ? '' : 's'}`}
         </dd>
@@ -118,13 +119,13 @@ function Confirm({
         <>
           <div className="field">
             <label htmlFor="purge-confirm">
-              Type <strong>{chosen.code}</strong> to confirm
+              Type <strong>{showCode(chosen.code)}</strong> to confirm
             </label>
-            <input id="purge-confirm" className="input" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={chosen.code} />
+            <input id="purge-confirm" className="input" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={showCode(chosen.code)} />
           </div>
           <div className="actions">
-            <button className="btn danger" disabled={busy || typed.trim() !== chosen.code} onClick={onPurge}>
-              Purge {chosen.code} for good
+            <button className="btn danger" disabled={busy || typed.trim() !== showCode(chosen.code)} onClick={onPurge}>
+              Purge {showCode(chosen.code)} for good
             </button>
           </div>
         </>

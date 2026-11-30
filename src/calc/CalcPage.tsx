@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Empty, PageHead } from '../pages/Page'
+import { useCloseThisTab } from '../shell/tabs'
 import { CalcForm } from './CalcForm'
 import { calcDef, CALCULATORS } from './index'
 import { PolymerasesButton } from './Polymerases'
@@ -31,7 +32,7 @@ export function CalcListPage() {
 export function CalcPage() {
   const { id } = useParams()
   const [params] = useSearchParams()
-  const navigate = useNavigate()
+  const done = useCloseThisTab()
   const [sent, setSent] = useState(false)
   const def = id ? calcDef(id) : undefined
   const request: CalcRequest | null = params.get('for') ? { target: params.get('for')!, label: params.get('label') ?? 'the protocol step' } : null
@@ -68,8 +69,9 @@ export function CalcPage() {
       savedAt: new Date().toISOString(),
     })
     setSent(true)
-    // Opened in its own tab from the Mac: close it again. Otherwise go back.
-    setTimeout(() => (window.opener ? window.close() : navigate(-1)), 400)
+    // The step that asked is in another tab; hand the numbers over and close
+    // this one, which lands you back on the step.
+    setTimeout(done, 400)
   }
 
   return (
@@ -97,7 +99,7 @@ export function CalcPage() {
                 <button className="btn primary" disabled={!!result.error || sent} onClick={() => hand(result, values)}>
                   {sent ? 'Sent ✓' : 'Use these numbers'}
                 </button>
-                <button className="btn" onClick={() => (window.opener ? window.close() : navigate(-1))}>
+                <button className="btn" onClick={done}>
                   Cancel
                 </button>
                 <span className="hint">The step will show this result; your inputs are kept so you can change them later.</span>

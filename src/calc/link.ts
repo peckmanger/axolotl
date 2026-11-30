@@ -3,12 +3,16 @@ import type { CalcResult, Values } from './types'
 
 // How a protocol step and a calculator talk to each other.
 //
-// The step opens the calculator in its own tab (a new window on the Mac, the
-// same window on the phone) with a target id. When you press "Use these
-// numbers", the result travels back over a BroadcastChannel to the tab that
-// opened it, which saves it: the builder into the module, a run into the run
-// record. The calculator tab never writes to storage itself, so two tabs can
-// never fight over the same protocol file.
+// The step opens the calculator in a tab of its own with a target id. When
+// you press "Use these numbers", the answer is left where the step that asked
+// will find it, and the step saves it: the builder into the module, a run
+// into the run record. The calculator never writes to storage itself, so two
+// tabs can never fight over the same protocol file.
+//
+// The answer travels two ways, because a tab inside the app is unmounted
+// while you are looking at another one: it is held in a pending store for the
+// step to collect when it comes back, and posted on a BroadcastChannel for a
+// step that is open in a real second window.
 
 export interface CalcRequest {
   target: string
@@ -30,27 +34,18 @@ const CHANNEL = 'axolotl-calc'
 /** A target id saying which module asked, and (for a run) which run it belongs to. */
 export const calcTarget = (moduleId: string, runId?: string) => (runId ? `run:${runId}:${moduleId}` : `module:${moduleId}`)
 
+/** The in-app path for a calculator, with who asked and what they had typed. */
 export function calcUrl(calc: string, target: string, label: string, inputs?: Values): string {
   const q = new URLSearchParams({ for: target, label })
   if (inputs && Object.keys(inputs).length) q.set('inputs', encodeURIComponent(JSON.stringify(inputs)))
-  return `${import.meta.env.BASE_URL.replace(/\/$/, '')}/calc/${calc}?${q}`
+  return `/calc/${calc}?${q}`
 }
 
-/**
- * Opens the calculator. On a wide screen it gets its own tab so the protocol
- * stays visible; on a phone there is no room for that, so it opens here.
- */
-export function openCalculator(url: string, navigate: (to: string) => void) {
-  const roomy = typeof window !== 'undefined' && window.matchMedia?.('(min-width: 900px)').matches
-  if (roomy) {
-    const w = window.open(url, '_blank', 'noopener=no')
-    if (w) return true
-  }
-  navigate(url.replace(import.meta.env.BASE_URL.replace(/\/$/, ''), '') || '/')
-  return false
-}
+/** Answers waiting for a step that is not on screen at the moment. */
+const pending = new Map<string, CalcAnswer>()
 
 export function answerCalc(target: string, answer: CalcAnswer) {
+  pending.set(target, answer)
   try {
     const ch = new BroadcastChannel(CHANNEL)
     ch.postMessage({ target, answer })
@@ -60,8 +55,13 @@ export function answerCalc(target: string, answer: CalcAnswer) {
   }
 }
 
-/** Listens for the answer to one target. */
+/** Listens for the answer to one target, and takes any that is already waiting. */
 export function onCalcAnswer(target: string, fn: (a: CalcAnswer) => void): () => void {
+  const waiting = pending.get(target)
+  if (waiting) {
+    pending.delete(target)
+    fn(waiting)
+  }
   try {
     const ch = new BroadcastChannel(CHANNEL)
     ch.onmessage = (e: MessageEvent<{ target: string; answer: CalcAnswer }>) => {
