@@ -1,5 +1,5 @@
 import { newModule } from '../../src/domain/modules'
-import { allFolders, filterTemplates, groupTemplates, newProtocol, nextDraft, normaliseFolder, parseTags, toVersion, versionRow } from '../../src/domain/protocols'
+import { allFolders, filterTemplates, groupTemplates, newProtocol, nextDraft, normaliseFolder, sortTemplates, parseTags, toVersion, versionRow } from '../../src/domain/protocols'
 import { compareCodes, nextExperimentCode, nextProjectCode, projectTree, subtreeIds, toProject } from '../../src/domain/projects'
 
 let n = 0
@@ -82,5 +82,41 @@ describe('codes', () => {
   })
   it('codes sort as numbers', () => {
     expect(['10', '2', '1-10', '1-2', '1', '1.10', '1.2'].sort(compareCodes)).toEqual(['1', '1-2', '1.2', '1-10', '1.10', '2', '10'])
+  })
+})
+
+describe('library sort and filter', () => {
+  const t = (name: string, opts: { folder?: string | null; locked?: boolean; draft?: boolean; steps?: number } = {}) => {
+    const v = (no: number, locked: boolean) => ({
+      id: `${name}-${no}`,
+      template_id: name,
+      version_no: no,
+      name,
+      folder: opts.folder ?? null,
+      tags: [],
+      modules: Array.from({ length: opts.steps ?? 1 }, (_, i) => ({ id: `${name}-m${i}`, type: 'text' as const, body: '' })),
+      schema_version: 1,
+      locked,
+    })
+    const versions = [...(opts.locked ? [v(1, true)] : []), ...(opts.draft ? [v(opts.locked ? 2 : 1, false)] : [])]
+    const latest = versions[versions.length - 1]
+    return { templateId: name, latest, runnable: versions.find((x) => x.locked) ?? null, draft: latest.locked ? null : latest, versions }
+  }
+
+  const ready = t('Bravo', { locked: true, steps: 3 })
+  const drafting = t('alpha', { locked: true, draft: true, folder: 'Cloning', steps: 1 })
+  const fresh = t('Charlie', { draft: true, steps: 7 })
+  const all = [ready, drafting, fresh]
+
+  it('sorts by name, folder, length and readiness', () => {
+    expect(sortTemplates(all, 'name').map((x) => x.templateId)).toEqual(['alpha', 'Bravo', 'Charlie'])
+    expect(sortTemplates(all, 'folder')[0].templateId).toBe('alpha')
+    expect(sortTemplates(all, 'steps').map((x) => x.templateId)).toEqual(['Charlie', 'Bravo', 'alpha'])
+    expect(sortTemplates(all, 'state').map((x) => x.templateId)).toEqual(['alpha', 'Bravo', 'Charlie'])
+  })
+  it('filters to what can be run, and to what is still being written', () => {
+    expect(filterTemplates(all, { folder: null, tags: [], search: '', state: 'ready' }).map((x) => x.templateId).sort()).toEqual(['Bravo', 'alpha'])
+    expect(filterTemplates(all, { folder: null, tags: [], search: '', state: 'draft' }).map((x) => x.templateId).sort()).toEqual(['Charlie', 'alpha'])
+    expect(filterTemplates(all, { folder: null, tags: [], search: '' })).toHaveLength(3)
   })
 })

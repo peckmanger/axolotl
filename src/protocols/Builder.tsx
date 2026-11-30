@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
-import { cloneModule, groupSteps, insertAt, joinStepAbove, keyForDrop, MODULE_INFO, moduleInfo, moduleSummary, newModule, normaliseSteps, splitStepAt, type Module, type ModuleType } from '../domain/modules'
+import { cloneModule, groupSteps, insertAt, joinStepAbove, keyForDrop, MODULE_INFO, moduleInfo, moduleSummary, newModule, nextDayMarker, normaliseSteps, splitStepAt, type Module, type ModuleType } from '../domain/modules'
 import { normaliseFolder, parseTags, versionRow, type ProtocolVersion } from '../domain/protocols'
 import { errorText } from '../lib/useAction'
 import { useStorage } from '../storage/StorageProvider'
@@ -101,6 +101,7 @@ export function Builder({ version, folders, onlyVersion, onDiscarded }: { versio
   /** Adds a module before position `at`. It joins a step when given its key, or when dropped inside one. */
   const add = (type: ModuleType, at = mods().length, key?: string) => {
     const m = newModule(type)
+    if (m.type === 'day') Object.assign(m, nextDayMarker(mods()))
     const k = type === 'day' ? undefined : (key ?? keyForDrop(mods(), at))
     if (k) m.step = k
     setModules(insertAt(mods(), at, m))

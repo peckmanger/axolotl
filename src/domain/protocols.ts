@@ -137,6 +137,41 @@ export interface TemplateFilter {
   folder: string | null
   tags: string[]
   search: string
+  /** 'ready' = has a locked version to run; 'draft' = has an open draft. */
+  state?: TemplateState
+}
+
+export type TemplateState = 'all' | 'ready' | 'draft'
+export type TemplateSort = 'name' | 'folder' | 'steps' | 'state'
+
+export const TEMPLATE_SORTS: { id: TemplateSort; label: string }[] = [
+  { id: 'name', label: 'Name' },
+  { id: 'folder', label: 'Folder' },
+  { id: 'steps', label: 'Length' },
+  { id: 'state', label: 'Ready to run' },
+]
+
+/** Sorted for the library. Name is always the tie-break, so the order is stable. */
+export function sortTemplates(templates: Template[], sort: TemplateSort): Template[] {
+  const name = (t: Template) => t.latest.name
+  const byName = (a: Template, b: Template) => name(a).localeCompare(name(b), 'en', { sensitivity: 'base' })
+  const rank = (t: Template) => (t.runnable ? 0 : 1)
+  const out = templates.slice()
+  switch (sort) {
+    case 'name':
+      return out.sort(byName)
+    case 'folder':
+      // Protocols not filed anywhere go last, whatever a folder is called.
+      return out.sort((a, b) => {
+        const f = (t: Template) => t.latest.folder
+        if (!f(a) !== !f(b)) return f(a) ? -1 : 1
+        return (f(a) ?? '').localeCompare(f(b) ?? '', 'en', { sensitivity: 'base' }) || byName(a, b)
+      })
+    case 'steps':
+      return out.sort((a, b) => b.latest.modules.length - a.latest.modules.length || byName(a, b))
+    case 'state':
+      return out.sort((a, b) => rank(a) - rank(b) || byName(a, b))
+  }
 }
 
 export function filterTemplates(templates: Template[], f: TemplateFilter): Template[] {
@@ -146,6 +181,8 @@ export function filterTemplates(templates: Template[], f: TemplateFilter): Templ
     if (f.folder === '' && v.folder) return false
     if (f.folder && !(v.folder === f.folder || v.folder?.startsWith(f.folder + '/'))) return false
     if (f.tags.length && !f.tags.every((tag) => v.tags.includes(tag))) return false
+    if (f.state === 'ready' && !t.runnable) return false
+    if (f.state === 'draft' && !t.draft) return false
     if (q && !`${v.name} ${v.folder ?? ''} ${v.tags.join(' ')}`.toLowerCase().includes(q)) return false
     return true
   })

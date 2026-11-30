@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { groupSteps, moduleSummary } from '../domain/modules'
-import { allFolders, allTags, filterTemplates, newProtocol, duplicateProtocol, nextDraft, versionRow, type ProtocolVersion, type Template } from '../domain/protocols'
+import { allFolders, allTags, filterTemplates, newProtocol, duplicateProtocol, nextDraft, sortTemplates, TEMPLATE_SORTS, versionRow, type ProtocolVersion, type Template, type TemplateSort, type TemplateState } from '../domain/protocols'
 import { useAction } from '../lib/useAction'
 import { protocolDoc } from '../export/document'
 import { ExportButton } from '../export/ExportPanel'
@@ -38,12 +38,14 @@ export function ProtocolsPage() {
   const folder = params.has('folder') ? params.get('folder') : null
   const [tags, setTags] = useState<string[]>([])
   const [search, setSearch] = useState('')
+  const [state, setState] = useState<TemplateState>('all')
+  const [sort, setSort] = useState<TemplateSort>('name')
   const { busy, error, run } = useAction()
   const navigate = useNavigate()
 
   const folders = useMemo(() => allFolders(templates), [templates])
   const tagList = useMemo(() => allTags(templates), [templates])
-  const shown = filterTemplates(templates, { folder, tags, search })
+  const shown = sortTemplates(filterTemplates(templates, { folder, tags, search, state }), sort)
   const setFolder = (f: string | null) => setParams(f === null ? {} : { folder: f }, { replace: true })
 
   const create = (e?: FormEvent) => {
@@ -82,7 +84,21 @@ export function ProtocolsPage() {
             <FolderTree folders={folders} value={folder} onChange={setFolder} counts={(f) => filterTemplates(templates, { folder: f, tags: [], search: '' }).length} />
             <section className="section" aria-label="Protocol list">
               <div className="filters">
-                <input className="input sm" type="search" placeholder="Search name, folder or tag" aria-label="Search protocols" value={search} onChange={(e) => setSearch(e.target.value)} />
+                <div className="filterbar">
+                  <input className="input sm grow" type="search" placeholder="Search name, folder or tag" aria-label="Search protocols" value={search} onChange={(e) => setSearch(e.target.value)} />
+                  <select className="input sm" aria-label="Show" value={state} onChange={(e) => setState(e.target.value as TemplateState)}>
+                    <option value="all">All protocols</option>
+                    <option value="ready">Ready to run</option>
+                    <option value="draft">Has a draft</option>
+                  </select>
+                  <select className="input sm" aria-label="Sort protocols" value={sort} onChange={(e) => setSort(e.target.value as TemplateSort)}>
+                    {TEMPLATE_SORTS.map((o) => (
+                      <option key={o.id} value={o.id}>
+                        Sort: {o.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 {tagList.length > 0 && (
                   <div className="tagpicks" aria-label="Filter by tag">
                     {tagList.map((t) => (
@@ -95,6 +111,11 @@ export function ProtocolsPage() {
               </div>
               <div className="rule-top">
                 {shown.length === 0 && <div className="row muted">Nothing matches.</div>}
+                {shown.length > 0 && (
+                  <div className="row small muted">
+                    {shown.length} of {templates.length} protocol{templates.length === 1 ? '' : 's'}
+                  </div>
+                )}
                 {shown.map((t) => (
                   <TemplateRow key={t.templateId} t={t} />
                 ))}

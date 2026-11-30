@@ -137,6 +137,20 @@ export function newModule(type: ModuleType, id: string = newId()): Module {
   }
 }
 
+/**
+ * The day marker a new one should be: one day on from the markers already in
+ * the protocol, keeping whatever wording they use ("Day 2" → "Day 3",
+ * "Harvest 1" → "Harvest 2"). Still editable by hand afterwards.
+ */
+export function nextDayMarker(modules: Module[]): { day: number; label: string } {
+  const days = modules.filter((m): m is DayModule => m.type === 'day')
+  if (!days.length) return { day: 1, label: 'Day 1' }
+  const day = Math.max(...days.map((d) => d.day || 0)) + 1
+  const last = days[days.length - 1]
+  const m = /^(.*?)(\d+)(\D*)$/.exec(last.label ?? '')
+  return { day, label: m ? `${m[1]}${day}${m[3]}` : `Day ${day}` }
+}
+
 /** A copy with fresh ids (module and plate conditions), for "Duplicate". */
 export function cloneModule(m: Module): Module {
   const copy = JSON.parse(JSON.stringify(m)) as Module

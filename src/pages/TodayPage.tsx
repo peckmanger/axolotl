@@ -24,6 +24,9 @@ export function TodayPage() {
   const runs = useRecords('runs').filter((r) => r.data.status === 'running')
   const projects = useProjects().live
   const planned = useExperiments().live.filter((x) => x.planned_date === day && x.status !== 'cancelled')
+  // Something finished is still today's work and stays on the list, but it is
+  // no longer owed, so it drops out of the count at the top.
+  const owedToday = events.length + planned.filter((x) => x.status !== 'done').length
   const colourOf = (id: string | null) => projects.find((p) => p.id === id)?.colour
 
   const toggle = (t: Task) => run(async () => storage.save('tasks', taskRow(toggleTask(t))))
@@ -38,7 +41,7 @@ export function TodayPage() {
           {now.toLocaleDateString('en-GB', { month: 'short' })}
           <br />
           {now.toLocaleDateString('en-GB', { weekday: 'short' })}
-          <em>{runs.length ? `${runs.length} running` : `${events.length + planned.length} planned`}</em>
+          <em>{runs.length ? `${runs.length} running` : `${owedToday} planned`}</em>
         </div>
       </div>
 
@@ -48,7 +51,7 @@ export function TodayPage() {
             <Link className="row link" key={x.id} to={`/experiments/${x.id}`}>
               <Chip colour={colourOf(x.project_id) ?? '#0b0b0b'} label={showCode(x.code)} />
               <span className="grow strong">{x.name}</span>
-              <span className="tag idle">{x.status}</span>
+              <span className={`tag ${x.status === 'done' ? 'ok' : 'idle'}`}>{x.status}</span>
             </Link>
           ))}
           {events.map((e) => (
