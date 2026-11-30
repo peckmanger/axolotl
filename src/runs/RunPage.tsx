@@ -1,7 +1,7 @@
 import { showCode } from '../domain/codes'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { moduleInfo, moduleSummary, type CalculatorModule, type Module, type ChecklistModule, type TableModule, type TimerModule } from '../domain/modules'
+import { moduleSummary, type CalculatorModule, type Module, type ChecklistModule, type TableModule, type TimerModule } from '../domain/modules'
 import { toExperiment } from '../domain/projects'
 import { clock, closeRun, isOpen, newEntry, remaining, snapshotOf, stepsOf, tableValues, timerStart, timerStop, type Entry, type EntryKind, type Run, type RunState } from '../domain/runs'
 import { experimentRow } from '../domain/projects'
@@ -169,14 +169,11 @@ function RunScreen({ run, state, entries }: { run: Run; state: RunState; entries
       ) : (
         <div className="page run-step">
           {step.day && <div className="reader-day">{step.day}</div>}
+          {/* The step says it is a step. What is in it is right underneath,
+              so listing the module types here only crowded the line. */}
           <div className="step-head">
-            <span className="step-big num">{i + 1}</span>
-            <span className="eyebrow">
-              {step.modules.map((m) => (
-                <span key={m.id} className="typelabel">
-                  <TypeMark type={m.type} /> {moduleInfo(m.type).label}
-                </span>
-              ))}
+            <span className="step-big">
+              <small>Step</small> <b className="num">{i + 1}</b>
             </span>
             {done && <span className="tag ok">Done</span>}
           </div>
@@ -226,7 +223,7 @@ function RunScreen({ run, state, entries }: { run: Run; state: RunState; entries
             </div>
           )}
           {open && (
-            <div className="actions" style={{ marginTop: 'auto' }}>
+            <div className="actions run-abandon">
               <button className="linkbtn" onClick={() => finish('abandoned')}>
                 Abandon run
               </button>

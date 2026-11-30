@@ -26,7 +26,7 @@ import { useAction } from '../lib/useAction'
 import { PageHead } from '../pages/Page'
 import { Chip, useExperiments, useProjects } from '../projects/ProjectsPages'
 import { SidePanel, Tabs } from '../shell/SidePanel'
-import { useCanAuthor, useStorage } from '../storage/StorageProvider'
+import { useCanWrite, useStorage } from '../storage/StorageProvider'
 import { useEvents, useTasks } from './usePlan'
 
 // What is planned: the week ahead, the day in front of you, and the to-dos
@@ -38,7 +38,7 @@ const niceLongDay = (day: string) => dateOf(day).toLocaleDateString('en-GB', { w
 
 export function PlanPage() {
   const { storage } = useStorage()
-  const { canAuthor } = useCanAuthor()
+  const { canWrite } = useCanWrite('calendar_events')
   const { busy, error, run } = useAction()
   // The phone is the device you run the day from, so it opens on the day.
   const [view, setView] = useState<'week' | 'day'>(() => (typeof window !== 'undefined' && window.innerWidth < 860 ? 'day' : 'week'))
@@ -69,7 +69,7 @@ export function PlanPage() {
         crumb="Plan"
         title="Calendar & to-dos"
         actions={
-          canAuthor ? (
+          canWrite ? (
             <span className="actions tight" style={{ paddingTop: 0 }}>
               <button className="btn primary" onClick={() => setEditing(newEvent('', day))}>
                 New entry
@@ -109,7 +109,7 @@ export function PlanPage() {
               events={eventsOn(events, d)}
               tasks={sortTasks(tasks.filter((t) => t.due === d))}
               projects={projects}
-              canAuthor={canAuthor}
+              canAuthor={canWrite}
               busy={busy}
               onOpen={setEditing}
               onSkip={skip}
@@ -118,7 +118,7 @@ export function PlanPage() {
           ))}
         </div>
 
-        <TaskList tasks={tasks} projects={projects} canAuthor={canAuthor} />
+        <TaskList tasks={tasks} projects={projects} />
       </div>
 
       {editing && (
@@ -201,8 +201,9 @@ function DayColumn({
   )
 }
 
-function TaskList({ tasks, projects, canAuthor }: { tasks: Task[]; projects: { id: string; colour: string; code: string }[]; canAuthor: boolean }) {
+function TaskList({ tasks, projects }: { tasks: Task[]; projects: { id: string; colour: string; code: string }[] }) {
   const { storage } = useStorage()
+  const { canWrite: canAuthor } = useCanWrite('tasks')
   const { busy, run } = useAction()
   const experiments = useExperiments().live
   const [title, setTitle] = useState('')

@@ -5,7 +5,7 @@ import { dueBy, taskRow, toggleTask, type Task } from '../domain/tasks'
 import { useAction } from '../lib/useAction'
 import { useEvents, useTasks } from '../plan/usePlan'
 import { Chip, useExperiments, useProjects } from '../projects/ProjectsPages'
-import { useCanAuthor, useRecords, useStorage } from '../storage/StorageProvider'
+import { useCanWrite, useRecords, useStorage } from '../storage/StorageProvider'
 import { Empty } from './Page'
 
 // Today is the only page that merges the two halves of planning: what is
@@ -17,7 +17,7 @@ export function TodayPage() {
   const now = new Date()
   const day = todayDay(now)
   const { storage } = useStorage()
-  const { canAuthor } = useCanAuthor()
+  const { canWrite: canAuthor } = useCanWrite('tasks')
   const { busy, run } = useAction()
   const events = eventsOn(useEvents(), day)
   const owed = dueBy(useTasks(), day)
@@ -64,7 +64,7 @@ export function TodayPage() {
               <Empty title="Nothing scheduled">
                 {storage.role === 'master'
                   ? 'Experiments and calendar entries you plan for today show up here.'
-                  : 'Entries you plan on the Mac show up here, and stay available offline.'}
+                  : 'Experiments planned on the Mac show up here. You can add calendar entries and to-dos from here too.'}
               </Empty>
             </div>
           )}

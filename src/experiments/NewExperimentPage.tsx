@@ -26,14 +26,16 @@ export function NewExperimentPage() {
   const events = useEvents()
 
   const tree = useMemo(() => projectTree(projects), [projects])
-  const [project, setProject] = useState(params.get('project') ?? tree[0]?.project.id ?? '')
+  const [project, setProject] = useState(params.get('project') ?? '')
   const [name, setName] = useState('')
   const [date, setDate] = useState(params.get('day') ?? today())
   const [template, setTemplate] = useState('')
   const [intro, setIntro] = useState('')
   const [onCalendar, setOnCalendar] = useState(true)
 
-  const chosen = projects.find((p) => p.id === project)
+  // The list arrives a tick after the page does, so fall back to the first
+  // project rather than leaving the form pointing at nothing.
+  const chosen = projects.find((p) => p.id === project) ?? projects[0]
   const code = chosen ? nextExperimentCode(chosen.code, allExperiments.filter((x) => x.project_id === chosen.id)) : ''
   const dayLabels = useMemo(() => {
     const t = templates.find((t) => t.templateId === template)
@@ -90,7 +92,7 @@ export function NewExperimentPage() {
               <div className="grid2">
                 <div className="field">
                   <label htmlFor="nx-project">Project</label>
-                  <select id="nx-project" className="input" value={project} onChange={(e) => setProject(e.target.value)}>
+                  <select id="nx-project" className="input" value={chosen?.id ?? ''} onChange={(e) => setProject(e.target.value)}>
                     {tree.map(({ project: p, depth }) => (
                       <option key={p.id} value={p.id}>
                         {'— '.repeat(depth)}
