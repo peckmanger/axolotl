@@ -15,6 +15,16 @@ import { Link } from 'react-router-dom'
 // opens in a new tab and carries no referrer.
 
 const TONES = { warning: 'Warning', note: 'Note', tip: 'Tip' } as const
+
+/**
+ * A link target we are willing to follow: inside the app, or plain http(s)
+ * or mailto. Never javascript:, data: or anything else that can run.
+ */
+export function safeHref(href: string): string | null {
+  const value = href.trim()
+  if (value.startsWith('/')) return value
+  return /^(https?:\/\/|mailto:)[^\s]+$/i.test(value) ? value : null
+}
 export type Tone = keyof typeof TONES
 
 export function inlineText(text: string): ReactNode[] {
@@ -33,15 +43,21 @@ export function inlineText(text: string): ReactNode[] {
       const cut = t.indexOf('](')
       const label = t.slice(1, cut)
       const href = t.slice(cut + 2, -1)
+      const safe = safeHref(href)
       out.push(
         href.startsWith('/') ? (
           <Link key={k++} to={href}>
             {label || href}
           </Link>
-        ) : (
-          <a key={k++} href={href} target="_blank" rel="noreferrer noopener">
+        ) : safe ? (
+          <a key={k++} href={safe} target="_blank" rel="noreferrer noopener">
             {label || href}
           </a>
+        ) : (
+          // Anything else — javascript:, data:, a scheme we don't know — is
+          // shown as the text it is. A note can arrive from the folder or
+          // from another device, so it is never trusted to name a link.
+          <span key={k++}>{label || href}</span>
         ),
       )
     } else out.push(<em key={k++}>{t.slice(1, -1)}</em>)

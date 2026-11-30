@@ -28,8 +28,10 @@ function inlineToHtml(escaped: string): string {
     if (i) return `<em>${i}</em>`
     if (c) return `<code>${c}</code>`
     if (h) return `<mark>${h}</mark>`
+    // Only a plain http(s) or mailto target becomes a link; anything that
+    // could run (javascript:, data:) is printed as the text it is.
     const target = String(href)
-    return target.startsWith('http') ? `<a href="${target}">${String(label) || target}</a>` : String(label) || target
+    return /^(https?:\/\/|mailto:)/i.test(target) ? `<a href="${target}">${String(label) || target}</a>` : String(label) || target
   })
 }
 

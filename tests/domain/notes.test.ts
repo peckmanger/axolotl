@@ -1,5 +1,6 @@
 import { applyEdit, TOOLS } from '../../src/notes/Editor'
-import { plainText } from '../../src/notes/RichText'
+import { toPlainText, toPrintHtml } from '../../src/export/render'
+import { plainText, safeHref } from '../../src/notes/RichText'
 import { filterNotes, groupNotes, newNote, noteRow, notePreview, noteTitle, parseNoteTags, sortNotes, toNote } from '../../src/domain/notes'
 
 const note = (p: Parameters<typeof newNote>[0]) => newNote(p, () => `n${Math.random().toString(36).slice(2)}`)
@@ -88,5 +89,23 @@ describe('plain text for an eLN', () => {
     expect(plainText(md)).toBe(
       ['DAY 1', 'Thaw 3D7 at 37 °C.', 'WARNING: Not above 37.', '[x] thawed', '[ ] counted', '----', '1-0-1 Sync', 'protocol (https://example.org/p)'].join('\n'),
     )
+  })
+})
+
+describe('links in a note', () => {
+  it('only follows targets that cannot run', () => {
+    expect(safeHref('https://example.org/p')).toBe('https://example.org/p')
+    expect(safeHref('  mailto:paul@example.org ')).toBe('mailto:paul@example.org')
+    expect(safeHref('/experiments/abc')).toBe('/experiments/abc')
+    for (const bad of ['javascript:alert(1)', 'JaVaScRiPt:alert(1)', 'data:text/html;base64,PHN2Zz4=', 'vbscript:x', 'file:///etc/passwd', 'http://'])
+      expect(safeHref(bad)).toBeNull()
+  })
+
+  it('prints an unsafe one as text in every format', () => {
+    const md = '[click me](javascript:alert(1))'
+    expect(toPlainText({ title: 'n', meta: [], blocks: [{ kind: 'para', text: md }] })).toContain('click me (javascript:alert(1))')
+    const html = toPrintHtml({ title: 'n', meta: [], blocks: [{ kind: 'para', text: md }] })
+    expect(html).not.toContain('<a href="javascript')
+    expect(html).toContain('click me')
   })
 })
