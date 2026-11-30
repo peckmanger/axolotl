@@ -602,9 +602,7 @@ Mac, so only you can change them. Each takes a minute or two. Steps marked
 
 ### 13.1 Merge the update and run its migration (**SQL**)
 
-1. Open
-   <https://github.com/peckmanger/axolotl/compare/main...claude/project-thread-q8nbe4>
-   and click **Create pull request**, then **Create pull request** again.
+1. Open the pull request <https://github.com/peckmanger/axolotl/pull/9>.
 2. Wait for the checks to go green, click **Merge pull request** →
    **Confirm merge**.
 3. Open <https://supabase.com/dashboard>, click your project, then **SQL
