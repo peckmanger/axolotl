@@ -936,6 +936,9 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 /* ------------------------------------------------------------ settings */
 .settings { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 24px; align-items: start; }
 .settings-nav a.tree-item { text-decoration: none; color: inherit; }
+/* `color: inherit` above is more specific than .tree-item.on, so without this
+   the selected part's name is black on black. */
+.settings-nav a.tree-item.on { color: var(--paper); }
 .settings-nav .warn-dot { font-style: normal; color: var(--signal); font-weight: 900; }
 .settings-nav a.tree-item.on .warn-dot { color: var(--signal); }
 .settings-body { display: flex; flex-direction: column; gap: 28px; min-width: 0; max-width: 820px; }
