@@ -184,16 +184,27 @@ export function growthPer48h(curve: GrowthPoint[]): number | null {
   return (b.cumulative / a.cumulative) ** (48 / hours)
 }
 
-/** Where the culture probably is now: the last count, carried forward at the measured rate, divided by any split since. */
-export function projected(log: CultureLog[], now: Date): { value: number; from: string; hours: number } | null {
+/** Past this, carrying a count forward is guesswork, so the last count is shown as it was. */
+export const PROJECT_WITHIN_HOURS = 72
+
+/**
+ * Where the culture probably is now: the last count, carried forward at the
+ * measured rate and divided by any split since. `estimated` is false when
+ * the count is so recent, or so old, that it is shown as it was read.
+ */
+export function projected(log: CultureLog[], now: Date): { value: number; from: string; hours: number; estimated: boolean } | null {
   const curve = growthCurve(log)
   const last = curve[curve.length - 1]
   if (!last) return null
   const rate = growthPer48h(curve)
   const hours = (now.getTime() - Date.parse(last.at)) / 3_600_000
   const splitAfter = log.filter((e) => e.kind === 'split' && e.at > last.at && e.split_factor).reduce((f, e) => f * (e.split_factor ?? 1), 1)
-  const grown = rate && hours > 0 ? last.parasitaemia * rate ** (hours / 48) : last.parasitaemia
-  return { value: grown / splitAfter, from: last.at, hours }
+  const canProject = !!rate && hours > 0 && hours <= PROJECT_WITHIN_HOURS
+  const grown = canProject ? last.parasitaemia * rate ** (hours / 48) : last.parasitaemia
+  // A culture cannot be more than wholly infected: past that the estimate
+  // has outrun the biology and a number like 150 % would be nonsense.
+  const value = Math.min(grown / splitAfter, 100)
+  return { value, from: last.at, hours, estimated: canProject && value !== last.parasitaemia / splitAfter }
 }
 
 // ------------------------------------------------------------------ split

@@ -120,6 +120,17 @@ describe('growth', () => {
     expect(afterSplit!.value).toBeCloseTo(now!.value / 8, 6)
   })
 
+  it('never reports more than a wholly infected culture, and stops guessing after three days', () => {
+    const fast = [
+      newLog('l', 'count', { parasitaemia: 1 }, new Date(AT('2026-11-20'))),
+      newLog('l', 'count', { parasitaemia: 20 }, new Date(AT('2026-11-22'))),
+    ]
+    expect(projected(fast, new Date(AT('2026-11-24')))!.value).toBe(100)
+    const stale = projected(fast, new Date(AT('2026-11-30')))!
+    expect(stale.estimated).toBe(false)
+    expect(stale.value).toBe(20)
+  })
+
   it('has nothing to project with no counts', () => {
     expect(projected([], new Date())).toBeNull()
   })

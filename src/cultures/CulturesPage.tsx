@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   alertText,
   daysIn,
+  PROJECT_WITHIN_HOURS,
   growthCurve,
   growthPer48h,
   logOf,
@@ -131,7 +132,7 @@ export function CulturesPage() {
                   </div>
                   <div className="culture-now">{now ? pc(now.value) : '—'}</div>
                   <small>
-                    {now ? (now.hours < 3 ? 'counted just now' : `estimated, counted ${Math.round(now.hours)} h ago`) : 'no count yet'}
+                    {now ? (now.estimated ? `estimated, counted ${Math.round(now.hours)} h ago` : `counted ${now.hours < 3 ? 'just now' : `${Math.round(now.hours)} h ago`}`) : 'no count yet'}
                     {line.strain ? ` · ${line.strain}` : ''}
                   </small>
                   <div className="culture-tags">
@@ -236,7 +237,13 @@ export function CulturePage() {
         <div className="culture-head">
           <div className="culture-big">
             <span className="num big">{now ? pc(now.value) : '—'}</span>
-            <small>{now ? (now.hours < 3 ? 'counted just now' : `estimated from the count ${Math.round(now.hours)} h ago`) : 'no count logged yet'}</small>
+            <small>
+              {now
+                ? now.estimated
+                  ? `estimated from the count ${Math.round(now.hours)} h ago`
+                  : `counted ${now.hours < 3 ? 'just now' : `${Math.round(now.hours)} h ago`}${now.hours > PROJECT_WITHIN_HOURS ? ', too long ago to carry forward' : ''}`
+                : 'no count logged yet'}
+            </small>
           </div>
           <dl className="kv">
             <dt>Day in culture</dt>
@@ -397,14 +404,19 @@ export function CulturePage() {
   )
 }
 
+/** A field id from its label, so every input here has a label of its own. */
+const fieldId = (label: string) => `cf-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
+
 function Num({ label, value, onChange, unit, step }: { label: string; value: number | null; onChange: (v: number | null) => void; unit?: string; step?: string }) {
+  const id = fieldId(label)
   return (
     <div className="field">
-      <label>
+      <label htmlFor={id}>
         {label}
         {unit ? ` (${unit})` : ''}
       </label>
       <input
+        id={id}
         className="input"
         type="number"
         step={step ?? 'any'}
@@ -416,10 +428,11 @@ function Num({ label, value, onChange, unit, step }: { label: string; value: num
 }
 
 function Text({ label, value, onChange, type = 'text' }: { label: string; value: string | null; onChange: (v: string | null) => void; type?: string }) {
+  const id = fieldId(label)
   return (
     <div className="field">
-      <label>{label}</label>
-      <input className="input" type={type} value={value ?? ''} onChange={(e) => onChange(e.target.value || null)} />
+      <label htmlFor={id}>{label}</label>
+      <input id={id} className="input" type={type} value={value ?? ''} onChange={(e) => onChange(e.target.value || null)} />
     </div>
   )
 }

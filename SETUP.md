@@ -744,3 +744,204 @@ iCloud syncs mistakes too, so keep an independent copy.
   the API, and any table added later stays closed until a migration opens it.
 - **Deploy** stops if a shipped dependency has a known high-severity
   vulnerability.
+
+---
+
+## Part 14 · Notifications that arrive when Axolotl is closed
+
+Timers already ring while Axolotl is open. This part lets the server send
+them, so a timer that ends while you are at the bench, or your morning
+summary, arrives anyway.
+
+It is four steps: run the migrations, put three secrets into Supabase,
+deploy the push function, and start the scheduler. Twenty minutes, once.
+
+You need the Supabase dashboard open at your project
+(<https://supabase.com/dashboard>), and the Terminal in your Axolotl folder
+for 14.1 and 14.3.
+
+### 14.1 Make the keys
+
+1. Open Terminal and go to the project folder (the one with `package.json`):
+
+   ```
+   cd ~/axolotl
+   git pull
+   npm install
+   npm run vapid
+   ```
+
+2. It prints two lines, `VAPID_PUBLIC_KEY=…` and `VAPID_PRIVATE_KEY=…`.
+   Leave the window open; you paste them in the next step. They are the
+   proof that notifications came from your Axolotl and nobody else's, so do
+   not put them anywhere public.
+
+### 14.2 Put the secrets into Supabase
+
+1. In the dashboard, click your project → **Edge Functions** in the left
+   sidebar → the **Secrets** tab (older layouts: **Project Settings** →
+   **Edge Functions** → **Add new secret**).
+2. Click **Add new secret** and add these three, one at a time. The name on
+   the left, the value on the right:
+
+   | Name | Value |
+   | --- | --- |
+   | `VAPID_PUBLIC_KEY` | the long line after `VAPID_PUBLIC_KEY=` |
+   | `VAPID_PRIVATE_KEY` | the shorter line after `VAPID_PRIVATE_KEY=` |
+   | `VAPID_SUBJECT` | `mailto:` and your email, e.g. `mailto:paul@example.org` |
+
+   Paste each value with no spaces and no quotation marks.
+3. Click **Save**. Now you can close the Terminal window with the keys in it.
+
+### 14.3 Deploy the push function
+
+Back in Terminal, in the same folder. Replace `<project-ref>` with the part
+of your project address before `.supabase.co` (Project Settings → Data API
+→ Project URL):
+
+```
+npx supabase login
+npx supabase functions deploy push --no-verify-jwt --use-api --project-ref <project-ref>
+```
+
+`--no-verify-jwt` is deliberate: the scheduler is not a signed-in person, so
+the function checks who is calling for itself — a shared secret for the
+scheduler, your own session for anything else.
+
+It should finish with *Deployed Functions on project …*. In the dashboard,
+**Edge Functions** now lists `push` beside `redeem-recovery-code`.
+
+### 14.4 Run the two migrations (**SQL**)
+
+1. Dashboard → **SQL Editor** → **+ New query**.
+2. On github.com open
+   `supabase/migrations/20261201090000_notifications.sql`, click the **Copy
+   raw file** icon (two overlapping squares, top right of the file), paste
+   it into the query box, click **Run**. Expect *Success. No rows returned*.
+3. **+ New query** again, and do the same with
+   `supabase/migrations/20261201100000_cultures.sql` (that one is Part 15,
+   the culture tracker; run it now while you are here).
+4. **+ New query** once more. Paste this, with your own project address
+   between the quotation marks, and click **Run**:
+
+   ```sql
+   select public.axolotl_push_setup('https://<project-ref>.supabase.co');
+   ```
+
+   It answers *Axolotl push is scheduled. Timers are checked every 10
+   seconds, summaries every 15 minutes.* If it complains about the address,
+   copy the **Project URL** from **Project Settings** → **Data API** and
+   paste that exactly, with no slash at the end.
+
+   This also makes a random secret that the scheduler shows the push
+   function, so nobody else can set your notifications off. It is kept in
+   Supabase's vault; you never see it or need it.
+
+### 14.5 Turn them on, on each device
+
+On **the Mac or the PC**, in Chrome or Edge:
+
+1. Open Axolotl → **Settings** → **Notifications**.
+2. Click **Turn on notifications**. The browser asks; click **Allow**.
+3. Click **Send a test**. A notification should appear within a few seconds.
+4. Tick what this device should get. A computer is usually timers and the
+   morning summary; leave the culture reminders to the phone if you prefer.
+
+On **the iPhone** there is one extra step, and it is the one everybody
+misses: notifications only work for Axolotl **added to the Home Screen**.
+
+1. Open <https://peckmanger.github.io/axolotl/> in **Safari** (not Chrome).
+2. Tap the **Share** button (the square with the arrow) → scroll down →
+   **Add to Home Screen** → **Add**.
+3. Open Axolotl **from the new Home Screen icon**, sign in, then
+   **Settings** → **Notifications** → **Turn on notifications** → **Allow**
+   → **Send a test**.
+4. Needs iOS 16.4 or later. If **Turn on notifications** is greyed out,
+   you are in Safari rather than the Home Screen app.
+
+### 14.6 If a test does not arrive
+
+- **"The server is not set up for push yet"**: 14.2 or 14.3 has not taken.
+  Check the three secrets are spelled exactly as above, then deploy again.
+- **"Notifications are blocked"**: the browser is refusing before Axolotl
+  is asked. Mac: click the icon left of the address (or ⋯ → **App info**) →
+  **Notifications** → **Allow**, and System Settings → **Notifications** →
+  **Google Chrome**. Windows: the same menu, plus **Settings** → **System**
+  → **Notifications**, and turn **Do not disturb** / **Focus assist** off.
+  iPhone: **Settings** → **Notifications** → **Axolotl**.
+- **The test works but a timer does not**: the timer has to be started
+  while you are signed in and online, so the server knows about it. Check
+  **Settings** → **Sync** says *Online*.
+- **Nothing at all, on any device**: dashboard → **Edge Functions** →
+  `push` → **Logs**, and **Integrations** → **Cron** → `axolotl-push-timers`
+  for its last runs. Copy anything red into the project chat.
+
+### What arrives, and what cannot
+
+- **A timer ending** arrives within about ten seconds of the time it ends.
+- **A morning summary** (to-dos due or overdue, cultures that need
+  something) arrives once a day at the time you chose, and only when there
+  is something to say.
+- **An evening check** names any run still open, so nothing is left
+  running overnight by mistake.
+- **A counting-down timer on the lock screen** is not possible for a web
+  app: iPhone Live Activities are for native apps only. What you get is the
+  notification at zero, a number on the app icon, and the live countdown
+  whenever Axolotl is open. If the lock-screen countdown ever matters more
+  than everything else, that is the one feature that would justify
+  wrapping Axolotl as a native app.
+
+---
+
+## Part 15 · Axolotl on Windows
+
+Axolotl runs the same on a Windows PC as on a Mac: same app, same folder,
+same account. Only the words around it change — File Explorer instead of
+Finder, OneDrive instead of iCloud Drive, Ctrl instead of ⌘ — and the app
+now says whichever is right for the computer you are on.
+
+### 15.1 Install it
+
+1. Open **Chrome** or **Edge** (both work; Firefox has no folder access).
+2. Go to <https://peckmanger.github.io/axolotl/>.
+3. Chrome: ⋮ (top right) → **Cast, save and share** → **Install page as
+   app…** → **Install**.
+   Edge: ⋯ (top right) → **Apps** → **Install this site as an app** →
+   **Install**.
+4. It appears in the Start menu. Right-click it → **Pin to taskbar** if you
+   want it beside your other apps. Right-clicking the taskbar icon also
+   lists Today, Calendar, Cultures and Calculators.
+
+### 15.2 Choose the folder
+
+1. In Axolotl: **Settings** → **Storage** → **Choose folder**.
+2. Make a folder that holds nothing but the lab book, for example
+   `OneDrive\Documents\Axolotl`, and pick that. Never pick Documents,
+   Desktop, Downloads or the top of OneDrive.
+3. Windows asks *Let site edit files?* → **Edit files**. Axolotl only ever
+   touches its own subfolders and `.json` files inside them.
+4. If you use OneDrive: in **File Explorer**, right-click the Axolotl
+   folder → **Always keep on this device**. Otherwise OneDrive may leave
+   files "online only", and Axolotl cannot read one of those while the PC
+   is offline. It says so in Settings rather than treating the file as
+   deleted.
+
+### 15.3 What is different on Windows
+
+- **Earlier versions** of a file are in the hidden `.labcompanion\history`
+  folder. In File Explorer: **View** → **Show** → **Hidden items**.
+- **Sync copies.** When two computers change the same entry at the same
+  moment, OneDrive keeps both and names one `…-DESKTOP-1AB2C3D.json`.
+  Axolotl never reads those, and lists them in **Settings** → **Storage**
+  so you can copy anything you need across and delete the copy.
+- **Keyboard:** the shortcuts in the note editor are **Ctrl+B**,
+  **Ctrl+I**, **Ctrl+K** (⌘ on a Mac).
+- **The phone stays an iPhone.** Nothing about Windows changes that half.
+
+### 15.4 Using both a Mac and a PC
+
+Point both at the same folder in the same cloud drive and they share one
+lab book: whichever computer you are sitting at, Axolotl publishes to
+Supabase and your phone sees it. Two computers can even edit at once — the
+app keeps both versions rather than losing one, and tells you where the
+other copy is.

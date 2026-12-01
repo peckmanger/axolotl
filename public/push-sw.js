@@ -28,12 +28,14 @@ self.addEventListener('push', (event) => {
     data: { url: typeof data.url === 'string' && data.url.startsWith('/') ? data.url : '/' },
   }
   event.waitUntil(
-    Promise.all([
-      self.registration.showNotification(title, options),
-      self.registration.getNotifications().then((shown) => {
-        if ('setAppBadge' in self.navigator) return self.navigator.setAppBadge(shown.length + 1).catch(() => undefined)
-      }),
-    ]),
+    (async () => {
+      await self.registration.showNotification(title, options)
+      if (!('setAppBadge' in self.navigator)) return
+      // The badge is how many notifications are waiting, counted after this
+      // one is up. At least one, because this one just arrived.
+      const shown = await self.registration.getNotifications()
+      await self.navigator.setAppBadge(Math.max(shown.length, 1)).catch(() => undefined)
+    })(),
   )
 })
 
