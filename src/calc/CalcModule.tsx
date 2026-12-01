@@ -11,16 +11,31 @@ const labelOf = (m: CalculatorModule) => CALC_KINDS.find((c) => c.id === m.calc)
  * The button that opens the calculator in a tab of its own, and takes the
  * answer back when you press "Use these numbers".
  */
-export function OpenCalculator({ m, runId, onResult, label = 'Open calculator' }: { m: CalculatorModule; runId?: string; onResult: (r: CalcSaved) => void; label?: string }) {
+export function OpenCalculator({
+  m,
+  runId,
+  target: given,
+  onResult,
+  label = 'Open calculator',
+  className = 'btn',
+}: {
+  m: CalculatorModule
+  runId?: string
+  /** Who the answer goes to, when it is neither the module itself nor a run. */
+  target?: string
+  onResult: (r: CalcSaved) => void
+  label?: string
+  className?: string
+}) {
   const openTab = useOpenTab()
-  const target = calcTarget(m.id, runId)
+  const target = given ?? calcTarget(m.id, runId)
 
   useEffect(() => onCalcAnswer(target, (a) => onResult(a as CalcSaved)), [target, onResult])
 
   return (
     <button
       type="button"
-      className="btn"
+      className={className}
       onClick={() => openTab(calcUrl(m.calc, target, m.title?.trim() || labelOf(m), (m.result?.inputs ?? m.inputs) as Values), labelOf(m))}
     >
       {label}

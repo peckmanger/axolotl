@@ -60,8 +60,8 @@ export class MemoryRemote implements RemoteStore {
 
   async purge(kind: Kind, id: string): Promise<void> {
     this.check()
-    // The server only lets a project or an experiment go for good.
-    if (kind !== 'projects' && kind !== 'experiments') throw new RemoteError(`${kind} cannot be deleted`, false)
+    // The server only lets a project, an experiment or a protocol version go for good.
+    if (kind !== 'projects' && kind !== 'experiments' && kind !== 'protocol_versions') throw new RemoteError(`${kind} cannot be deleted`, false)
     this.table(kind).delete(id)
   }
 

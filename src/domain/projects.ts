@@ -3,6 +3,7 @@
 
 export { compareCodes, nextExperimentCode, nextProjectCode, showCode, storeCode } from './codes'
 import { compareCodes } from './codes'
+import { CALC_KINDS, type CalcKind, type CalcSaved } from './modules'
 
 export type ProjectStatus = 'active' | 'paused' | 'done'
 export type ExperimentStatus = 'planned' | 'running' | 'done' | 'cancelled'
@@ -37,6 +38,23 @@ export interface ExperimentSettings {
   remindDaysBefore?: number
   /** Anything about the setup that is not covered above. */
   setupNotes?: string
+  /**
+   * Calculations changed or added for this experiment. They are deviations
+   * from the protocol: the protocol itself is never touched, and a run started
+   * from the experiment records each one in its lab book entry.
+   */
+  calcs?: ExperimentCalc[]
+}
+
+export interface ExperimentCalc {
+  id: string
+  /** The protocol's calculator module this replaces; null for one added here. */
+  moduleId: string | null
+  calc: CalcKind
+  title: string
+  result: CalcSaved | null
+  /** Why it differs from the protocol. Optional. */
+  why?: string
 }
 
 export interface Experiment {
@@ -99,7 +117,40 @@ export function toSettings(raw: unknown): ExperimentSettings {
   const r = Number(d.remindDaysBefore)
   if (Number.isFinite(r) && r > 0) out.remindDaysBefore = Math.min(60, Math.floor(r))
   if (d.setupNotes) out.setupNotes = String(d.setupNotes)
+  if (Array.isArray(d.calcs)) {
+    const calcs = d.calcs.map(toExperimentCalc).filter((c): c is ExperimentCalc => c !== null)
+    if (calcs.length) out.calcs = calcs
+  }
   return out
+}
+
+function toExperimentCalc(raw: unknown): ExperimentCalc | null {
+  if (!raw || typeof raw !== 'object') return null
+  const d = raw as Record<string, unknown>
+  const calc = String(d.calc ?? '')
+  if (!d.id || !CALC_KINDS.some((k) => k.id === calc)) return null
+  const r = d.result as CalcSaved | null | undefined
+  return {
+    id: String(d.id),
+    moduleId: d.moduleId ? String(d.moduleId) : null,
+    calc: calc as CalcKind,
+    title: String(d.title ?? '') || CALC_KINDS.find((k) => k.id === calc)!.label,
+    result: r && typeof r === 'object' && typeof r.summary === 'string' && Array.isArray(r.rows) ? r : null,
+    ...(d.why ? { why: String(d.why) } : {}),
+  }
+}
+
+/** Puts one calculation in, replacing any with the same id. */
+export function setExperimentCalc(s: ExperimentSettings, c: ExperimentCalc): ExperimentSettings {
+  const list = s.calcs ?? []
+  const at = list.findIndex((x) => x.id === c.id)
+  return { ...s, calcs: at < 0 ? [...list, c] : list.map((x, i) => (i === at ? c : x)) }
+}
+
+export function removeExperimentCalc(s: ExperimentSettings, id: string): ExperimentSettings {
+  const calcs = (s.calcs ?? []).filter((x) => x.id !== id)
+  const { calcs: _drop, ...rest } = s
+  return calcs.length ? { ...rest, calcs } : rest
 }
 
 /** A project and every sub-project under it, at any depth. */

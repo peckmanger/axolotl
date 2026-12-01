@@ -1,5 +1,6 @@
 import { groupSteps, type CalcSaved, type Module, type TableModule } from './modules'
 import { toVersion, versionRow, type ProtocolVersion } from './protocols'
+import type { ExperimentCalc } from './projects'
 
 // A run is one execution of a locked protocol version.
 //
@@ -220,4 +221,38 @@ export function clock(ms: number): string {
 
 export function remaining(t: TimerState, now: number): number {
   return Date.parse(t.endsAt) - now
+}
+
+// ------------------------------------------------------------------ experiment calculations
+
+/** Step id under which a calculation added for an experiment (not in the protocol) is logged. */
+export const extraCalcStep = (id: string) => `extra:${id}`
+
+/**
+ * The entries a run starts with when its experiment changed or added
+ * calculations. Each one is logged twice: as the value, so the step shows the
+ * experiment's numbers, and as a deviation, so the lab book says plainly that
+ * the run did not follow the protocol's numbers and why.
+ */
+export function experimentCalcEntries(run: Run, calcs: ExperimentCalc[], now = new Date()): Entry[] {
+  const steps = stepsOf(snapshotOf(run))
+  const out: Entry[] = []
+  let t = now.getTime()
+  const at = () => new Date(t++)
+  for (const c of calcs) {
+    if (!c.result) continue
+    const inProtocol = c.moduleId ? stepOfModule(steps, c.moduleId) : undefined
+    const valueStep = inProtocol ? c.moduleId! : extraCalcStep(c.id)
+    out.push(newEntry(run, 'value', valueStep, { kind: 'calc', result: { ...c.result, from: 'experiment', title: c.title } }, at()))
+    const what = inProtocol ? `${c.title} adjusted for this experiment` : `${c.title} added for this experiment`
+    out.push(newEntry(run, 'deviation', inProtocol?.key ?? null, { text: `${what}: ${c.result.summary}${c.why?.trim() ? ` (${c.why.trim()})` : ''}` }, at()))
+  }
+  return out
+}
+
+/** Calculations added for the experiment (not in the protocol), as the run recorded them. */
+export function extraCalcs(state: RunState): (CalcSaved & { title?: string })[] {
+  return Object.entries(state.calcs)
+    .filter(([k]) => k.startsWith('extra:'))
+    .map(([, v]) => v)
 }

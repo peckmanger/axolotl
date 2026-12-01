@@ -27,6 +27,8 @@ interface TabsApi {
   /** Opens in a new tab only if that path is not already open. */
   revealTab: (path: string, title?: string) => void
   closeTab: (id: string) => void
+  /** Closes every tab but this one, and goes to it. */
+  closeOthers: (id: string) => void
   /** Renames the active tab. Pages call this through `useTabTitle`. */
   setTitle: (title: string) => void
   select: (id: string) => void
@@ -132,6 +134,12 @@ export function TabsProvider({ children }: { children: ReactNode }) {
         setState({ tabs, activeId: next.id })
         go(next.path)
       },
+      closeOthers(id) {
+        const keep = state.tabs.find((t) => t.id === id)
+        if (!keep) return
+        setState({ tabs: [keep], activeId: keep.id })
+        if (id !== state.activeId) go(keep.path)
+      },
       setTitle(title) {
         setState((s) => (s.tabs.find((t) => t.id === s.activeId)?.title === title ? s : { ...s, tabs: s.tabs.map((t) => (t.id === s.activeId ? { ...t, title } : t)) }))
       },
@@ -192,7 +200,7 @@ export function TabStrip() {
   return (
     <div className="tabstrip" role="tablist" aria-label="Open tabs">
       {tabs.map((t) => (
-        <div key={t.id} className={`tabstrip-tab${t.id === activeId ? ' on' : ''}`}>
+        <div key={t.id} className={`tabstrip-tab${t.id === activeId ? ' on' : ''}`} data-tab-id={t.id}>
           <button role="tab" aria-selected={t.id === activeId} onClick={() => select(t.id)} title={t.title}>
             {t.title}
           </button>

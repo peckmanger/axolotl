@@ -4,7 +4,7 @@ import { useCallback, useSyncExternalStore } from 'react'
 // you work at and the phone you run from care about different things, and a
 // pin is a convenience, not a record of the science.
 
-export type PinKind = 'project' | 'experiment'
+export type PinKind = 'project' | 'experiment' | 'protocol' | 'note'
 export interface Pin {
   kind: PinKind
   id: string
@@ -63,4 +63,12 @@ export function usePin(kind: PinKind, id: string): [boolean, () => void] {
   const all = usePins()
   const toggle = useCallback(() => togglePin(kind, id), [kind, id])
   return [all.some((p) => p.kind === kind && p.id === id), toggle]
+}
+
+/** What a path inside the app can be pinned as, if anything. */
+export function pinOfPath(path: string): Pin | null {
+  const m = /^\/(projects|experiments|protocols|notes)\/([^/?#]+)\/?(?:[?#].*)?$/.exec(path)
+  if (!m || m[2] === 'new') return null
+  const kind = ({ projects: 'project', experiments: 'experiment', protocols: 'protocol', notes: 'note' } as const)[m[1] as 'projects']
+  return { kind, id: decodeURIComponent(m[2]) }
 }

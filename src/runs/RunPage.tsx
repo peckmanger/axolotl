@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { moduleSummary, type CalculatorModule, type Module, type ChecklistModule, type TableModule, type TimerModule } from '../domain/modules'
 import { toExperiment } from '../domain/projects'
-import { clock, closeRun, isOpen, newEntry, remaining, snapshotOf, stepsOf, tableValues, timerStart, timerStop, type Entry, type EntryKind, type Run, type RunState } from '../domain/runs'
+import { clock, closeRun, extraCalcs, isOpen, newEntry, remaining, snapshotOf, stepsOf, tableValues, timerStart, timerStop, type Entry, type EntryKind, type Run, type RunState } from '../domain/runs'
 import { experimentRow } from '../domain/projects'
 import { runDoc } from '../export/document'
 import { ExportButton } from '../export/ExportPanel'
@@ -183,6 +183,20 @@ function RunScreen({ run, state, entries }: { run: Run; state: RunState; entries
             </section>
           ))}
 
+          {extraCalcs(state).length > 0 && (
+            <details className="xextras">
+              <summary>
+                Calculations added for this experiment <span className="num muted">({extraCalcs(state).length})</span>
+              </summary>
+              {extraCalcs(state).map((r, n) => (
+                <section key={n} className="run-module">
+                  {r.title && <h3 className="mtitle">{r.title}</h3>}
+                  <CalcResultView result={r} calc={r.calc} />
+                </section>
+              ))}
+            </details>
+          )}
+
           {stepNotes.length > 0 && (
             <ul className="notes">
               {stepNotes.map((n) => (
@@ -293,7 +307,8 @@ function RunCalculator({ m, run, state, open, log }: { m: CalculatorModule; run:
     <div className="stack-s">
       <CalcResultView result={result} calc={m.calc} />
       {m.note && <p className="muted">{m.note}</p>}
-      {fromRun && <p className="hint">Worked out during this run.</p>}
+      {fromRun && result?.from === 'experiment' && <p className="hint"><span className="tag warn">Deviation</span> Adjusted for this experiment, not the protocol&rsquo;s numbers.</p>}
+      {fromRun && result?.from !== 'experiment' && <p className="hint">Worked out during this run.</p>}
       {open && (
         <div className="actions tight">
           <OpenCalculator
