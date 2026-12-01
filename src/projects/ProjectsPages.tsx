@@ -1,3 +1,4 @@
+import { COMPUTER } from '../lib/platform'
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { SWATCHES } from '../domain/modules'
@@ -151,7 +152,7 @@ export function ProjectsPage() {
           <Empty title="No projects yet">
             {storage.role === 'master'
               ? 'Create a project, then sub-projects and experiments inside it. Codes are handed out for you: project 1, sub-project 1.1, experiments 1.1-1, 1.1-2.'
-              : 'Projects you create on the Mac appear here.'}
+              : `Projects you create on the ${COMPUTER} appear here.`}
           </Empty>
         ) : (
           <section className="section rule-top" aria-label="Projects">

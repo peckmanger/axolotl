@@ -179,7 +179,7 @@ export function toPrintHtml(doc: ExportDoc): string {
   .note { border-left: 3px solid #0b0b0b; padding: 3px 8px; background: #f6f6f6; break-inside: avoid; }
   .note.warning { border-color: #ff5000; background: #fff4ee; }
   mark { background: #ffe9dd; }
-  code { font-family: ui-monospace, Menlo, monospace; font-size: 9.5pt; }
+  code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 9.5pt; }
   a { color: inherit; }
   hr { border: 0; border-top: 1px solid #ccc; margin: 12px 0; }
   footer { margin-top: 18px; padding-top: 6px; border-top: 1px solid #ccc; color: #888; font-size: 8.5pt; }

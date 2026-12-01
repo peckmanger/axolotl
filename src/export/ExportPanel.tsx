@@ -1,3 +1,4 @@
+import { PLATFORM } from '../lib/platform'
 import { useMemo, useState } from 'react'
 import { SidePanel, Tabs } from '../shell/SidePanel'
 import type { ExportDoc } from './document'
@@ -8,7 +9,9 @@ import { fileName, FORMATS, renderAs, type FormatId } from './render'
 // dialogue for an A4 PDF. The text is on screen before you commit to it.
 
 function download(text: string, name: string, mime: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: `${mime};charset=utf-8` }))
+  // Windows tools (Notepad before 2018, some instrument PCs) expect CRLF line ends in a .txt.
+  const body = PLATFORM.os === 'windows' && mime === 'text/plain' ? text.replace(/\r?\n/g, '\r\n') : text
+  const url = URL.createObjectURL(new Blob([body], { type: `${mime};charset=utf-8` }))
   const a = document.createElement('a')
   a.href = url
   a.download = name

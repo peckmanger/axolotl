@@ -1,5 +1,5 @@
 import type { LocalCache, LocalRecord } from './cache'
-import { BadPathError, type FolderStore } from './folder/folderStore'
+import { BadPathError, FolderUnavailableError, isSafeName, type FolderStore } from './folder/folderStore'
 import { RULES, stripServerColumns, type Kind, type Row } from './kinds'
 import { sha256, stableStringify } from './stable'
 
@@ -46,6 +46,20 @@ export interface HeldDeletes {
   items: { kind: Kind; id: string }[]
 }
 
+const UUID_PREFIX = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(.+)$/i
+
+/** The record id a cloud drive's conflict copy belongs to, or null if the name is not such a copy. */
+export function syncCopyOf(fileName: string): string | null {
+  const stem = fileName.replace(/\.json$/i, '')
+  const m = UUID_PREFIX.exec(stem)
+  return m && !m[2].startsWith('.conflict-') ? m[1] : null
+}
+
+/** Reading a file failed because it is only in the cloud (OneDrive "online-only", offline), not because the folder is gone. */
+function couldNotRead(e: unknown) {
+  return !(e instanceof FolderUnavailableError) && !(e instanceof BadPathError)
+}
+
 const FOLDER_AUTHORED = (Object.keys(RULES) as Kind[]).filter((k) => RULES[k].folderAuthored)
 
 export interface ImportReport {
@@ -54,6 +68,13 @@ export interface ImportReport {
   conflicts: string[]
   problems: string[]
   notDownloaded: string[]
+  /**
+   * Copies a cloud drive made when two devices changed the same file at once
+   * ("<id> 2.json" from iCloud, "<id>-DESKTOP-1AB2C3D.json" from OneDrive,
+   * "<id> (conflicted copy).json" from Dropbox). Never imported; listed so
+   * you can merge and delete them.
+   */
+  syncCopies: string[]
   /** Files that vanished from the folder but were held back, because there were too many at once. */
   held: number
 }
@@ -102,7 +123,7 @@ export class FolderMirror {
 
   /** Reads every authored file; anything new or changed is saved to the cache and queued for sync. */
   async importFromFolder(): Promise<ImportReport> {
-    const report: ImportReport = { imported: 0, removed: 0, conflicts: [], problems: [], notDownloaded: [], held: 0 }
+    const report: ImportReport = { imported: 0, removed: 0, conflicts: [], problems: [], notDownloaded: [], syncCopies: [], held: 0 }
     const gone: { kind: Kind; id: string }[] = []
     for (const kind of FOLDER_AUTHORED) {
       const dir = FOLDER_DIRS[kind]
@@ -113,7 +134,26 @@ export class FolderMirror {
       for (const name of files) {
         if (!name.endsWith('.json') || name.includes('.conflict-')) continue
         const path = `${dir}/${name}`
-        const text = (await this.folder.readText(path))!
+        const copyOf = syncCopyOf(name)
+        if (copyOf) {
+          report.syncCopies.push(path)
+          continue
+        }
+        if (!isSafeName(name)) {
+          report.problems.push(`${path}: Axolotl only reads files named <id>.json`)
+          continue
+        }
+        let text: string
+        try {
+          text = (await this.folder.readText(path)) ?? ''
+        } catch (e) {
+          if (!couldNotRead(e)) throw e
+          // OneDrive "online-only" files are fetched when read; offline that
+          // fails. Treat it like an iCloud placeholder: not here yet, not gone.
+          report.notDownloaded.push(path)
+          seen.add(name.replace(/\.json$/, ''))
+          continue
+        }
         const hash = await sha256(text)
         let row: Row
         try {

@@ -1,3 +1,4 @@
+import { COMPUTER } from '../lib/platform'
 import { formatDuration, plateWells, wellCounts, type Module, type PlateModule } from '../domain/modules'
 import { showCode, type Experiment, type Project } from '../domain/projects'
 import type { ProtocolVersion } from '../domain/protocols'
@@ -313,7 +314,7 @@ export function experimentDoc({ experiment: x, project, protocol, runs = [], att
       columns: ['File', 'What it is'],
       rows: attachments.map((a) => [a.name, a.caption || a.kind || '']),
     })
-    blocks.push({ kind: 'para', text: 'The files themselves are in the lab book folder on the Mac, next to this experiment.' })
+    blocks.push({ kind: 'para', text: `The files themselves are in the lab book folder on the ${COMPUTER}, next to this experiment.` })
   }
 
   return {

@@ -1,3 +1,4 @@
+import { COMPUTER, PLATFORM } from '../lib/platform'
 import { useEffect, useState } from 'react'
 import { useAuth } from '../auth/AuthProvider'
 import { useStorage } from '../storage/StorageProvider'
@@ -9,7 +10,7 @@ import { PurgeProject } from '../projects/PurgeProject'
 import { PageHead } from './Page'
 
 const THEMES: { id: Theme; label: string }[] = [
-  { id: 'system', label: 'Follow the Mac' },
+  { id: 'system', label: 'Follow the system' },
   { id: 'light', label: 'Light' },
   { id: 'dark', label: 'Dark' },
 ]
@@ -58,11 +59,11 @@ function folderText(s: FolderStatus): { tag: string; cls: string; text: string }
     case 'missing':
       return { tag: 'Not found', cls: 'warn', text: `${s.name} was moved, renamed or deleted. Choose it again.` }
     case 'mismatch':
-      return { tag: 'Check folder', cls: 'warn', text: `${s.name} is not the folder this Mac was using.` }
+      return { tag: 'Check folder', cls: 'warn', text: `${s.name} is not the folder this ${COMPUTER} was using.` }
     case 'not_connected':
-      return { tag: 'Not connected', cls: 'warn', text: 'No folder chosen yet. Pick a folder in iCloud Drive.' }
+      return { tag: 'Not connected', cls: 'warn', text: `No folder chosen yet. Pick ${PLATFORM.suggestedFolder}.` }
     case 'unsupported':
-      return { tag: 'Run-time view', cls: 'idle', text: 'This device shows what your Mac publishes and logs runs. Folder access needs Chrome or Edge on a Mac.' }
+      return { tag: 'Run-time view', cls: 'idle', text: `This device shows what your ${COMPUTER} publishes and logs runs. Folder access needs Chrome or Edge on a Mac or Windows PC.` }
   }
 }
 
@@ -107,7 +108,7 @@ export function SettingsPage() {
           <h2 className="h2" id="s-storage">Storage</h2>
           <dl className="kv">
             <dt>This device</dt>
-            <dd>{storage.role === 'master' ? 'Mac · folder is the master copy' : 'Phone · run-time view'}</dd>
+            <dd>{storage.role === 'master' ? `${COMPUTER} · folder is the master copy` : 'Phone · run-time view'}</dd>
             <dt>Folder</dt>
             <dd>
               <span className={`tag ${f.cls}`}>{f.tag}</span>
@@ -115,8 +116,18 @@ export function SettingsPage() {
             </dd>
             {storage.lastImport && storage.lastImport.notDownloaded.length > 0 && (
               <>
-                <dt>iCloud</dt>
-                <dd>{storage.lastImport.notDownloaded.length} file(s) are still in iCloud and not on this Mac yet. Open the folder in Finder to download them.</dd>
+                <dt>Not downloaded</dt>
+                <dd>{storage.lastImport.notDownloaded.length} file(s) are still in {PLATFORM.cloud} and not on this {COMPUTER} yet. {PLATFORM.keepDownloaded}</dd>
+              </>
+            )}
+            {storage.lastImport && storage.lastImport.syncCopies.length > 0 && (
+              <>
+                <dt>Sync copies</dt>
+                <dd>
+                  {PLATFORM.cloud} made {storage.lastImport.syncCopies.length === 1 ? 'a copy' : `${storage.lastImport.syncCopies.length} copies`} because two devices changed a file at
+                  the same moment: {storage.lastImport.syncCopies.join(', ')}. Axolotl ignores them. Open each in {PLATFORM.files}, copy anything you need into the original, then
+                  delete the copy.
+                </dd>
               </>
             )}
             {storage.lastImport && storage.lastImport.problems.length > 0 && (
@@ -136,7 +147,7 @@ export function SettingsPage() {
                 <dt>Earlier versions</dt>
                 <dd>
                   Before Axolotl overwrites or deletes a file, it keeps the old version (the last 10 of each file) in the hidden folder .labcompanion/history inside
-                  your lab book folder. In Finder, press ⌘ ⇧ . to show hidden folders.
+                  your lab book folder. {PLATFORM.showHidden}
                 </dd>
               </>
             )}

@@ -1,3 +1,4 @@
+import { COMPUTER } from '../lib/platform'
 import { newRun } from '../domain/runs'
 import { experimentRow, type Experiment } from '../domain/projects'
 import type { ProtocolVersion } from '../domain/protocols'
@@ -9,7 +10,7 @@ import type { Storage } from '../storage/storage'
  * experiment is also marked running (the phone can't edit experiments).
  */
 export async function startRun(storage: Storage, v: ProtocolVersion, experiment: Experiment | null, canAuthor: boolean) {
-  const run = newRun(v, experiment?.id ?? null, { device: storage.role === 'master' ? 'Mac' : 'Phone' })
+  const run = newRun(v, experiment?.id ?? null, { device: storage.role === 'master' ? COMPUTER : 'Phone' })
   await storage.save('runs', run as unknown as Row)
   if (canAuthor && experiment && experiment.status === 'planned') await storage.save('experiments', experimentRow({ ...experiment, status: 'running' }))
   return run

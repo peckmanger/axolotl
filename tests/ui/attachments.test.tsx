@@ -97,6 +97,6 @@ describe('attachments', () => {
 
     expect(await screen.findByText('0001-0000-0002-20261201-001-blot-raw.png')).toBeInTheDocument()
     expect(screen.queryByLabelText('Add files')).toBeNull()
-    expect(screen.getAllByText(/Edit this on your Mac/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/Edit this on your/).length).toBeGreaterThan(0)
   })
 })
