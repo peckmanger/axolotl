@@ -84,7 +84,6 @@ export default defineConfig({
     // the UI tests of the time their waits allow, which made two of them fail
     // about one run in three. Four workers is still quick and is steady.
     maxWorkers: 4,
-    minWorkers: 1,
     environment: 'jsdom',
     setupFiles: ['tests/setup.ts'],
     include: ['tests/**/*.test.{ts,tsx}'],

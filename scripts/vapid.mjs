@@ -4,7 +4,7 @@
 //   node scripts/vapid.mjs
 //
 // It prints two lines. Both go into Supabase's secrets, and nowhere else:
-// the app asks the server for the public one. SETUP.md, Part 14 says where.
+// the app asks the server for the public one. SETUP.md, Part 15 says where.
 //
 // Run it once. Changing the keys later stops every device receiving
 // notifications until each turns them on again.
@@ -21,7 +21,7 @@ const publicKey = b64url(new Uint8Array(await crypto.subtle.exportKey('raw', pai
 const { d: privateKey } = await crypto.subtle.exportKey('jwk', pair.privateKey)
 
 console.log(`
-Paste both into Supabase (SETUP.md, Part 14.2), then close this window.
+Paste both into Supabase (SETUP.md, Part 15.2), then close this window.
 
 VAPID_PUBLIC_KEY=${publicKey}
 VAPID_PRIVATE_KEY=${privateKey}

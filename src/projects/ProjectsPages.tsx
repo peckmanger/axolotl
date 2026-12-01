@@ -22,7 +22,7 @@ import { addDays, describeRule, eventRow, planExperiment, today } from '../domai
 import { useEvents } from '../plan/usePlan'
 import { useAction } from '../lib/useAction'
 import { Empty, PageHead } from '../pages/Page'
-import { useCanAuthor, useRecords, useStorage } from '../storage/StorageProvider'
+import { useCanAuthor, useCanWrite, useRecords, useStorage } from '../storage/StorageProvider'
 import { isOpen } from '../domain/runs'
 import { useRuns } from '../runs/useRuns'
 import { newTask, sortTasks, taskRow, toggleTask, toTask, type Task } from '../domain/tasks'
@@ -38,7 +38,8 @@ import { Editor } from '../notes/Editor'
 import { offersOf, RunSettingsFields } from '../experiments/RunSettings'
 import { Attachments, useAttachments } from '../experiments/Attachments'
 import { useNotes } from '../notes/NotesPages'
-import { noteTitle } from '../domain/notes'
+import { newNote, noteRow, noteTitle } from '../domain/notes'
+import { ExperimentCalcs } from '../experiments/ExperimentCalcs'
 
 const fmtDate = (d: string | null) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '')
 
@@ -425,14 +426,7 @@ function Overview({
         </form>
       </section>
 
-      <section className="tile t-notes">
-        <div className="eyebrow">Notes</div>
-        {canAuthor ? (
-          <BlurInput multiline className="input notes-input" aria-label="Project notes" placeholder="Aims, contacts, links, anything…" value={project.notes ?? ''} onCommit={(v) => onSaveNotes(v || null)} />
-        ) : (
-          <p className="pre">{project.notes || '—'}</p>
-        )}
-      </section>
+      <ProjectNotes project={project} experiments={experiments} onSaveNotes={onSaveNotes} />
 
       <section className="tile t-subs">
         <div className="eyebrow">Sub-projects</div>
@@ -479,6 +473,81 @@ function Overview({
         })}
       </section>
     </div>
+  )
+}
+
+/**
+ * Notes filed under this project, its sub-projects or any of their
+ * experiments, newest first. The free-text box the tile used to hold, from
+ * before notes had a tab of their own, is still shown while it has text, with
+ * a button that turns it into a proper note.
+ */
+function ProjectNotes({ project, experiments, onSaveNotes }: { project: Project; experiments: Experiment[]; onSaveNotes: (notes: string | null) => unknown }) {
+  const { storage } = useStorage()
+  const { canWrite } = useCanWrite('notes')
+  const { canAuthor } = useCanAuthor()
+  const { run } = useAction()
+  const navigate = useNavigate()
+  const projects = useProjects().live
+  const tree = subtreeIds(projects, project.id)
+  const exps = new Set(experiments.map((e) => e.id))
+  const notes = useNotes()
+    .filter((n) => !n.deleted_at && ((n.project_id && tree.has(n.project_id)) || (n.experiment_ref && exps.has(n.experiment_ref))))
+    .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.edited_at.localeCompare(a.edited_at))
+  const older = project.notes?.trim() ?? ''
+
+  const create = (body = '', title = '') =>
+    run(async () => {
+      const n = newNote({ project_id: project.id, body, title })
+      await storage.save('notes', noteRow(n))
+      if (body) await onSaveNotes(null)
+      navigate(`/notes/${n.id}`)
+    })
+
+  return (
+    <section className="tile t-notes">
+      <div className="row-between">
+        <div className="eyebrow">Notes</div>
+        <Link className="hint" to={`/notes?project=${project.id}`}>
+          All in Notes →
+        </Link>
+      </div>
+      {notes.length === 0 && !older && <p className="muted">No notes filed under this project yet.</p>}
+      {notes.slice(0, 8).map((n) => {
+        const x = n.experiment_ref ? experiments.find((e) => e.id === n.experiment_ref) : undefined
+        return (
+          <Link className="row link" key={n.id} to={`/notes/${n.id}`}>
+            {n.pinned && <span aria-label="Pinned">★</span>}
+            <span className="grow ellipsis">{noteTitle(n)}</span>
+            {x && <b className="num small">{showCode(x.code)}</b>}
+            <span className="muted small nowrap">{new Date(n.edited_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>
+          </Link>
+        )
+      })}
+      {notes.length > 8 && <p className="hint">+ {notes.length - 8} more in Notes</p>}
+      {canWrite && (
+        <div>
+          <button className="linkbtn" onClick={() => void create()}>
+            + New note
+          </button>
+        </div>
+      )}
+      {older && (
+        <div className="older-notes">
+          <div className="eyebrow">Written here before notes had their own tab</div>
+          {canAuthor ? (
+            <BlurInput multiline className="input notes-input" aria-label="Project notes" value={project.notes ?? ''} onCommit={(v) => onSaveNotes(v || null)} />
+          ) : (
+            <p className="pre">{older}</p>
+          )}
+          {canAuthor && canWrite && (
+            <button className="linkbtn" onClick={() => void create(older, `${project.name} · notes`)}>
+              Turn this into a note
+            </button>
+          )}
+        </div>
+      )}
+    </section>
   )
 }
 
@@ -590,6 +659,7 @@ export function ExperimentPage() {
                   {template.latest.name}
                 </Link>
               </span>
+              {template.archived && <span className="tag idle">Archived</span>}
               {template.runnable ? <span className="tag ok">v{template.runnable.version_no} ready to run</span> : <span className="tag warn">Not locked yet</span>}
             </div>
           ) : (
@@ -647,11 +717,14 @@ export function ExperimentPage() {
                   <label htmlFor="x-proto">Protocol</label>
                   <select id="x-proto" className="input" value={x.protocol_template_id ?? ''} onChange={(e) => void save({ protocol_template_id: e.target.value || null })}>
                     <option value="">None</option>
-                    {templates.map((t) => (
-                      <option key={t.templateId} value={t.templateId}>
-                        {t.latest.name}
-                      </option>
-                    ))}
+                    {templates
+                      .filter((t) => !t.archived || t.templateId === x.protocol_template_id)
+                      .map((t) => (
+                        <option key={t.templateId} value={t.templateId}>
+                          {t.latest.name}
+                          {t.archived ? ' (archived)' : ''}
+                        </option>
+                      ))}
                   </select>
                 </div>
               </div>
@@ -700,6 +773,7 @@ export function ExperimentPage() {
               </dl>
             )}
         </section>
+        <ExperimentCalcs experiment={x} modules={template ? (template.runnable ?? template.latest).modules : []} canAuthor={canAuthor} />
         <Results experiment={x} canAuthor={canAuthor} />
         <Attachments experiment={x} />
         <ExperimentNotes experiment={x} />

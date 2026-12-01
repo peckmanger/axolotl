@@ -15,7 +15,7 @@
 --
 --   select public.axolotl_push_setup('https://<your-project-ref>.supabase.co');
 --
--- SETUP.md, Part 14 walks through it. Safe to run more than once.
+-- SETUP.md, Part 15 walks through it. Safe to run more than once.
 
 -- ---------------------------------------------------------------- devices
 
@@ -225,7 +225,7 @@ begin
 end
 $$;
 
--- One-time setup, run in the SQL Editor (SETUP.md Part 14). Stores the
+-- One-time setup, run in the SQL Editor (SETUP.md Part 15). Stores the
 -- function's address and a fresh random secret in Vault, and starts the
 -- three scheduled jobs. Running it again replaces the secret and the jobs.
 create or replace function public.axolotl_push_setup(project_url text)

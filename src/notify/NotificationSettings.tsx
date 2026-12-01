@@ -92,7 +92,7 @@ export function NotificationSettings() {
         {serverReady === false && (
           <>
             <dt>Server</dt>
-            <dd>The push function is not set up yet (SETUP.md, Part 14). Until then, timers ring only while Axolotl is open.</dd>
+            <dd>The push function is not set up yet (SETUP.md, Part 15). Until then, timers ring only while Axolotl is open.</dd>
           </>
         )}
       </dl>

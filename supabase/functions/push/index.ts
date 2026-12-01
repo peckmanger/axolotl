@@ -9,7 +9,7 @@
 // secret instead of a user's token; every route checks for itself:
 //   npx supabase functions deploy push --no-verify-jwt --use-api --project-ref <ref>
 //
-// Secrets (SETUP.md Part 14): VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT.
+// Secrets (SETUP.md Part 15): VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT.
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase.
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { sendPush, isPushEndpoint, type VapidKeys } from '../_shared/webpush.ts'
@@ -111,9 +111,9 @@ Deno.serve(async (req) => {
   const keys = vapid()
 
   if (route === 'key' && req.method === 'GET') {
-    return keys ? json({ publicKey: keys.publicKey }) : json({ error: 'VAPID keys are not set (SETUP.md Part 14)' }, 503)
+    return keys ? json({ publicKey: keys.publicKey }) : json({ error: 'VAPID keys are not set (SETUP.md Part 15)' }, 503)
   }
-  if (!keys) return json({ error: 'VAPID keys are not set (SETUP.md Part 14)' }, 503)
+  if (!keys) return json({ error: 'VAPID keys are not set (SETUP.md Part 15)' }, 503)
   if (req.method !== 'POST') return json({ error: 'not found' }, 404)
 
   if (route === 'tick' || route === 'digest') {

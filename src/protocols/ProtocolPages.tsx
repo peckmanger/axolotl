@@ -2,7 +2,7 @@ import { COMPUTER } from '../lib/platform'
 import { useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { groupSteps, moduleSummary } from '../domain/modules'
-import { allFolders, allTags, filterTemplates, newProtocol, duplicateProtocol, nextDraft, sortTemplates, TEMPLATE_SORTS, versionRow, type ProtocolVersion, type Template, type TemplateSort, type TemplateState } from '../domain/protocols'
+import { allFolders, allTags, archiveTemplate, filterTemplates, inLibrary, newProtocol, duplicateProtocol, nextDraft, sortTemplates, TEMPLATE_SORTS, versionRow, type ProtocolVersion, type Template, type TemplateSort, type TemplateState } from '../domain/protocols'
 import { useAction } from '../lib/useAction'
 import { protocolDoc } from '../export/document'
 import { ExportButton } from '../export/ExportPanel'
@@ -34,7 +34,9 @@ function FolderTree({ folders, value, onChange, counts }: { folders: string[]; v
 export function ProtocolsPage() {
   const { storage } = useStorage()
   const { canAuthor, reason } = useCanAuthor()
-  const templates = useTemplates()
+  const all = useTemplates()
+  const templates = useMemo(() => inLibrary(all), [all])
+  const archived = all.length - templates.length
   const [params, setParams] = useSearchParams()
   const folder = params.has('folder') ? params.get('folder') : null
   const [tags, setTags] = useState<string[]>([])
@@ -124,6 +126,11 @@ export function ProtocolsPage() {
             </section>
           </div>
         )}
+        {archived > 0 && (
+          <p className="hint">
+            {archived} protocol{archived === 1 ? ' is' : 's are'} in the archive: <Link to="/settings/repositories">Settings → Repositories</Link>.
+          </p>
+        )}
       </div>
     </>
   )
@@ -196,13 +203,14 @@ export function ProtocolPage() {
       navigate(`/protocols/${copy.template_id}`)
     })
 
-  const deleteAll = () => {
-    if (!confirm(`Delete “${t.latest.name}” and all ${t.versions.length} versions? Runs already done keep their own copy.`)) return
-    void run(async () => {
-      for (const v of t.versions) await storage.save('protocol_versions', versionRow({ ...v, deleted_at: new Date().toISOString() }))
-      navigate('/protocols')
+  // Archived, not deleted: it leaves the library and waits in Settings until
+  // restored or deleted for good from there.
+  const archive = (when: string | null) =>
+    run(async () => {
+      if (when && !confirm(`Move “${t.latest.name}” to the archive? It leaves the library and the protocol pickers, and waits in Settings → Repositories until you restore it or delete it for good. Experiments and runs that use it are not affected.`)) return
+      for (const v of archiveTemplate(t, when)) await storage.save('protocol_versions', versionRow(v))
+      if (when) navigate('/protocols')
     })
-  }
 
   return (
     <>
@@ -231,15 +239,15 @@ export function ProtocolPage() {
                 Duplicate
               </button>
             )}
-            {canAuthor && !t.draft && (
-              <>
-                <button className="btn" onClick={deleteAll} disabled={busy}>
-                  Delete
-                </button>
-                <button className="btn primary" onClick={() => void newVersion()} disabled={busy}>
-                  Edit as v{t.latest.version_no + 1}
-                </button>
-              </>
+            {canAuthor && !t.archived && (
+              <button className="btn" onClick={() => void archive(new Date().toISOString())} disabled={busy}>
+                Archive
+              </button>
+            )}
+            {canAuthor && !t.draft && !t.archived && (
+              <button className="btn primary" onClick={() => void newVersion()} disabled={busy}>
+                Edit as v{t.latest.version_no + 1}
+              </button>
             )}
           </span>
         }
@@ -257,7 +265,20 @@ export function ProtocolPage() {
           <p className="error" role="alert">{error}</p>
         </div>
       )}
-      {editing ? (
+      {t.archived && (
+        <div className="banner" role="status">
+          <span>
+            In the archive since {new Date(t.latest.archived_at!).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}. It is hidden from the library
+            and the pickers.
+          </span>
+          {canAuthor && (
+            <button className="btn primary" disabled={busy} onClick={() => void archive(null)}>
+              Restore
+            </button>
+          )}
+        </div>
+      )}
+      {editing && !t.archived ? (
         <Builder version={shown} folders={folders} onlyVersion={t.versions.length === 1} onDiscarded={() => t.versions.length === 1 && navigate('/protocols')} />
       ) : (
         <div className="page">

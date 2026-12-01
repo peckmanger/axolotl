@@ -20,6 +20,8 @@ export interface ProtocolVersion {
   modules: Module[]
   schema_version: number
   locked: boolean
+  /** In the archive since then. Missing on rows from before the archive existed. */
+  archived_at?: string | null
   deleted_at?: string | null
 }
 
@@ -32,6 +34,8 @@ export interface Template {
   /** The open draft, if any. Always the latest. */
   draft: ProtocolVersion | null
   versions: ProtocolVersion[]
+  /** In the archive: out of the library and the pickers until restored or deleted. */
+  archived: boolean
 }
 
 export function toVersion(data: Record<string, unknown>): ProtocolVersion {
@@ -45,6 +49,9 @@ export function toVersion(data: Record<string, unknown>): ProtocolVersion {
     modules: readModules(data.modules),
     schema_version: Number(data.schema_version ?? MODULE_SCHEMA_VERSION),
     locked: data.locked === true,
+    // Only carried when the row has it, so a save never names a column the
+    // server may not have yet (the archive migration).
+    ...(data.archived_at !== undefined ? { archived_at: (data.archived_at as string | null) ?? null } : {}),
     deleted_at: (data.deleted_at as string | null | undefined) ?? null,
   }
 }
@@ -81,6 +88,7 @@ export function groupTemplates(versions: ProtocolVersion[]): Template[] {
       runnable: locked[locked.length - 1] ?? null,
       draft: latest.locked ? null : latest,
       versions: list,
+      archived: !!latest.archived_at,
     })
   }
   return out.sort((a, b) => a.latest.name.localeCompare(b.latest.name, 'en', { sensitivity: 'base' }))
@@ -105,6 +113,7 @@ export function duplicateProtocol(from: ProtocolVersion, name?: string, newId: (
     version_no: 1,
     locked: false,
     deleted_at: null,
+    ...(from.archived_at !== undefined ? { archived_at: null } : {}),
     name: (name ?? `${from.name} (copy)`).trim() || `${from.name} (copy)`,
     modules: from.modules.map((m) => cloneModule(m)),
   }
@@ -200,6 +209,29 @@ export function versionRow(v: ProtocolVersion): Record<string, unknown> & { id: 
     modules: v.modules,
     schema_version: v.schema_version,
     locked: v.locked,
+    ...(v.archived_at !== undefined ? { archived_at: v.archived_at } : {}),
     deleted_at: v.deleted_at ?? null,
+  }
+}
+
+// ------------------------------------------------------------------ archive
+
+/** Every version of a template, moved to the archive (or back with `when` = null). */
+export function archiveTemplate(t: Template, when: string | null): ProtocolVersion[] {
+  return t.versions.map((v) => ({ ...v, archived_at: when }))
+}
+
+/** The library and the pickers: templates not in the archive. */
+export const inLibrary = (templates: Template[]) => templates.filter((t) => !t.archived)
+
+/**
+ * How to delete an archived template for good. A version a run started from
+ * is retired (kept as a hidden row, because the run points at it); every
+ * other version is removed outright.
+ */
+export function planDelete(t: Template, usedVersionIds: Set<string>): { purge: string[]; retire: ProtocolVersion[] } {
+  return {
+    purge: t.versions.filter((v) => !usedVersionIds.has(v.id)).map((v) => v.id),
+    retire: t.versions.filter((v) => usedVersionIds.has(v.id)),
   }
 }

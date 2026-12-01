@@ -136,7 +136,7 @@ export function runDoc(run: Run, entries: Entry[], opts: { experiment?: string |
     blocks.push({ kind: 'heading', text: `Step ${s.index + 1}${state.done.has(s.key) ? ' ✓' : ''}`, level: 2 })
     for (const m of s.modules) {
       const live = { checks: state.checks[s.key], table: state.tables[s.key] }
-      const calc = state.calcs[s.key]
+      const calc = state.calcs[m.id] ?? state.calcs[s.key]
       blocks.push(...moduleBlocks(m.type === 'calculator' && calc ? { ...m, result: calc } : m, live))
     }
     for (const t of state.timers.filter((x) => x.stepId === s.key)) {
@@ -145,6 +145,12 @@ export function runDoc(run: Run, entries: Entry[], opts: { experiment?: string |
     for (const n of notesFor(s.key)) {
       blocks.push({ kind: 'note', text: `${n.kind === 'deviation' ? 'Deviation' : 'Note'} · ${clock(n.recorded_at)} — ${String(n.body.text ?? '')}`, tone: n.kind === 'deviation' ? 'warning' : 'note' })
     }
+  }
+
+  const extras = Object.entries(state.calcs).filter(([k]) => k.startsWith('extra:'))
+  if (extras.length) {
+    blocks.push({ kind: 'heading', text: 'Calculations added for this experiment', level: 1 })
+    for (const [k, r] of extras) blocks.push(...moduleBlocks({ id: k, type: 'calculator', calc: r.calc, inputs: r.inputs, title: r.title, result: r }, {}))
   }
 
   const loose = state.notes.filter((n) => !n.step_id || !steps.some((s) => s.key === n.step_id))
@@ -288,6 +294,20 @@ export function experimentDoc({ experiment: x, project, protocol, runs = [], att
     blocks.push({ kind: 'heading', text: 'Setup', level: 1 })
     if (setup.length) blocks.push({ kind: 'kv', rows: setup })
     if (s.setupNotes?.trim()) blocks.push(...writtenBlocks(s.setupNotes))
+  }
+
+  const calcs = (s.calcs ?? []).filter((c) => c.result)
+  if (calcs.length) {
+    blocks.push({ kind: 'heading', text: 'Calculations changed for this experiment', level: 1 })
+    blocks.push({ kind: 'note', tone: 'warning', text: 'These numbers differ from the protocol below, or were added to it, for this experiment only.' })
+    for (const c of calcs) {
+      const inProtocol = !!c.moduleId && !!protocol?.modules.some((m) => m.id === c.moduleId)
+      blocks.push({ kind: 'heading', text: `${c.title}${inProtocol ? ' (adjusted)' : ' (added)'}`, level: 2 })
+      blocks.push({ kind: 'para', text: c.result!.summary })
+      if (c.result!.rows.length) blocks.push({ kind: 'kv', rows: c.result!.rows })
+      for (const t of [...(c.result!.table ? [c.result!.table] : []), ...(c.result!.tables ?? [])]) blocks.push({ kind: 'table', title: t.title, columns: t.columns, rows: t.total ? [...t.rows, t.total] : t.rows })
+      if (c.why?.trim()) blocks.push({ kind: 'para', text: `Why: ${c.why.trim()}` })
+    }
   }
 
   if (protocol) {

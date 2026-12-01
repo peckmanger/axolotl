@@ -164,7 +164,7 @@ export async function enablePush(api: PushApi, prefs: NotifyPrefs): Promise<void
   const perm = await Notification.requestPermission()
   if (perm !== 'granted') throw new PushSetupError('Notifications are blocked for Axolotl. Allow them in the settings below, then try again.')
   const key = await api.publicKey()
-  if (!key) throw new PushSetupError('The server is not set up for push yet (SETUP.md, Part 14). Alerts still sound while Axolotl is open.')
+  if (!key) throw new PushSetupError('The server is not set up for push yet (SETUP.md, Part 15). Alerts still sound while Axolotl is open.')
   const reg = (await navigator.serviceWorker.ready) as ServiceWorkerRegistration
   let sub = await reg.pushManager.getSubscription()
   // A subscription made with another key (keys were changed) can't be used.

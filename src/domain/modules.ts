@@ -42,6 +42,10 @@ export interface CalcSaved {
   table?: { title?: string; columns: string[]; rows: string[][]; total?: string[]; note?: string }
   tables?: { title?: string; columns: string[]; rows: string[][]; total?: string[]; note?: string }[]
   savedAt: string
+  /** Set on a run's copy when the numbers came from the experiment, not the protocol or the bench. */
+  from?: 'experiment'
+  /** The calculation's name, for one added to an experiment (it has no module to take it from). */
+  title?: string
 }
 export interface CalculatorModule extends Base {
   type: 'calculator'

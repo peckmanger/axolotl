@@ -745,9 +745,34 @@ iCloud syncs mistakes too, so keep an independent copy.
 - **Deploy** stops if a shipped dependency has a known high-severity
   vulnerability.
 
+
 ---
 
-## Part 14 · Notifications that arrive when Axolotl is closed
+## Part 14 · The protocol archive (one migration)
+
+The update that adds the protocol archive, the new Settings and the
+right-click menu needs one SQL migration. **Run it before you archive your
+first protocol**, otherwise the archive cannot reach Supabase and shows up as
+*Rejected* under Settings → Storage → Sync.
+
+1. Merge the pull request on github.com (**Merge pull request** →
+   **Confirm merge**) and wait for the deploy to finish (Actions tab, green tick).
+2. Open <https://supabase.com/dashboard>, click your project, then **SQL
+   Editor** in the left sidebar → **+ New query**.
+3. On github.com, open
+   `supabase/migrations/20261201120000_protocol_archive.sql`, click the
+   **Copy raw file** icon (two overlapping squares, top right of the file),
+   paste it into the Supabase query, and click **Run**. It should say
+   *Success. No rows returned*. Running it twice does no harm.
+4. In the Axolotl app, click **Reload** when the "new version" bar appears.
+
+Nothing else changes in Supabase: calculations changed for an experiment live
+in the experiment's existing settings, and the right-click menu and the new
+Settings layout are app-only.
+
+---
+
+## Part 15 · Notifications that arrive when Axolotl is closed
 
 Timers already ring while Axolotl is open. This part lets the server send
 them, so a timer that ends while you are at the bench, or your morning
@@ -758,9 +783,9 @@ deploy the push function, and start the scheduler. Twenty minutes, once.
 
 You need the Supabase dashboard open at your project
 (<https://supabase.com/dashboard>), and the Terminal in your Axolotl folder
-for 14.1 and 14.3.
+for 15.1 and 15.3.
 
-### 14.1 Make the keys
+### 15.1 Make the keys
 
 1. Open Terminal and go to the project folder (the one with `package.json`):
 
@@ -776,7 +801,7 @@ for 14.1 and 14.3.
    proof that notifications came from your Axolotl and nobody else's, so do
    not put them anywhere public.
 
-### 14.2 Put the secrets into Supabase
+### 15.2 Put the secrets into Supabase
 
 1. In the dashboard, click your project → **Edge Functions** in the left
    sidebar → the **Secrets** tab (older layouts: **Project Settings** →
@@ -793,7 +818,7 @@ for 14.1 and 14.3.
    Paste each value with no spaces and no quotation marks.
 3. Click **Save**. Now you can close the Terminal window with the keys in it.
 
-### 14.3 Deploy the push function
+### 15.3 Deploy the push function
 
 Back in Terminal, in the same folder. Replace `<project-ref>` with the part
 of your project address before `.supabase.co` (Project Settings → Data API
@@ -811,7 +836,7 @@ scheduler, your own session for anything else.
 It should finish with *Deployed Functions on project …*. In the dashboard,
 **Edge Functions** now lists `push` beside `redeem-recovery-code`.
 
-### 14.4 Run the two migrations (**SQL**)
+### 15.4 Run the two migrations (**SQL**)
 
 1. Dashboard → **SQL Editor** → **+ New query**.
 2. On github.com open
@@ -837,7 +862,7 @@ It should finish with *Deployed Functions on project …*. In the dashboard,
    function, so nobody else can set your notifications off. It is kept in
    Supabase's vault; you never see it or need it.
 
-### 14.5 Turn them on, on each device
+### 15.5 Turn them on, on each device
 
 On **the Mac or the PC**, in Chrome or Edge:
 
@@ -859,9 +884,9 @@ misses: notifications only work for Axolotl **added to the Home Screen**.
 4. Needs iOS 16.4 or later. If **Turn on notifications** is greyed out,
    you are in Safari rather than the Home Screen app.
 
-### 14.6 If a test does not arrive
+### 15.6 If a test does not arrive
 
-- **"The server is not set up for push yet"**: 14.2 or 14.3 has not taken.
+- **"The server is not set up for push yet"**: 15.2 or 15.3 has not taken.
   Check the three secrets are spelled exactly as above, then deploy again.
 - **"Notifications are blocked"**: the browser is refusing before Axolotl
   is asked. Mac: click the icon left of the address (or ⋯ → **App info**) →
@@ -893,14 +918,14 @@ misses: notifications only work for Axolotl **added to the Home Screen**.
 
 ---
 
-## Part 15 · Axolotl on Windows
+## Part 16 · Axolotl on Windows
 
 Axolotl runs the same on a Windows PC as on a Mac: same app, same folder,
 same account. Only the words around it change — File Explorer instead of
 Finder, OneDrive instead of iCloud Drive, Ctrl instead of ⌘ — and the app
 now says whichever is right for the computer you are on.
 
-### 15.1 Install it
+### 16.1 Install it
 
 1. Open **Chrome** or **Edge** (both work; Firefox has no folder access).
 2. Go to <https://peckmanger.github.io/axolotl/>.
@@ -912,7 +937,7 @@ now says whichever is right for the computer you are on.
    want it beside your other apps. Right-clicking the taskbar icon also
    lists Today, Calendar, Cultures and Calculators.
 
-### 15.2 Choose the folder
+### 16.2 Choose the folder
 
 1. In Axolotl: **Settings** → **Storage** → **Choose folder**.
 2. Make a folder that holds nothing but the lab book, for example
@@ -926,7 +951,7 @@ now says whichever is right for the computer you are on.
    is offline. It says so in Settings rather than treating the file as
    deleted.
 
-### 15.3 What is different on Windows
+### 16.3 What is different on Windows
 
 - **Earlier versions** of a file are in the hidden `.labcompanion\history`
   folder. In File Explorer: **View** → **Show** → **Hidden items**.
@@ -938,7 +963,7 @@ now says whichever is right for the computer you are on.
   **Ctrl+I**, **Ctrl+K** (⌘ on a Mac).
 - **The phone stays an iPhone.** Nothing about Windows changes that half.
 
-### 15.4 Using both a Mac and a PC
+### 16.4 Using both a Mac and a PC
 
 Point both at the same folder in the same cloud drive and they share one
 lab book: whichever computer you are sitting at, Axolotl publishes to
