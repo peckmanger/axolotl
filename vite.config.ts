@@ -73,6 +73,8 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         cleanupOutdatedCaches: true,
         navigateFallback: `${base}index.html`,
+        // Push and notification-click handlers (public/push-sw.js).
+        importScripts: ['push-sw.js'],
       },
     }),
   ],

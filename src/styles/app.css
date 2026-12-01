@@ -888,3 +888,12 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
   background: var(--invert-bg); color: var(--invert-fg); padding: 1px 4px; pointer-events: none; white-space: nowrap; max-width: 45%; overflow: hidden;
 }
 .annot-label.m-lane { transform: translate(-50%, 0); top: 0 !important; }
+
+/* ---------------------------------------------------------------- notifications (step 6) */
+.notify-kinds { display: grid; gap: 0; border: var(--rule); }
+.field .notify-kind { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-bottom: var(--hair); cursor: pointer; text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 15px; color: var(--ink); }
+.field .notify-kind:last-child { border-bottom: 0; }
+.notify-kind input { margin-top: 3px; width: 18px; height: 18px; accent-color: var(--signal); flex: none; }
+.notify-kind b { display: block; font-family: var(--f-display); font-weight: 800; font-size: 15px; }
+.notify-kind small { display: block; color: var(--grey); font-size: 13px; margin-top: 2px; }
+.row-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
