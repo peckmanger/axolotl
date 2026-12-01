@@ -32,6 +32,8 @@ export const FOLDER_DIRS: Record<Kind, string> = {
   tasks: 'todos',
   notes: 'notes',
   attachments: 'attachments',
+  culture_lines: 'cultures',
+  culture_log: 'cultures/log',
   runs: 'lab-book/runs',
   run_entries: 'lab-book/runs',
 }

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { clock, isOpen, remaining, snapshotOf, stepOfModule, stepsOf } from '../domain/runs'
 import { alertOnce, notify, ring } from './alarm'
 import { useRuns } from './useRuns'
+import { useTimerJobs } from '../notify/timerJobs'
 
 /** Live status bar: every running timer across all open runs, on every screen. */
 export function TimerBar() {
@@ -12,6 +13,14 @@ export function TimerBar() {
     .filter((r) => isOpen(r.run))
     .flatMap((r) => r.state.timers.filter((t) => !t.stoppedAt).map((t) => ({ t, r })))
     .sort((a, b) => a.t.endsAt.localeCompare(b.t.endsAt))
+
+  // The same timers, scheduled on the server, so they ring with Axolotl closed.
+  useTimerJobs(
+    timers.map(({ t, r }) => {
+      const step = stepOfModule(stepsOf(snapshotOf(r.run)), t.stepId)
+      return { id: t.id, endsAt: t.endsAt, title: `${t.label} is done`, body: snapshotOf(r.run).name, url: `/runs/${r.run.id}${step ? `?step=${step.index + 1}` : ''}` }
+    }),
+  )
 
   useEffect(() => {
     if (!timers.length) return

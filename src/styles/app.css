@@ -897,3 +897,39 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .notify-kind b { display: block; font-family: var(--f-display); font-weight: 800; font-size: 15px; }
 .notify-kind small { display: block; color: var(--grey); font-size: 13px; margin-top: 2px; }
 .row-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+
+/* ---------------------------------------------------------------- cultures (step 7) */
+.culture-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin-top: 12px; }
+.culture-card { border: var(--rule); padding: 12px 14px; display: block; color: inherit; text-decoration: none; background: var(--paper); }
+.culture-card:hover { border-color: var(--signal); }
+.culture-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.culture-card-head strong { font-family: var(--f-display); font-weight: 900; font-size: 16px; letter-spacing: -.01em; }
+.culture-day { font-size: 13px; color: var(--grey); }
+.culture-now { font-family: var(--f-display); font-weight: 900; font-size: 40px; line-height: 1; letter-spacing: -.04em; margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
+.culture-card small { color: var(--grey); font-size: 12.5px; }
+.culture-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.culture-head { display: grid; grid-template-columns: minmax(180px, 1fr) 2fr; gap: 16px; align-items: start; margin-top: 4px; }
+.culture-big .big { display: block; font-size: clamp(48px, 10vw, 80px); font-weight: 900; line-height: .9; letter-spacing: -.05em; }
+.culture-big small { color: var(--grey); font-size: 12.5px; }
+.culture-log .row { gap: 10px; }
+.culture-log-when { font-size: 12.5px; color: var(--grey); flex: none; width: 112px; }
+.culture-log-kind { font-family: var(--f-display); font-weight: 800; font-size: 13px; flex: none; width: 104px; }
+@media (max-width: 760px) {
+  .culture-head { grid-template-columns: 1fr; }
+  .culture-log-when { width: 88px; }
+  .culture-log-kind { width: 76px; }
+}
+
+.growth svg { width: 100%; height: auto; display: block; border: var(--hair); background: var(--paper); }
+.growth-grid { stroke: var(--ink); stroke-width: .5; opacity: .18; }
+.growth-target { stroke: var(--ok); stroke-width: 1.2; stroke-dasharray: 2 4; }
+.growth-label { fill: var(--grey); font-size: 10px; font-family: var(--f-body); }
+.growth-line { fill: none; stroke-width: 2; }
+.growth-line.measured { stroke: var(--signal); }
+.growth-line.cumulative { stroke: var(--ink); stroke-width: 1.4; stroke-dasharray: 5 4; opacity: .65; }
+.growth-dot { fill: var(--signal); }
+.growth figcaption { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 8px; font-size: 12px; color: var(--grey); }
+.growth-key::before { content: ''; display: inline-block; width: 14px; height: 2px; margin-right: 6px; vertical-align: 3px; }
+.growth-key.measured::before { background: var(--signal); }
+.growth-key.cumulative::before { background: var(--ink); opacity: .65; }
+.growth-key.target::before { background: var(--ok); }

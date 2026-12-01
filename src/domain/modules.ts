@@ -80,6 +80,7 @@ export const CALC_KINDS = [
   { id: 'gibson', label: 'Gibson assembly' },
   { id: 'master_mix', label: 'Master mix (generic)' },
   { id: 'medium', label: 'Medium / buffer' },
+  { id: 'culture_split', label: 'Culture split' },
 ] as const
 export type CalcKind = (typeof CALC_KINDS)[number]['id']
 

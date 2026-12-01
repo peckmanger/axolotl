@@ -118,8 +118,9 @@ export function cultureDue(line: CultureDueLine, logs: CultureDueLog[], today: s
     else if (daysBetween(today, d) <= EXPIRY_WARN_DAYS) alerts.push({ kind, day: d, level: 'soon' })
   }
   due('blood_due', bloodDue)
-  // Fresh blood brings fresh medium, so a medium change due the same day is not a second job.
-  if (!(bloodDue && mediumDue && bloodDue <= today && mediumDue >= bloodDue)) due('medium_due', mediumDue)
+  // Fresh blood brings fresh medium, so when blood is due there is no
+  // separate medium job: doing the blood settles both.
+  if (!(bloodDue && bloodDue <= today)) due('medium_due', mediumDue)
   expiry('blood_expiry', line.blood_expires_on)
   expiry('medium_expiry', line.medium_expires_on)
   return { day, bloodDue, mediumDue, alerts }

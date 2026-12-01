@@ -5,7 +5,7 @@
 // edit calendar entries and write notes, and logs runs. Runs and run entries flow up from
 // the phone, and the Mac writes them into the folder.
 
-export const KINDS = ['projects', 'experiments', 'protocol_versions', 'runs', 'run_entries', 'calendar_events', 'tasks', 'notes', 'attachments'] as const
+export const KINDS = ['projects', 'experiments', 'protocol_versions', 'runs', 'run_entries', 'calendar_events', 'tasks', 'notes', 'attachments', 'culture_lines', 'culture_log'] as const
 export type Kind = (typeof KINDS)[number]
 
 export interface KindRule {
@@ -29,6 +29,9 @@ export const RULES: Record<Kind, KindRule> = {
   // The record syncs so the phone can see that a file exists; the file itself
   // only ever lives in the Mac folder, so only the Mac may add one.
   attachments: { write: 'upsert', phoneWritable: false, folderAuthored: true },
+  // Cultures are tended at the bench: either device may log a count or set up a line.
+  culture_lines: { write: 'upsert', phoneWritable: true, folderAuthored: true },
+  culture_log: { write: 'upsert', phoneWritable: true, folderAuthored: true },
 }
 
 /** Columns the server owns. They are never sent up. */

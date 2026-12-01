@@ -71,12 +71,13 @@ describe('row level security', () => {
     const res = await q(`select table_name, privilege_type from information_schema.role_table_grants
       where grantee in ('anon', 'authenticated') and table_schema = 'public'
         and privilege_type not in ('SELECT', 'INSERT', 'UPDATE')`)
-    // Three deliberate deletes, all RLS-scoped to your own rows at aal2:
-    // replacing your own recovery codes, and purging a project created in
-    // error together with its experiments. Nothing else, and never on runs or
-    // run entries, which are the lab book.
+    // Four deliberate deletes, all RLS-scoped to your own rows at aal2:
+    // replacing your own recovery codes, purging a project created in error
+    // together with its experiments, and removing a device from the list of
+    // devices that get notifications, which is not a record of work.
+    // Nothing else, and never on runs or run entries, which are the lab book.
     expect(new Set(res.rows.map((r) => `${r.table_name}:${r.privilege_type}`))).toEqual(
-      new Set(['mfa_recovery_codes:DELETE', 'projects:DELETE', 'experiments:DELETE']),
+      new Set(['mfa_recovery_codes:DELETE', 'projects:DELETE', 'experiments:DELETE', 'devices:DELETE']),
     )
   })
 

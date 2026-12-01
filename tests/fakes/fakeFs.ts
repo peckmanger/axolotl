@@ -10,6 +10,13 @@ type Node = { kind: 'file'; text: string; bytes?: Uint8Array; lastModified: numb
 
 export class FakeDisk {
   root: Node & { kind: 'dir' } = { kind: 'dir', children: new Map() }
+  /** Paths whose read throws, as an "online-only" OneDrive file does offline. */
+  readFailures = new Map<string, Error>()
+
+  /** Makes reading this file fail, while it is still listed in its folder. */
+  failRead(path: string, error: Error) {
+    this.readFailures.set(path, error)
+  }
 
   mkdir(path: string): Node & { kind: 'dir' } {
     let d = this.root
@@ -141,6 +148,8 @@ export class FakeDirHandle implements DirHandleLike {
       name,
       async getFile() {
         self.node()
+        const failure = disk.readFailures.get(path)
+        if (failure) throw failure
         const f = disk.lookup(path)
         if (!f || f.kind !== 'file') throw domError('NotFoundError')
         const bytes = f.bytes

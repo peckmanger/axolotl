@@ -72,7 +72,7 @@ const store: PushStore = {
     const ids = (lines.data ?? []).map((l) => l.id)
     if (!ids.length) return { lines: [], logs: [] }
     const since = new Date(Date.now() - 120 * 86_400_000).toISOString()
-    const logs = await admin.from('culture_log').select('line_id, kind, at, deleted_at').in('line_id', ids).in('kind', ['blood', 'medium', 'split']).gte('at', since).is('deleted_at', null)
+    const logs = await admin.from('culture_log').select('line_id, kind, at, deleted_at').eq('owner', owner).in('line_id', ids).in('kind', ['blood', 'medium', 'split']).gte('at', since).is('deleted_at', null)
     if (logs.error) throw logs.error
     return { lines: lines.data ?? [], logs: logs.data ?? [] }
   },

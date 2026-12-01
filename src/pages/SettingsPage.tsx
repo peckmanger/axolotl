@@ -8,6 +8,7 @@ import { NUMBER_FORMATS, setNumberFormat, useNumberFormat } from '../lib/numbers
 import { setTheme, useTheme, type Theme } from '../lib/theme'
 import { PurgeProject } from '../projects/PurgeProject'
 import { PageHead } from './Page'
+import { NotificationSettings } from '../notify/NotificationSettings'
 
 const THEMES: { id: Theme; label: string }[] = [
   { id: 'system', label: 'Follow the system' },
@@ -214,6 +215,8 @@ export function SettingsPage() {
             </button>
           </div>
         </section>
+
+        <NotificationSettings />
 
         <PurgeProject />
 

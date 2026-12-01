@@ -1,10 +1,11 @@
 import type { CalcKind } from '../domain/modules'
 import { agaroseGel, dilution, molarity, percent, rcfRpm } from './basic'
 import { mediumBuffer } from './buffer'
+import { cultureSplit } from './culture'
 import { gibson, masterMix, pcrMix, sdsPage } from './molecular'
 import type { CalcDef, Values } from './types'
 
-export const CALCULATORS: CalcDef[] = [molarity, dilution, percent, agaroseGel, rcfRpm, sdsPage, pcrMix, gibson, masterMix, mediumBuffer]
+export const CALCULATORS: CalcDef[] = [molarity, dilution, percent, agaroseGel, rcfRpm, sdsPage, pcrMix, gibson, masterMix, mediumBuffer, cultureSplit]
 
 export const calcDef = (id: string): CalcDef | undefined => CALCULATORS.find((c) => c.id === id)
 
