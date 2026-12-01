@@ -10,6 +10,7 @@ import { Storage } from '../../src/storage/storage'
 import { StorageProvider } from '../../src/storage/StorageProvider'
 import { MemoryRemote } from '../../src/storage/sync/memoryRemote'
 import { FakeDirHandle, FakeDisk, memoryHandleStore } from '../fakes/fakeFs'
+import { quietSync } from '../fakes/quietSync'
 
 // Step 1 screens against real storage: a Mac with a (fake) iCloud folder, and a phone.
 
@@ -22,6 +23,7 @@ async function mac() {
   const folder = new FolderStore(memoryHandleStore(), { supported: true, picker: async () => new FakeDirHandle(disk, ROOT), newId: () => 'lab' })
   const storage = new Storage(await LocalCache.open(`ui-mac-${n++}`), folder, new MemoryRemote())
   await folder.connect()
+  await quietSync(storage)
   const files = (dir: string) => [...((disk.lookup(`${ROOT}/${dir}`) as { children?: Map<string, unknown> })?.children?.keys() ?? [])]
   const json = (path: string) => JSON.parse(disk.read(`${ROOT}/${path}`)!)
   return { storage, files, json }

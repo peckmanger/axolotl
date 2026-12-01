@@ -136,6 +136,9 @@ export class FolderMirror {
       for (const name of files) {
         if (!name.endsWith('.json') || name.includes('.conflict-')) continue
         const path = `${dir}/${name}`
+        // What this file looked like the last time the two sides agreed, read
+        // before the file itself: see the guard below.
+        const was = await this.mirrored(path)
         const copyOf = syncCopyOf(name)
         if (copyOf) {
           report.syncCopies.push(path)
@@ -173,7 +176,15 @@ export class FolderMirror {
           continue
         }
         seen.add(row.id)
-        if (hash === (await this.mirrored(path))) continue
+        if (hash === was) continue
+
+        // Reading the folder takes a while, and the app goes on saving while
+        // it happens. A save writes the file and records its hash, so a hash
+        // that has moved since this pass started means the text in hand is
+        // already out of date: leave that record alone rather than undoing
+        // the save. The file on disk is the saved version, so the two sides
+        // agree and the next pass has nothing to do.
+        if ((await this.mirrored(path)) !== was) continue
 
         const current = await this.cache.get(kind, row.id)
         const data = stripServerColumns(row)

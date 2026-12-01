@@ -1,4 +1,4 @@
-import { configure, render, screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { answerCalc, experimentCalcTarget } from '../../src/calc/link'
@@ -18,11 +18,9 @@ import { Storage } from '../../src/storage/storage'
 import { StorageProvider } from '../../src/storage/StorageProvider'
 import { MemoryRemote } from '../../src/storage/sync/memoryRemote'
 import { FakeDirHandle, FakeDisk, memoryHandleStore } from '../fakes/fakeFs'
+import { quietSync } from '../fakes/quietSync'
 
 // Paul's small tweaks of 1 December, against real storage on a Mac with a (fake) folder.
-
-// Several pages load real storage here; under a full parallel run that can take more than the default second.
-configure({ asyncUtilTimeout: 5000 })
 
 let n = 0
 const ROOT = 'iCloud/Axolotl'
@@ -33,6 +31,7 @@ async function mac() {
   const folder = new FolderStore(memoryHandleStore(), { supported: true, picker: async () => new FakeDirHandle(disk, ROOT), newId: () => 'lab' })
   const storage = new Storage(await LocalCache.open(`ui-tweaks-${n++}`), folder, new MemoryRemote())
   await folder.connect()
+  await quietSync(storage)
   return storage
 }
 
@@ -92,7 +91,9 @@ describe('the protocol archive', () => {
     // Back in the library, which no longer lists it.
     expect(await screen.findByText(/1 protocol is in the archive/)).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Miniprep/ })).toBeNull()
-    expect(toVersion((await storage.cache.get('protocol_versions', v.id))!.data).archived_at).toBeTruthy()
+    // The library re-reads as soon as the protocol is archived; the row
+    // reaches the cache in the same pass, just after.
+    await waitFor(async () => expect(toVersion((await storage.cache.get('protocol_versions', v.id))!.data).archived_at).toBeTruthy())
     view.unmount()
 
     app(storage, '/settings/repositories')
@@ -131,10 +132,14 @@ describe('purging a project', () => {
     await user.click(screen.getByRole('button', { name: 'Purge 1 for good' }))
 
     await screen.findByText(/is gone, along with everything under it/)
-    expect(await storage.cache.get('experiments', x.id)).toBeUndefined()
-    expect(await storage.cache.get('projects', project.id)).toBeUndefined()
-    expect((await storage.cache.list('tasks')).length).toBe(0)
-    expect((await storage.cache.get('notes', note.id))?.data.project_id).toBeNull()
+    // The message goes up as soon as the project and its experiments are
+    // gone; what hangs off them is unpicked in the same pass, just after.
+    await waitFor(async () => {
+      expect(await storage.cache.get('experiments', x.id)).toBeUndefined()
+      expect(await storage.cache.get('projects', project.id)).toBeUndefined()
+      expect((await storage.cache.list('tasks')).length).toBe(0)
+      expect((await storage.cache.get('notes', note.id))?.data.project_id).toBeNull()
+    })
     expect(await storage.cache.get('runs', run.id)).toBeDefined()
   })
 })
@@ -158,9 +163,13 @@ describe('the project page', () => {
 
     await user.click(screen.getByRole('button', { name: 'Turn this into a note' }))
     await screen.findByText('note open')
-    const notes = (await storage.cache.list('notes')).map((r) => r.data)
-    expect(notes.find((d) => d.body === 'Old free text')).toMatchObject({ project_id: project.id })
-    expect((await storage.cache.get('projects', project.id))?.data.notes).toBeNull()
+    // The note opens as soon as it is written; clearing the old free text off
+    // the project happens in the same pass, just after.
+    await waitFor(async () => {
+      const notes = (await storage.cache.list('notes')).map((r) => r.data)
+      expect(notes.find((d) => d.body === 'Old free text')).toMatchObject({ project_id: project.id })
+      expect((await storage.cache.get('projects', project.id))?.data.notes).toBeNull()
+    })
   })
 })
 

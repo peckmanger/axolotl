@@ -8,6 +8,7 @@ import { Storage } from '../../src/storage/storage'
 import { StorageProvider } from '../../src/storage/StorageProvider'
 import { MemoryRemote } from '../../src/storage/sync/memoryRemote'
 import { FakeDirHandle, FakeDisk, memoryHandleStore } from '../fakes/fakeFs'
+import { quietSync } from '../fakes/quietSync'
 
 // Attaching a blot on the Mac, and what the phone sees of it.
 
@@ -25,13 +26,14 @@ async function withStorage(supported: boolean, remote = new MemoryRemote()) {
   const storage = new Storage(await LocalCache.open(`ui-att-${n++}`), folder, remote)
   if (supported) await folder.connect()
   else await storage.start()
+  const sync = await quietSync(storage)
   if (supported) {
     await storage.save('projects', { id: 'p1', code: '0001', name: 'Knock-outs', status: 'active', colour: '#00a9cc', parent_id: null })
     await storage.save('experiments', { id: 'x1', project_id: 'p1', code: '0001-0000-0002', name: 'Sorbitol sync', status: 'planned', planned_date: '2026-12-01' })
   } else {
-    await storage.syncNow()
+    await sync()
   }
-  return { storage, disk, remote }
+  return { storage, disk, remote, sync }
 }
 
 function app(storage: Storage) {
@@ -88,11 +90,11 @@ describe('attachments', () => {
     const macView = app(mac.storage)
     await user.upload(await screen.findByLabelText('Add files'), blot())
     await screen.findByText('0001-0000-0002-20261201-001-blot-raw.png')
-    await mac.storage.syncNow()
+    await mac.sync()
     macView.unmount()
 
     const phone = await withStorage(false, remote)
-    await phone.storage.syncNow()
+    await phone.sync()
     app(phone.storage)
 
     expect(await screen.findByText('0001-0000-0002-20261201-001-blot-raw.png')).toBeInTheDocument()
