@@ -4,6 +4,7 @@ import { Appearance } from './Appearance'
 import { ProtocolArchive } from './ProtocolArchive'
 import { SecuritySettings } from './SecuritySettings'
 import { StorageSettings } from './StorageSettings'
+import { NotificationSettings } from '../notify/NotificationSettings'
 
 // The parts of Settings, in the order the side list shows them. A new part is
 // one entry here: an id (it is the address, /settings/<id>), a name, one line
@@ -23,12 +24,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     id: 'notifications',
     label: 'Notifications',
     blurb: 'What this device tells you about',
-    render: () => (
-      <section className="section">
-        <h2 className="h2">Notifications</h2>
-        <p className="muted">Timer alerts work while the app is open. Choosing which notifications this device sends arrives with the next update.</p>
-      </section>
-    ),
+    render: () => <NotificationSettings />,
   },
   { id: 'security', label: 'Security', blurb: 'Account, two-factor and recovery codes', render: () => <SecuritySettings /> },
   {

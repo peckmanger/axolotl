@@ -20,7 +20,7 @@ export async function freshDb() {
 export type Db = Awaited<ReturnType<typeof freshDb>>
 
 /** Runs queries as an API user, like a request carrying that user's JWT. */
-export async function as<T>(db: Db, who: { user?: string; aal?: 'aal1' | 'aal2'; role?: 'authenticated' | 'anon' }, fn: () => Promise<T>): Promise<T> {
+export async function as<T>(db: Db, who: { user?: string; aal?: 'aal1' | 'aal2'; role?: 'authenticated' | 'anon' | 'service_role' }, fn: () => Promise<T>): Promise<T> {
   const claims = who.user ? JSON.stringify({ sub: who.user, aal: who.aal ?? 'aal2', role: 'authenticated' }) : ''
   await db.query(`select set_config('request.jwt.claims', $1, false)`, [claims])
   await db.exec(`set role ${who.role ?? (who.user ? 'authenticated' : 'anon')}`)

@@ -1,3 +1,4 @@
+import { COMPUTER } from '../lib/platform'
 import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { eventRow, planExperiment, today } from '../domain/calendar'
@@ -76,7 +77,7 @@ export function NewExperimentPage() {
       <>
         <PageHead crumb="Experiments" title="New experiment" />
         <div className="page">
-          <Empty title="Not on this device">{reason ?? 'Experiments are started on the Mac.'}</Empty>
+          <Empty title="Not on this device">{reason ?? `Experiments are started on the ${COMPUTER}.`}</Empty>
         </div>
       </>
     )

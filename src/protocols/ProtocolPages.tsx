@@ -1,3 +1,4 @@
+import { COMPUTER } from '../lib/platform'
 import { useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { groupSteps, moduleSummary } from '../domain/modules'
@@ -79,7 +80,7 @@ export function ProtocolsPage() {
           <Empty title="No protocols yet">
             {storage.role === 'master'
               ? 'Click New protocol, then drag modules into it. Lock a version when it is ready to run; editing it afterwards makes a new version.'
-              : 'Protocols published from your Mac appear here, ready to run offline.'}
+              : `Protocols published from your ${COMPUTER} appear here, ready to run offline.`}
           </Empty>
         ) : (
           <div className="library">
@@ -281,7 +282,7 @@ export function ProtocolPage() {
         <Builder version={shown} folders={folders} onlyVersion={t.versions.length === 1} onDiscarded={() => t.versions.length === 1 && navigate('/protocols')} />
       ) : (
         <div className="page">
-          {!shown.locked && <p className="notice">Draft. It can be run once it is locked on the Mac.</p>}
+          {!shown.locked && <p className="notice">Draft. It can be run once it is locked on the {COMPUTER}.</p>}
           {canAuthor && shown.locked && t.draft && (
             <p className="notice">
               Locked. v{t.draft.version_no} is the open draft:{' '}

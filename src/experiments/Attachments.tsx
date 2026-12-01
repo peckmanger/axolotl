@@ -1,3 +1,4 @@
+import { COMPUTER } from '../lib/platform'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ATTACHMENT_KINDS,
@@ -107,7 +108,7 @@ export function Attachments({ experiment }: { experiment: Experiment }) {
         </p>
       )}
       {!canWrite && (
-        <p className="hint">{reason ?? 'Files live in the lab book folder on the Mac. Here you can see what there is, and how it is marked up.'}</p>
+        <p className="hint">{reason ?? `Files live in the lab book folder on the ${COMPUTER}. Here you can see what there is, and how it is marked up.`}</p>
       )}
       {attachments.length === 0 ? (
         <div className="row muted">Nothing attached yet.</div>
@@ -148,7 +149,7 @@ function AttachmentCard({ a, canEdit, onSave, onRemove }: { a: Attachment; canEd
           </button>
         )}
       </div>
-      {open && !url && <p className="hint">The picture itself is in the lab book folder on the Mac. The marks below travel with the record.</p>}
+      {open && !url && <p className="hint">The picture itself is in the lab book folder on the {COMPUTER}. The marks below travel with the record.</p>}
       {open && (
         <div className="stack">
           {canEdit && (

@@ -12,7 +12,8 @@
     "test": "vitest run --exclude \"tests/live/**\"",
     "test:watch": "vitest",
     "test:live": "vitest run tests/live",
-    "icons": "node scripts/icon.mjs"
+    "icons": "node scripts/icon.mjs",
+    "vapid": "node scripts/vapid.mjs"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.0",

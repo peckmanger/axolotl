@@ -1,3 +1,4 @@
+import { COMPUTER } from '../lib/platform'
 import type { LocalCache, LocalRecord } from './cache'
 import { FolderMirror, type HeldDeletes, type ImportReport } from './folderMirror'
 import { FolderUnavailableError, type FolderStatus, type FolderStore } from './folder/folderStore'
@@ -16,7 +17,7 @@ export type DeviceRole = 'master' | 'viewer'
 
 export class ReadOnlyOnThisDeviceError extends Error {
   constructor(kind: Kind) {
-    super(`${kind} are edited on the Mac`)
+    super(`${kind} are edited on the ${COMPUTER}`)
     this.name = 'ReadOnlyOnThisDeviceError'
   }
 }

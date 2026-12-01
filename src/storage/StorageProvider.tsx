@@ -1,3 +1,4 @@
+import { COMPUTER } from '../lib/platform'
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import type { LocalRecord } from './cache'
 import type { FolderStatus } from './folder/folderStore'
@@ -79,7 +80,7 @@ export function useRecords(kind: Kind, opts: { includeDeleted?: boolean } = {}):
 /** True when this device may edit what the Mac authors: a Mac with its folder connected. */
 export function useCanAuthor(): { canAuthor: boolean; reason: string | null } {
   const { storage, folder } = useStorage()
-  if (storage.role === 'viewer') return { canAuthor: false, reason: 'Edit this on your Mac. The phone shows what the Mac publishes.' }
+  if (storage.role === 'viewer') return { canAuthor: false, reason: `Edit this on your ${COMPUTER}. The phone shows what the ${COMPUTER} publishes.` }
   if (folder.state !== 'ready') return { canAuthor: false, reason: 'Connect your lab book folder (Settings → Storage) to make changes.' }
   return { canAuthor: true, reason: null }
 }
@@ -92,7 +93,7 @@ export function useCanAuthor(): { canAuthor: boolean; reason: string | null } {
 export function useCanWrite(kind: Kind): { canWrite: boolean; reason: string | null } {
   const { storage, folder } = useStorage()
   if (storage.role === 'viewer')
-    return RULES[kind].phoneWritable ? { canWrite: true, reason: null } : { canWrite: false, reason: 'Edit this on your Mac. The phone shows what the Mac publishes.' }
+    return RULES[kind].phoneWritable ? { canWrite: true, reason: null } : { canWrite: false, reason: `Edit this on your ${COMPUTER}. The phone shows what the ${COMPUTER} publishes.` }
   if (RULES[kind].folderAuthored && folder.state !== 'ready')
     return { canWrite: false, reason: 'Connect your lab book folder (Settings → Storage) to make changes.' }
   return { canWrite: true, reason: null }

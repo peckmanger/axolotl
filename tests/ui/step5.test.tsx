@@ -109,6 +109,9 @@ describe('calendar and to-dos', () => {
     await user.type(screen.getByLabelText('What'), 'Microscope booked')
     await user.type(screen.getByLabelText('Time'), '09:30')
     await user.click(screen.getByRole('button', { name: 'Save' }))
+    // The save is a round trip through the cache; without waiting for the
+    // entry to appear, the unmount below can race it.
+    await screen.findByText('Microscope booked')
 
     await user.type(screen.getByLabelText('New to-do'), 'Chase the order')
     await user.type(screen.getByLabelText('Due date'), '2026-01-05')
@@ -119,7 +122,8 @@ describe('calendar and to-dos', () => {
     app(m.storage, '/today')
     expect(await screen.findByText('Microscope booked')).toBeInTheDocument()
     expect(screen.getByText('09:30')).toBeInTheDocument()
-    const late = screen.getByText('2026-01-05')
+    // The to-dos arrive from the cache in a second render, so this waits too.
+    const late = await screen.findByText('2026-01-05')
     expect(late.className).toContain('late')
   })
 })

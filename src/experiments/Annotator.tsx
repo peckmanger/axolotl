@@ -1,3 +1,4 @@
+import { COMPUTER } from '../lib/platform'
 import { useRef, useState } from 'react'
 import { isBoxMark, MARK_LABELS, MARKS_FOR, type Attachment, type Mark, type MarkType } from '../domain/attachments'
 
@@ -69,7 +70,7 @@ export function Annotator({ attachment, url, canEdit, onChange }: { attachment: 
         </div>
       )}
       <div className="annot-image" ref={box} onPointerDown={down} onPointerMove={move} onPointerUp={up} role="presentation">
-        {url ? <img src={url} alt={attachment.caption ?? attachment.original_name} draggable={false} /> : <div className="annot-missing">The file is on the Mac.</div>}
+        {url ? <img src={url} alt={attachment.caption ?? attachment.original_name} draggable={false} /> : <div className="annot-missing">The file is on the {COMPUTER}.</div>}
         <svg className="annot-marks" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           {marks.map((m) => (
             <Shape key={m.id} m={m} on={m.id === selected} />

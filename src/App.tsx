@@ -20,6 +20,8 @@ import { ProtocolPage, ProtocolsPage } from './protocols/ProtocolPages'
 import { NotePage, NotesPage } from './notes/NotesPages'
 import { SettingsPage } from './settings/SettingsPage'
 import { RunPage } from './runs/RunPage'
+import { NotifyRuntime, PushProvider } from './notify/PushContext'
+import { CulturePage, CulturesPage } from './cultures/CulturesPage'
 
 function SignedIn({ services, userId }: { services: Services; userId: string }) {
   const [storage, setStorage] = useState<Storage | null>(null)
@@ -35,7 +37,9 @@ function SignedIn({ services, userId }: { services: Services; userId: string }) 
   if (!storage) return null
   return (
     <StorageProvider storage={storage}>
+      <PushProvider api={services.push}>
       <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '') || '/'}>
+        <NotifyRuntime />
         <TabsProvider>
           <Routes>
             <Route element={<AppShell />}>
@@ -52,6 +56,8 @@ function SignedIn({ services, userId }: { services: Services; userId: string }) 
               <Route path="book" element={<LabBookPage />} />
               <Route path="runs/:id" element={<RunPage />} />
               <Route path="plan" element={<PlanPage />} />
+              <Route path="cultures" element={<CulturesPage />} />
+              <Route path="cultures/:id" element={<CulturePage />} />
               <Route path="calc" element={<CalcListPage />} />
               <Route path="calc/:id" element={<CalcPage />} />
               <Route path="settings" element={<SettingsPage />} />
@@ -61,6 +67,7 @@ function SignedIn({ services, userId }: { services: Services; userId: string }) 
           </Routes>
         </TabsProvider>
       </BrowserRouter>
+      </PushProvider>
     </StorageProvider>
   )
 }

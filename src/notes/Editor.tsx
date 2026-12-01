@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { RichText } from './RichText'
+import { isMod, shortcut } from '../lib/platform'
 
 // The writing surface for notes, and for an experiment's results. Plain text
 // in a textarea, with a bar of buttons that wrap or prefix the selection, so
@@ -40,12 +41,14 @@ export interface Tool {
   label: string
   title: string
   edit: Edit
+  /** Keyboard shortcut with the command key: ⌘ on a Mac, Ctrl on Windows. */
+  key?: string
 }
 
 export const TOOLS: Tool[] = [
   { label: 'H', title: 'Heading', edit: { kind: 'line', prefix: '## ' } },
-  { label: 'B', title: 'Bold', edit: { kind: 'wrap', before: '**', after: '**' } },
-  { label: 'I', title: 'Italic', edit: { kind: 'wrap', before: '*', after: '*' } },
+  { label: 'B', title: 'Bold', key: 'B', edit: { kind: 'wrap', before: '**', after: '**' } },
+  { label: 'I', title: 'Italic', key: 'I', edit: { kind: 'wrap', before: '*', after: '*' } },
   { label: '◼', title: 'Highlight', edit: { kind: 'wrap', before: '==', after: '==' } },
   { label: '•', title: 'List', edit: { kind: 'line', prefix: '- ' } },
   { label: '1.', title: 'Numbered list', edit: { kind: 'line', prefix: (i) => `${i + 1}. ` } },
@@ -53,7 +56,7 @@ export const TOOLS: Tool[] = [
   { label: '!', title: 'Callout', edit: { kind: 'line', prefix: '> [!warning] ' } },
   { label: '⊞', title: 'Table', edit: { kind: 'block', text: '| Sample | Value |\n| --- | --- |\n|  |  |\n|  |  |' } },
   { label: '—', title: 'Divider', edit: { kind: 'block', text: '---' } },
-  { label: '🔗', title: 'Link', edit: { kind: 'wrap', before: '[', after: '](https://)' } },
+  { label: '🔗', title: 'Link', key: 'K', edit: { kind: 'wrap', before: '[', after: '](https://)' } },
 ]
 
 /** What a tool does to the text, worked out without touching the DOM so it can be tested. */
@@ -123,7 +126,7 @@ export function Editor({
             <button
               key={t.title}
               type="button"
-              title={t.title}
+              title={t.key ? `${t.title} (${shortcut(t.key)})` : t.title}
               aria-label={t.title}
               // Keeps the keyboard up, and the selection, while the button is pressed.
               onMouseDown={(e) => e.preventDefault()}
@@ -149,6 +152,13 @@ export function Editor({
           rows={rows}
           value={value}
           onChange={(e) => onChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (!isMod(e) || e.altKey || e.shiftKey) return
+            const tool = TOOLS.find((t) => t.key === e.key.toUpperCase())
+            if (!tool) return
+            e.preventDefault()
+            apply(tool.edit)
+          }}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
         />

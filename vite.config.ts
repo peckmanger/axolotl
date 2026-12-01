@@ -49,6 +49,16 @@ export default defineConfig({
         // Without the trailing slash: the router's home URL is /axolotl, and
         // anything outside the scope makes Chrome show its address bar.
         scope: base.replace(/\/$/, '') || '/',
+        // Windows opens a notification or a taskbar shortcut in the window
+        // that is already open instead of starting a second one.
+        launch_handler: { client_mode: ['focus-existing', 'auto'] },
+        // Right-click the icon in the Windows taskbar or the Mac dock.
+        shortcuts: [
+          { name: 'Today', url: base, icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },
+          { name: 'Calendar & to-dos', short_name: 'Calendar', url: `${base}plan`, icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },
+          { name: 'Cultures', url: `${base}cultures`, icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },
+          { name: 'Calculators', url: `${base}calc`, icons: [{ src: 'icons/icon-192.png', sizes: '192x192' }] },
+        ],
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },
@@ -63,11 +73,17 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         cleanupOutdatedCaches: true,
         navigateFallback: `${base}index.html`,
+        // Push and notification-click handlers (public/push-sw.js).
+        importScripts: ['push-sw.js'],
       },
     }),
   ],
   test: {
     globals: true,
+    // Each test file gets its own jsdom, and a dozen of those at once starve
+    // the UI tests of the time their waits allow, which made two of them fail
+    // about one run in three. Four workers is still quick and is steady.
+    maxWorkers: 4,
     environment: 'jsdom',
     setupFiles: ['tests/setup.ts'],
     include: ['tests/**/*.test.{ts,tsx}'],

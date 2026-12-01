@@ -1,7 +1,8 @@
 import type { DirHandleLike, DirectoryPicker, FileHandleLike } from './fsTypes'
 
-// The Mac's master folder (e.g. in iCloud Drive), picked once with the File
-// System Access API and remembered between launches.
+// The computer's master folder (in iCloud Drive on a Mac, OneDrive or a plain
+// folder on Windows), picked once with the File System Access API and
+// remembered between launches.
 //
 // On start the remembered handle is checked without any prompt:
 //   granted + folder reachable + right id  → ready
@@ -28,7 +29,7 @@ export const FORMAT = 1
 //   * before a file is overwritten or deleted, its previous content is kept
 //     in .labcompanion/history (the newest HISTORY_KEEP copies per file)
 
-export const ALLOWED_ROOTS = ['projects', 'experiments', 'protocols', 'calendar', 'todos', 'notes', 'attachments', 'lab-book', MANIFEST_DIR] as const
+export const ALLOWED_ROOTS = ['projects', 'experiments', 'protocols', 'calendar', 'todos', 'notes', 'attachments', 'cultures', 'lab-book', MANIFEST_DIR] as const
 
 // Attachments are the one exception to "only .json": an experiment's images
 // and scans. They may live in exactly one place, carry one of these
@@ -44,6 +45,15 @@ export const HISTORY_KEEP = 10
 export const MAX_FILE_BYTES = 5 * 1024 * 1024
 const MAX_DEPTH = 6
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
+// Windows keeps these device names in every folder, with any extension, and
+// refuses a name that ends in a dot. Refused everywhere, so a lab book
+// written on a Mac always opens on a PC too.
+const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(\..*)?$/i
+
+/** True for a single file or folder name that Axolotl may create, on a Mac and on Windows. */
+export function isSafeName(name: string): boolean {
+  return SAFE_NAME.test(name) && !name.includes('..') && !name.endsWith('.') && !WINDOWS_RESERVED.test(name)
+}
 
 export class BadPathError extends Error {
   constructor(path: string, why: string) {
@@ -60,7 +70,7 @@ export function checkPath(path: string, as: 'file' | 'dir' | 'binary'): string[]
   if (parts.length > MAX_DEPTH) throw new BadPathError(path, 'too deep')
   parts.forEach((p, i) => {
     if (i === 0 && p === MANIFEST_DIR) return
-    if (!SAFE_NAME.test(p) || p.includes('..')) throw new BadPathError(path, `"${p}" is not an allowed name`)
+    if (!isSafeName(p)) throw new BadPathError(path, `"${p}" is not an allowed name`)
   })
   if (!(ALLOWED_ROOTS as readonly string[]).includes(parts[0])) throw new BadPathError(path, `"${parts[0]}" is not one of Axolotl's folders`)
   if (as === 'binary') {
@@ -294,10 +304,12 @@ export class FolderStore {
       const parts = checkPath(path, 'binary')
       if (data.size > MAX_BINARY_BYTES) throw new FileTooLargeError(path, data.size)
       if (await getFile(root, parts, false)) throw new BadPathError(path, 'a file of that name is already there')
-      const file = (await getFile(root, parts, true))!
-      const w = await file.createWritable()
-      await w.write(data)
-      await w.close()
+      await withLockRetry(async () => {
+        const file = (await getFile(root, parts, true))!
+        const w = await file.createWritable()
+        await w.write(data)
+        await w.close()
+      })
     })
   }
 
@@ -377,11 +389,32 @@ async function readFileText(root: DirHandleLike, parts: string[]): Promise<strin
 }
 
 async function writeFileText(root: DirHandleLike, parts: string[], text: string) {
-  const file = (await getFile(root, parts, true))!
-  const w = await file.createWritable()
-  await w.write(text)
-  await w.close()
+  await withLockRetry(async () => {
+    const file = (await getFile(root, parts, true))!
+    const w = await file.createWritable()
+    await w.write(text)
+    await w.close()
+  })
 }
+
+/**
+ * Windows lets one program hold a file so nobody else can replace it, and
+ * OneDrive (or an antivirus scan) does exactly that for a moment after a
+ * file changes. The browser then refuses the write. Waiting briefly and
+ * trying again is all it takes; anything else is a real error and is thrown
+ * at once.
+ */
+export async function withLockRetry<T>(fn: () => Promise<T>, delays: number[] = LOCK_RETRY_DELAYS, wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fn()
+    } catch (e) {
+      if (attempt >= delays.length || !isNamed(e, 'NoModificationAllowedError', 'InvalidModificationError')) throw e
+      await wait(delays[attempt])
+    }
+  }
+}
+export const LOCK_RETRY_DELAYS = [150, 500, 1500]
 
 async function listDir(root: DirHandleLike, parts: string[]) {
   const d = await getDir(root, parts, false)

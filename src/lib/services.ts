@@ -10,6 +10,7 @@ import { Storage } from '../storage/storage'
 import { MemoryRemote } from '../storage/sync/memoryRemote'
 import { createSupabaseRemote, type RemoteStore } from '../storage/sync/remote'
 import { config } from './config'
+import { createSupabasePush, noPush, type PushApi } from '../notify/pushApi'
 
 // Wires the real implementations together: Supabase in production, the
 // in-memory fakes in demo mode.
@@ -17,6 +18,7 @@ import { config } from './config'
 export interface Services {
   auth: AuthBackend
   remote: RemoteStore
+  push: PushApi
   openStorage(userId: string): Promise<Storage>
   mode: 'supabase' | 'demo'
 }
@@ -27,6 +29,7 @@ const isAppleMobile = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (nav
 export function createServices(cfg: Exclude<typeof config, { ok: false }> = config as Exclude<typeof config, { ok: false }>): Services {
   let auth: AuthBackend
   let remote: RemoteStore
+  let push: PushApi = noPush
   if (cfg.demo) {
     auth = new MemoryAuthBackend({
       storage: {
@@ -41,11 +44,13 @@ export function createServices(cfg: Exclude<typeof config, { ok: false }> = conf
     })
     auth = createSupabaseAuthBackend(supabase)
     remote = createSupabaseRemote(supabase)
+    push = createSupabasePush(supabase)
   }
 
   return {
     auth,
     remote,
+    push,
     mode: cfg.demo ? 'demo' : 'supabase',
     async openStorage(userId) {
       // One cache per user, so switching accounts never mixes data.

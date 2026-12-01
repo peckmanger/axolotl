@@ -1,3 +1,4 @@
+import { COMPUTER } from '../lib/platform'
 import { showCode } from '../domain/codes'
 import { Link } from 'react-router-dom'
 import { eventsOn, kindInfo, today as todayDay } from '../domain/calendar'
@@ -67,7 +68,7 @@ export function TodayPage() {
               <Empty title="Nothing scheduled">
                 {storage.role === 'master'
                   ? 'Experiments and calendar entries you plan for today show up here.'
-                  : 'Experiments planned on the Mac show up here. You can add calendar entries and to-dos from here too.'}
+                  : `Experiments planned on the ${COMPUTER} show up here. You can add calendar entries and to-dos from here too.`}
               </Empty>
             </div>
           )}

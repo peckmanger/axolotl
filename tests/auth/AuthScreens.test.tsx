@@ -9,6 +9,7 @@ import { FolderStore } from '../../src/storage/folder/folderStore'
 import { Storage } from '../../src/storage/storage'
 import { MemoryRemote } from '../../src/storage/sync/memoryRemote'
 import { memoryHandleStore } from '../fakes/fakeFs'
+import { noPush } from '../../src/notify/pushApi'
 
 // The real screens, clicked through like a person would: create account,
 // scan (we read the secret), type the code, save recovery codes, land in the app.
@@ -19,6 +20,7 @@ function services(auth: MemoryAuthBackend): Services {
   return {
     auth,
     remote,
+    push: noPush,
     mode: 'demo',
     async openStorage() {
       const cache = await LocalCache.open(`ui-test-${n++}`)
