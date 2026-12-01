@@ -3,6 +3,11 @@
 //
 //   node scripts/vapid.mjs
 //
+// Axolotl does the same thing in the app, with no Terminal: Settings →
+// Notifications → Setting up the server → Make the keys. SETUP.md, Part 15.1
+// is written around that. This script is here for a machine without the app,
+// and for the tests of the key format.
+//
 // It prints two lines. Both go into Supabase's secrets, and nowhere else:
 // the app asks the server for the public one. SETUP.md, Part 15 says where.
 //

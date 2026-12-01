@@ -778,63 +778,80 @@ Timers already ring while Axolotl is open. This part lets the server send
 them, so a timer that ends while you are at the bench, or your morning
 summary, arrives anyway.
 
-It is four steps: run the migrations, put three secrets into Supabase,
-deploy the push function, and start the scheduler. Twenty minutes, once.
+It is four steps, all of them in a browser: make the keys in Axolotl, paste
+them into Supabase, let GitHub put the push function on your project, and
+start the scheduler. Twenty minutes, once. Nothing is installed on your
+computer and nothing is typed into a Terminal; your Mac holds no part of
+this, and the keys never touch it beyond the page you make them on.
 
-You need the Supabase dashboard open at your project
-(<https://supabase.com/dashboard>), and the Terminal in your Axolotl folder
-for 15.1 and 15.3.
+Have two tabs open: Axolotl, and your Supabase project
+(<https://supabase.com/dashboard>).
 
-### 15.1 Make the keys
+### 15.1 Make the keys (in Axolotl)
 
-1. Open Terminal and go to the project folder (the one with `package.json`):
+The keys are the proof that a notification came from your Axolotl and
+nobody else's. Axolotl makes them in the page itself.
 
-   ```
-   cd ~/axolotl
-   git pull
-   npm install
-   npm run vapid
-   ```
+1. Axolotl → **Settings** → **Notifications**.
+2. Under **Setting up the server**, click **Make the keys**.
+3. Three boxes appear: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and
+   `VAPID_SUBJECT`. Type your own email address after `mailto:` in the last
+   one.
 
-2. It prints two lines, `VAPID_PUBLIC_KEY=…` and `VAPID_PRIVATE_KEY=…`.
-   Leave the window open; you paste them in the next step. They are the
-   proof that notifications came from your Axolotl and nobody else's, so do
-   not put them anywhere public.
+Leave the page open; the next step pastes from it. The keys are not saved
+anywhere, so if you navigate away before pasting them, just make a new pair.
 
-### 15.2 Put the secrets into Supabase
+### 15.2 Put the three secrets into Supabase
 
 1. In the dashboard, click your project → **Edge Functions** in the left
    sidebar → the **Secrets** tab (older layouts: **Project Settings** →
    **Edge Functions** → **Add new secret**).
-2. Click **Add new secret** and add these three, one at a time. The name on
-   the left, the value on the right:
+2. Click **Add new secret** and add these three, one at a time, using the
+   **Copy** button beside each box in Axolotl. The name on the left, the
+   value on the right:
 
    | Name | Value |
    | --- | --- |
-   | `VAPID_PUBLIC_KEY` | the long line after `VAPID_PUBLIC_KEY=` |
-   | `VAPID_PRIVATE_KEY` | the shorter line after `VAPID_PRIVATE_KEY=` |
+   | `VAPID_PUBLIC_KEY` | the long value |
+   | `VAPID_PRIVATE_KEY` | the shorter value |
    | `VAPID_SUBJECT` | `mailto:` and your email, e.g. `mailto:paul@example.org` |
 
    Paste each value with no spaces and no quotation marks.
-3. Click **Save**. Now you can close the Terminal window with the keys in it.
+3. Click **Save**. The private key now lives in Supabase and nowhere else.
+   Anyone who has it can send notifications to your devices, so do not put
+   it in GitHub, in a note, or in the project chat.
 
-### 15.3 Deploy the push function
+### 15.3 Let GitHub deploy the push function
 
-Back in Terminal, in the same folder. Replace `<project-ref>` with the part
-of your project address before `.supabase.co` (Project Settings → Data API
-→ Project URL):
+GitHub already builds and publishes Axolotl for you; it can put the push
+function on Supabase in the same way. It needs two things first, both from
+the browser.
 
-```
-npx supabase login
-npx supabase functions deploy push --no-verify-jwt --use-api --project-ref <project-ref>
-```
+1. Make a Supabase access token:
+   <https://supabase.com/dashboard/account/tokens> → **Generate new token**
+   → name it `axolotl-github` → **Generate token** → copy it. It is shown
+   once.
+2. In the repository: **Settings** → **Secrets and variables** → **Actions**
+   → **Secrets** tab → **New repository secret**, twice:
 
-`--no-verify-jwt` is deliberate: the scheduler is not a signed-in person, so
-the function checks who is calling for itself — a shared secret for the
-scheduler, your own session for anything else.
+   | Name | Value |
+   | --- | --- |
+   | `SUPABASE_ACCESS_TOKEN` | the token you just copied |
+   | `SUPABASE_PROJECT_REF` | the part of your project address before `.supabase.co` (Project Settings → Data API → Project URL) |
 
-It should finish with *Deployed Functions on project …*. In the dashboard,
-**Edge Functions** now lists `push` beside `redeem-recovery-code`.
+   The secret / service_role key is **not** needed here, and must never go
+   into GitHub.
+3. **Actions** tab → **Deploy the push function** in the left list → **Run
+   workflow** → **Run workflow**. It takes about a minute and finishes with a
+   green tick. Axolotl's own **Setting up the server** panel folds itself
+   away once the function answers, which is how you know it took.
+
+From now on it deploys itself whenever the function's code changes, so you
+never do this step again.
+
+The function is deployed with `--no-verify-jwt`, deliberately: the scheduler
+is not a signed-in person, so the function checks who is calling for itself —
+a shared secret for the scheduler, your own session for anything else.
 
 ### 15.4 Run the two migrations (**SQL**)
 
@@ -887,7 +904,12 @@ misses: notifications only work for Axolotl **added to the Home Screen**.
 ### 15.6 If a test does not arrive
 
 - **"The server is not set up for push yet"**: 15.2 or 15.3 has not taken.
-  Check the three secrets are spelled exactly as above, then deploy again.
+  Check the three Supabase secrets are spelled exactly as above, then run
+  **Deploy the push function** again from the **Actions** tab.
+- **The workflow went red**: open it and read the last step. *Nothing to do
+  yet* means the two repository secrets from 15.3 are missing. *Invalid
+  access token* or *Project not found* means one of them is wrong; make the
+  token again and paste both afresh.
 - **"Notifications are blocked"**: the browser is refusing before Axolotl
   is asked. Mac: click the icon left of the address (or ⋯ → **App info**) →
   **Notifications** → **Allow**, and System Settings → **Notifications** →
