@@ -170,6 +170,33 @@ describe('who may write what', () => {
     expect(m.storage.folder.status.state).toBe('missing')
   })
 
+  it('a save made while the folder is being read is not undone by that pass', async () => {
+    const m = await mac(new MemoryRemote())
+    m.write('protocols/v1.json', protocol)
+    await m.storage.syncNow()
+
+    // The folder read is slow, and Paul carries on working during it: here he
+    // unlocks the protocol just after this pass has read the old file.
+    const read = m.storage.folder.readText.bind(m.storage.folder)
+    let once = true
+    m.storage.folder.readText = async (path: string) => {
+      const text = await read(path)
+      if (once && path === 'protocols/v1.json') {
+        once = false
+        await m.storage.save('protocol_versions', { ...protocol, name: 'Sorbitol sync v2', locked: false })
+      }
+      return text
+    }
+    await m.storage.syncNow()
+    m.storage.folder.readText = read
+
+    expect((await m.storage.get('protocol_versions', 'v1'))!.data.name).toBe('Sorbitol sync v2')
+    expect(m.json('protocols/v1.json')).toMatchObject({ name: 'Sorbitol sync v2' })
+    // And the next pass, with nothing happening alongside it, agrees.
+    await m.storage.syncNow()
+    expect((await m.storage.get('protocol_versions', 'v1'))!.data.name).toBe('Sorbitol sync v2')
+  })
+
   it('runs created on the Mac before a folder is connected are written once it is', async () => {
     const remote = new MemoryRemote()
     const disk = new FakeDisk()

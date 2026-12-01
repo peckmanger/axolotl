@@ -10,6 +10,7 @@ import { Storage } from '../../src/storage/storage'
 import { StorageProvider } from '../../src/storage/StorageProvider'
 import { MemoryRemote } from '../../src/storage/sync/memoryRemote'
 import { FakeDirHandle, FakeDisk, memoryHandleStore } from '../fakes/fakeFs'
+import { quietSync } from '../fakes/quietSync'
 
 // The step 5-1 polish: what still counts as planned, and finding a protocol
 // in a library that has grown.
@@ -23,6 +24,7 @@ async function mac() {
   const folder = new FolderStore(memoryHandleStore(), { supported: true, picker: async () => new FakeDirHandle(disk, ROOT), newId: () => 'lab' })
   const storage = new Storage(await LocalCache.open(`ui-51-${n++}`), folder, new MemoryRemote())
   await folder.connect()
+  await quietSync(storage)
   return storage
 }
 

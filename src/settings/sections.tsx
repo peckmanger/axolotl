@@ -5,6 +5,7 @@ import { ProtocolArchive } from './ProtocolArchive'
 import { SecuritySettings } from './SecuritySettings'
 import { StorageSettings } from './StorageSettings'
 import { NotificationSettings } from '../notify/NotificationSettings'
+import { PushServerSetup } from '../notify/PushServerSetup'
 
 // The parts of Settings, in the order the side list shows them. A new part is
 // one entry here: an id (it is the address, /settings/<id>), a name, one line
@@ -24,7 +25,12 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     id: 'notifications',
     label: 'Notifications',
     blurb: 'What this device tells you about',
-    render: () => <NotificationSettings />,
+    render: () => (
+      <>
+        <NotificationSettings />
+        <PushServerSetup />
+      </>
+    ),
   },
   { id: 'security', label: 'Security', blurb: 'Account, two-factor and recovery codes', render: () => <SecuritySettings /> },
   {

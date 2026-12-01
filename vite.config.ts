@@ -82,8 +82,10 @@ export default defineConfig({
     globals: true,
     // Each test file gets its own jsdom, and a dozen of those at once starve
     // the UI tests of the time their waits allow, which made two of them fail
-    // about one run in three. Four workers is still quick and is steady.
-    maxWorkers: 4,
+    // about one run in three. The database tests run a real Postgres in the
+    // same process, so one worker per core leaves the UI tests nothing; one
+    // fewer is barely slower and does not starve them.
+    maxWorkers: 3,
     environment: 'jsdom',
     setupFiles: ['tests/setup.ts'],
     include: ['tests/**/*.test.{ts,tsx}'],

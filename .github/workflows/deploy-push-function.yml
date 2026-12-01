@@ -1,0 +1,62 @@
+# Puts the push function on your Supabase project, so notifications can be
+# sent while Axolotl is closed. GitHub does it, so nothing has to be
+# installed or typed on your own computer.
+#
+# One-time setup (SETUP.md, Part 15.3):
+#   Settings → Secrets and variables → Actions → Secrets tab:
+#     SUPABASE_ACCESS_TOKEN = a personal access token from
+#                             https://supabase.com/dashboard/account/tokens
+#     SUPABASE_PROJECT_REF  = the part of your project address before
+#                             .supabase.co
+# Never add the secret / service_role key here; it is not needed.
+#
+# To run it: Actions tab → "Deploy the push function" → Run workflow.
+# It also runs by itself whenever the function's code changes on main.
+name: Deploy the push function
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/functions/**'
+      - '.github/workflows/deploy-push-function.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: push-function
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the Supabase settings are there
+        id: settings
+        env:
+          TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: |
+          if [ -z "$TOKEN" ] || [ -z "$REF" ]; then
+            echo "::notice::Nothing to do yet: add the SUPABASE_ACCESS_TOKEN and SUPABASE_PROJECT_REF secrets to deploy the push function (SETUP.md, Part 15.3)."
+            echo "ready=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: supabase/setup-cli@v1
+        if: steps.settings.outputs.ready == 'yes'
+        with:
+          version: latest
+      # --no-verify-jwt is deliberate: the scheduler is not a signed-in
+      # person, so the function checks who is calling for itself — a shared
+      # secret for the scheduler, your own session for anything else.
+      # --use-api deploys over Supabase's API, so no Docker is needed here.
+      - name: Deploy
+        if: steps.settings.outputs.ready == 'yes'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: supabase functions deploy push --no-verify-jwt --use-api --project-ref "$REF"
