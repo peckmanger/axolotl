@@ -100,7 +100,7 @@ describe('library sort and filter', () => {
     })
     const versions = [...(opts.locked ? [v(1, true)] : []), ...(opts.draft ? [v(opts.locked ? 2 : 1, false)] : [])]
     const latest = versions[versions.length - 1]
-    return { templateId: name, latest, runnable: versions.find((x) => x.locked) ?? null, draft: latest.locked ? null : latest, versions }
+    return { templateId: name, latest, runnable: versions.find((x) => x.locked) ?? null, draft: latest.locked ? null : latest, versions, archived: false }
   }
 
   const ready = t('Bravo', { locked: true, steps: 3 })

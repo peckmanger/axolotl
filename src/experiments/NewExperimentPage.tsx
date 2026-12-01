@@ -122,7 +122,7 @@ export function NewExperimentPage() {
                 <label htmlFor="nx-protocol">Protocol</label>
                 <select id="nx-protocol" className="input" value={template} onChange={(e) => setTemplate(e.target.value)}>
                   <option value="">Decide later</option>
-                  {templates.map((t) => (
+                  {templates.filter((t) => !t.archived).map((t) => (
                     <option key={t.templateId} value={t.templateId}>
                       {t.latest.name}
                       {t.runnable ? ` · v${t.runnable.version_no} ready to run` : ' · not locked yet'}

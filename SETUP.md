@@ -744,3 +744,25 @@ iCloud syncs mistakes too, so keep an independent copy.
   the API, and any table added later stays closed until a migration opens it.
 - **Deploy** stops if a shipped dependency has a known high-severity
   vulnerability.
+
+## Part 14 · The protocol archive (one migration)
+
+The update that adds the protocol archive, the new Settings and the
+right-click menu needs one SQL migration. **Run it before you archive your
+first protocol**, otherwise the archive cannot reach Supabase and shows up as
+*Rejected* under Settings → Storage → Sync.
+
+1. Merge the pull request on github.com (**Merge pull request** →
+   **Confirm merge**) and wait for the deploy to finish (Actions tab, green tick).
+2. Open <https://supabase.com/dashboard>, click your project, then **SQL
+   Editor** in the left sidebar → **+ New query**.
+3. On github.com, open
+   `supabase/migrations/20261201120000_protocol_archive.sql`, click the
+   **Copy raw file** icon (two overlapping squares, top right of the file),
+   paste it into the Supabase query, and click **Run**. It should say
+   *Success. No rows returned*. Running it twice does no harm.
+4. In the Axolotl app, click **Reload** when the "new version" bar appears.
+
+Nothing else changes in Supabase: calculations changed for an experiment live
+in the experiment's existing settings, and the right-click menu and the new
+Settings layout are app-only.

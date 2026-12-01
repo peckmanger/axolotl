@@ -80,7 +80,7 @@ export function useRecords(kind: Kind, opts: { includeDeleted?: boolean } = {}):
 export function useCanAuthor(): { canAuthor: boolean; reason: string | null } {
   const { storage, folder } = useStorage()
   if (storage.role === 'viewer') return { canAuthor: false, reason: 'Edit this on your Mac. The phone shows what the Mac publishes.' }
-  if (folder.state !== 'ready') return { canAuthor: false, reason: 'Connect your lab book folder (Storage & security) to make changes.' }
+  if (folder.state !== 'ready') return { canAuthor: false, reason: 'Connect your lab book folder (Settings → Storage) to make changes.' }
   return { canAuthor: true, reason: null }
 }
 
@@ -94,6 +94,6 @@ export function useCanWrite(kind: Kind): { canWrite: boolean; reason: string | n
   if (storage.role === 'viewer')
     return RULES[kind].phoneWritable ? { canWrite: true, reason: null } : { canWrite: false, reason: 'Edit this on your Mac. The phone shows what the Mac publishes.' }
   if (RULES[kind].folderAuthored && folder.state !== 'ready')
-    return { canWrite: false, reason: 'Connect your lab book folder (Storage & security) to make changes.' }
+    return { canWrite: false, reason: 'Connect your lab book folder (Settings → Storage) to make changes.' }
   return { canWrite: true, reason: null }
 }

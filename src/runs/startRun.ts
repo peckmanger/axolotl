@@ -1,4 +1,4 @@
-import { newRun } from '../domain/runs'
+import { experimentCalcEntries, newRun } from '../domain/runs'
 import { experimentRow, type Experiment } from '../domain/projects'
 import type { ProtocolVersion } from '../domain/protocols'
 import type { Row } from '../storage/kinds'
@@ -11,6 +11,8 @@ import type { Storage } from '../storage/storage'
 export async function startRun(storage: Storage, v: ProtocolVersion, experiment: Experiment | null, canAuthor: boolean) {
   const run = newRun(v, experiment?.id ?? null, { device: storage.role === 'master' ? 'Mac' : 'Phone' })
   await storage.save('runs', run as unknown as Row)
+  // Calculations changed for this experiment go into the run's own record.
+  for (const e of experimentCalcEntries(run, experiment?.settings.calcs ?? [])) await storage.save('run_entries', e as unknown as Row)
   if (canAuthor && experiment && experiment.status === 'planned') await storage.save('experiments', experimentRow({ ...experiment, status: 'running' }))
   return run
 }

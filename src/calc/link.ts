@@ -34,6 +34,9 @@ const CHANNEL = 'axolotl-calc'
 /** A target id saying which module asked, and (for a run) which run it belongs to. */
 export const calcTarget = (moduleId: string, runId?: string) => (runId ? `run:${runId}:${moduleId}` : `module:${moduleId}`)
 
+/** A target for a calculation that belongs to one experiment (changed from the protocol, or added). */
+export const experimentCalcTarget = (experimentId: string, calcId: string) => `exp:${experimentId}:${calcId}`
+
 /** The in-app path for a calculator, with who asked and what they had typed. */
 export function calcUrl(calc: string, target: string, label: string, inputs?: Values): string {
   const q = new URLSearchParams({ for: target, label })

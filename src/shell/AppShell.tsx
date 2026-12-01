@@ -8,8 +8,11 @@ import { FolderBanner } from './FolderBanner'
 import { SyncLine } from './SyncLine'
 import { TimerBar } from '../runs/TimerBar'
 import { TabStrip } from './tabs'
+import { ContextMenu } from './ContextMenu'
 import { usePins, unpin } from './pins'
-import { useExperiments, useProjects } from '../projects/ProjectsPages'
+import { useExperiments, useProjects, useTemplates } from '../projects/ProjectsPages'
+import { useNotes } from '../notes/NotesPages'
+import { noteTitle } from '../domain/notes'
 import { Renumber } from '../projects/Renumber'
 import { ScrollTop } from './ScrollTop'
 import { NavIcon, type IconName } from './NavIcons'
@@ -25,17 +28,35 @@ export const NAV: { to: string; label: string; short: string; icon: IconName; ph
   { to: '/calc', label: 'Calculators', short: 'Calc', icon: 'calc', phone: true },
 ]
 
-/** What you pinned, in the order you pinned it. Anything deleted drops out. */
+/** What you pinned, in the order you pinned it. Anything deleted or archived drops out. */
 function Pinned() {
   const projects = useProjects().live
   const experiments = useExperiments().live
+  const templates = useTemplates()
+  const notes = useNotes()
+  const colourOf = (projectId: string | null | undefined) => projects.find((q) => q.id === projectId)?.colour ?? 'var(--ink)'
   const items = usePins()
-    .map((p) =>
-      p.kind === 'project'
-        ? projects.filter((x) => x.id === p.id).map((x) => ({ ...p, to: `/projects/${x.id}`, code: x.code, name: x.name, colour: x.colour }))[0]
-        : experiments.filter((x) => x.id === p.id).map((x) => ({ ...p, to: `/experiments/${x.id}`, code: x.code, name: x.name, colour: projects.find((q) => q.id === x.project_id)?.colour ?? '#0b0b0b' }))[0],
-    )
-    .filter((x) => x !== undefined)
+    .map((p) => {
+      switch (p.kind) {
+        case 'project': {
+          const x = projects.find((x) => x.id === p.id)
+          return x && { ...p, to: `/projects/${x.id}`, code: showCode(x.code), name: x.name, colour: x.colour }
+        }
+        case 'experiment': {
+          const x = experiments.find((x) => x.id === p.id)
+          return x && { ...p, to: `/experiments/${x.id}`, code: showCode(x.code), name: x.name, colour: colourOf(x.project_id) }
+        }
+        case 'protocol': {
+          const t = templates.find((t) => t.templateId === p.id && !t.archived)
+          return t && { ...p, to: `/protocols/${t.templateId}`, code: 'P', name: t.latest.name, colour: 'var(--ink)' }
+        }
+        case 'note': {
+          const n = notes.find((n) => n.id === p.id && !n.deleted_at)
+          return n && { ...p, to: `/notes/${n.id}`, code: 'N', name: noteTitle(n), colour: colourOf(n.project_id) }
+        }
+      }
+    })
+    .filter((x) => !!x)
   if (!items.length) return null
   return (
     <>
@@ -44,7 +65,7 @@ function Pinned() {
         <NavLink key={`${i.kind}:${i.id}`} to={i.to} className="pinned">
           <span className="pin-dot" style={{ ['--k' as string]: i.colour }} aria-hidden="true" />
           <span className="pin-name">
-            <b className="num">{showCode(i.code)}</b> {i.name}
+            <b className="num">{i.code}</b> {i.name}
           </span>
           <button
             className="pin-off"
@@ -87,7 +108,7 @@ function PhoneBar() {
             ))}
             <NavLink to="/settings" onClick={() => setMore(false)}>
               <NavIcon name="settings" />
-              Storage &amp; security{needsFolder && <em>!</em>}
+              Settings{needsFolder && <em>!</em>}
             </NavLink>
           </div>
         </>
@@ -129,14 +150,14 @@ export function AppShell() {
           <Pinned />
           <div className="navlbl">This device</div>
           <NavLink to="/settings">
-            Storage & security
+            Settings
             {storage.role === 'master' && folder.state !== 'ready' && <em>!</em>}
           </NavLink>
         </nav>
         <div className="status">
           <SyncLine />
           {storage.role === 'master' && (
-            <NavLink to="/settings">
+            <NavLink to="/settings/storage">
               <span className={`tag ${folder.state === 'ready' ? 'ok' : 'warn'}`}>{folder.state === 'ready' ? folder.name : 'Folder not connected'}</span>
             </NavLink>
           )}
@@ -164,6 +185,7 @@ export function AppShell() {
         <Outlet />
       </div>
       <PhoneBar />
+      <ContextMenu />
     </div>
   )
 }

@@ -71,12 +71,13 @@ describe('row level security', () => {
     const res = await q(`select table_name, privilege_type from information_schema.role_table_grants
       where grantee in ('anon', 'authenticated') and table_schema = 'public'
         and privilege_type not in ('SELECT', 'INSERT', 'UPDATE')`)
-    // Three deliberate deletes, all RLS-scoped to your own rows at aal2:
-    // replacing your own recovery codes, and purging a project created in
-    // error together with its experiments. Nothing else, and never on runs or
-    // run entries, which are the lab book.
+    // Four deliberate deletes, all RLS-scoped to your own rows at aal2:
+    // replacing your own recovery codes, purging a project created in error
+    // together with its experiments, and deleting an archived protocol for
+    // good. Nothing else, and never on runs or run entries, which are the lab
+    // book.
     expect(new Set(res.rows.map((r) => `${r.table_name}:${r.privilege_type}`))).toEqual(
-      new Set(['mfa_recovery_codes:DELETE', 'projects:DELETE', 'experiments:DELETE']),
+      new Set(['mfa_recovery_codes:DELETE', 'projects:DELETE', 'experiments:DELETE', 'protocol_versions:DELETE']),
     )
   })
 
@@ -225,6 +226,29 @@ describe('immutable records', () => {
     await expect(as(db, A2, () => q(`update protocol_versions set locked = false where id = $1`, [id]))).rejects.toThrow(/locked/)
     // Retiring it from the phone's view is allowed.
     await as(db, A2, () => q(`update protocol_versions set deleted_at = now() where id = $1`, [id]))
+  })
+
+  it('a locked version can be archived and restored; the lock does not cover filing', async () => {
+    const id = await lockedVersion()
+    await as(db, A2, () => q(`update protocol_versions set archived_at = now() where id = $1`, [id]))
+    expect((await q('select archived_at from protocol_versions where id = $1', [id])).rows[0].archived_at).not.toBeNull()
+    await as(db, A2, () => q(`update protocol_versions set archived_at = null where id = $1`, [id]))
+    expect((await q('select archived_at from protocol_versions where id = $1', [id])).rows[0].archived_at).toBeNull()
+  })
+
+  it('an archived protocol can be deleted for good, unless a run started from it', async () => {
+    const free = await lockedVersion()
+    const gone = await as(db, A2, () => q(`delete from protocol_versions where id = $1`, [free]))
+    expect(gone.affectedRows).toBe(1)
+
+    const used = await lockedVersion()
+    await as(db, A2, () => q(`insert into runs (id, protocol_version_id, protocol_snapshot, started_at) values ($1, $2, '{}', now())`, [uuid(), used]))
+    // The run points at it, so Postgres keeps it; the app retires it instead.
+    await expect(as(db, A2, () => q(`delete from protocol_versions where id = $1`, [used]))).rejects.toThrow(/foreign key/)
+
+    const theirs = await lockedVersion(B2)
+    const other = await as(db, A2, () => q(`delete from protocol_versions where id = $1`, [theirs]))
+    expect(other.affectedRows).toBe(0)
   })
 
   it('a draft protocol version can be edited until locked', async () => {
