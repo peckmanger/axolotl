@@ -829,8 +829,23 @@ the browser.
 
 1. Make a Supabase access token:
    <https://supabase.com/dashboard/account/tokens> → **Generate new token**
-   → name it `axolotl-github` → **Generate token** → copy it. It is shown
-   once.
+   → name it `axolotl-github`. Give it as little as it needs:
+
+   - **Resources**: this project only, not every project in the
+     organisation.
+   - **Permissions**: start from the **No access** preset, then set **Edge
+     Functions** to **Read and write**. That is the permission "deploy a
+     function" sits under, and nothing else is needed. The review step
+     rating the token *Medium* risk is expected.
+   - **Expiry**: whatever date you are happy with, up to a year. When it
+     lapses the deploy workflow turns red and you make a new token; nothing
+     else breaks.
+   - Ignore **Create legacy token**, which is the old account-wide
+     full-access kind.
+
+   **Generate token** → copy it. It is shown once, and its permissions
+   cannot be changed afterwards: to change them, delete the token, make
+   another, and paste the new one into GitHub.
 2. In the repository: **Settings** → **Secrets and variables** → **Actions**
    → **Secrets** tab → **New repository secret**, twice:
 
@@ -908,8 +923,11 @@ misses: notifications only work for Axolotl **added to the Home Screen**.
   **Deploy the push function** again from the **Actions** tab.
 - **The workflow went red**: open it and read the last step. *Nothing to do
   yet* means the two repository secrets from 15.3 are missing. *Invalid
-  access token* or *Project not found* means one of them is wrong; make the
-  token again and paste both afresh.
+  access token* or *Project not found* means one of them is wrong, or the
+  token has expired; make the token again and paste both afresh. If it
+  complains about permissions, make the token again with **Project
+  settings** → **Read only** added: the CLI sometimes looks the project up
+  before deploying.
 - **"Notifications are blocked"**: the browser is refusing before Axolotl
   is asked. Mac: click the icon left of the address (or ⋯ → **App info**) →
   **Notifications** → **Allow**, and System Settings → **Notifications** →
