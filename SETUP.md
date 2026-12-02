@@ -852,7 +852,7 @@ the browser.
    | Name | Value |
    | --- | --- |
    | `SUPABASE_ACCESS_TOKEN` | the token you just copied |
-   | `SUPABASE_PROJECT_REF` | the part of your project address before `.supabase.co` (Project Settings → Data API → Project URL) |
+   | `SUPABASE_PROJECT_REF` | the part of your project address before `.supabase.co` (Project Settings → Data API → Project URL), e.g. `abcdefghijklmnopqrst`. Pasting the whole address works too. |
 
    The secret / service_role key is **not** needed here, and must never go
    into GitHub.
