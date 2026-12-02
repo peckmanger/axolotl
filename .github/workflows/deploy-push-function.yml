@@ -54,6 +54,8 @@ jobs:
       # person, so the function checks who is calling for itself — a shared
       # secret for the scheduler, your own session for anything else.
       # --use-api deploys over Supabase's API, so no Docker is needed here.
+      # --yes answers the CLI's "deploy 1 function?" prompt, which it cannot
+      # ask here, and --remote is what replaced --project-ref.
       - name: Deploy
         if: steps.settings.outputs.ready == 'yes'
         env:
@@ -67,4 +69,4 @@ jobs:
           REF="${REF%%.supabase.co*}"
           REF="${REF%%/*}"
           echo "Deploying to $REF"
-          supabase functions deploy push --no-verify-jwt --use-api --project-ref "$REF"
+          supabase functions deploy push --no-verify-jwt --use-api --remote="$REF" --yes
