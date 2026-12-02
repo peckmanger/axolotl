@@ -30,7 +30,11 @@ export interface CultureLine {
   haematocrit: number | null
   volume_ml: number | null
   target_parasitaemia: number | null
+  /** The count the culture must never pass, %. Sets the latest time to split. */
+  max_parasitaemia: number | null
   status: CultureStatus
+  /** Frozen down: the item number in the lab's own inventory, so the vial can be found again. */
+  lab_item_no: string | null
   ended_on: string | null
   notes: string | null
   deleted_at?: string | null
@@ -76,7 +80,9 @@ export function toLine(d: Record<string, unknown>): CultureLine {
     haematocrit: numOrNull(d.haematocrit),
     volume_ml: numOrNull(d.volume_ml),
     target_parasitaemia: numOrNull(d.target_parasitaemia),
+    max_parasitaemia: numOrNull(d.max_parasitaemia),
     status: STATUSES.includes(d.status as CultureStatus) ? (d.status as CultureStatus) : 'active',
+    lab_item_no: str(d.lab_item_no),
     ended_on: day(d.ended_on),
     notes: str(d.notes),
     deleted_at: str(d.deleted_at),
@@ -123,7 +129,9 @@ export function newLine(name: string, today: string): CultureLine {
     haematocrit: 4,
     volume_ml: 10,
     target_parasitaemia: 0.5,
+    max_parasitaemia: null,
     status: 'active',
+    lab_item_no: null,
     ended_on: null,
     notes: null,
   }

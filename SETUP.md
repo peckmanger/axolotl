@@ -1010,3 +1010,28 @@ lab book: whichever computer you are sitting at, Axolotl publishes to
 Supabase and your phone sees it. Two computers can even edit at once — the
 app keeps both versions rather than losing one, and tells you where the
 other copy is.
+
+---
+
+## Part 17 · Culture care (one migration)
+
+The update that plans culture care for the week, asks for a lab item number
+when you freeze a line down, and sets a split reminder from a maximum count
+needs one SQL migration. It only adds two columns, so it is safe to run
+**before** you merge, and that is the best order: then nothing is ever
+*Rejected* under Settings → Storage → Sync.
+
+1. Open <https://supabase.com/dashboard>, click your project, then **SQL
+   Editor** in the left sidebar → **+ New query**.
+2. On github.com, open the pull request, then **Files changed**, find
+   `supabase/migrations/20261202120000_culture_care.sql`, click **⋯** →
+   **View file**, then the **Copy raw file** icon (two overlapping squares,
+   top right). Paste it into the Supabase query and click **Run**. It should
+   say *Success. No rows returned*. Running it twice does no harm.
+3. Merge the pull request (**Merge pull request** → **Confirm merge**) and
+   wait for the deploy to finish (Actions tab, green tick).
+4. In the Axolotl app, click **Reload** when the "new version" bar appears.
+
+Nothing else changes in Supabase. The week's care is worked out from each
+line and its log, and the cultures linked to an experiment live in the
+experiment's existing settings.
