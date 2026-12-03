@@ -14,6 +14,7 @@ import { useExperiments, useProjects, useTemplates } from '../projects/ProjectsP
 import { useNotes } from '../notes/NotesPages'
 import { noteTitle } from '../domain/notes'
 import { Renumber } from '../projects/Renumber'
+import { CultureReminders } from '../cultures/CultureReminders'
 import { ScrollTop } from './ScrollTop'
 import { NavIcon, type IconName } from './NavIcons'
 
@@ -182,6 +183,7 @@ export function AppShell() {
         <TimerBar />
         <TabStrip />
         <Renumber />
+        <CultureReminders />
         <ScrollTop />
         <Outlet />
       </div>
