@@ -79,8 +79,12 @@ describe('attachments', () => {
     await user.tab()
 
     await waitFor(() => expect(screen.getByText(/1 mark/)).toBeInTheDocument())
+    // "1 mark" shows as soon as the lane is placed, before the new label has
+    // been written to the folder, so wait for the file itself to have it.
     const [file] = [...((disk.lookup(`${ROOT}/attachments`) as { children: Map<string, unknown> }).children.keys() as Iterable<string>)].filter((f) => f.endsWith('.json'))
-    expect(JSON.parse(disk.read(`${ROOT}/attachments/${file}`)!)).toMatchObject({ kind: 'blot', file_name: name, marks: [{ type: 'lane', text: '3D7 lysate' }] })
+    await waitFor(() =>
+      expect(JSON.parse(disk.read(`${ROOT}/attachments/${file}`)!)).toMatchObject({ kind: 'blot', file_name: name, marks: [{ type: 'lane', text: '3D7 lysate' }] }),
+    )
   })
 
   it('the phone shows what exists but cannot add one', async () => {
