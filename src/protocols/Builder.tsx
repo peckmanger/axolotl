@@ -5,6 +5,8 @@ import { errorText } from '../lib/useAction'
 import { useStorage } from '../storage/StorageProvider'
 import { ModuleEditor } from './ModuleEditor'
 import { TypeMark } from './ModuleView'
+import { ProtocolTimeline } from '../plan/Timeline'
+import { formatMinutes, parseMinutes, stepCost } from '../domain/schedule'
 
 // The drag-and-drop builder for a draft protocol version.
 //
@@ -261,6 +263,7 @@ export function Builder({ version, folders, onlyVersion, onDiscarded }: { versio
           </span>
         </div>
         {error && <p className="error" role="alert">{error}</p>}
+        <ProtocolTimeline modules={draft.modules} name={draft.name} />
 
         <div className="mlist" role="list" aria-label="Protocol steps" onDragOver={(e) => drag.current && e.preventDefault()} onDrop={(e) => drop(e, dropAt)}>
           {(() => {
@@ -279,6 +282,7 @@ export function Builder({ version, folders, onlyVersion, onDiscarded }: { versio
                     <div className="sgroup-head">
                       <span className="num step-no">{no}</span>
                       <span className="eyebrow">{multi ? `Step ${no} · ${g.modules.length} modules shown together` : `Step ${no}`}</span>
+                      <StepEstimate modules={g.modules} no={no} onChange={(minutes) => setModules(setStepEstimate(mods(), g.start, g.modules.length, minutes))} />
                       <span className="mcard-tools">
                         {canJoin && (
                           <button type="button" className="linkbtn" onClick={() => setModules(joinStepAbove(mods(), g.start))}>
@@ -385,6 +389,56 @@ export function Builder({ version, folders, onlyVersion, onDiscarded }: { versio
         </div>
       </div>
     </div>
+  )
+}
+
+/**
+ * The step's own estimate is kept on its first module, so it travels with the
+ * step when it is moved. Joining two steps adds their estimates together.
+ */
+export function setStepEstimate(modules: Module[], start: number, count: number, minutes: number | null): Module[] {
+  return modules.map((m, i) => {
+    if (i < start || i >= start + count) return m
+    const copy = { ...m } as Module
+    delete copy.estimateMinutes
+    if (i === start && minutes !== null) copy.estimateMinutes = minutes
+    return copy
+  })
+}
+
+/** "~ 20 min" on the step's heading: type 20, 1h 30, 1:30 or 2 d. Timers count if they add up to more. */
+function StepEstimate({ modules, no, onChange }: { modules: Module[]; no: number; onChange: (minutes: number | null) => void }) {
+  const manual = modules.reduce<number | null>((sum, m) => (m.estimateMinutes == null ? sum : (sum ?? 0) + m.estimateMinutes), null)
+  const cost = stepCost(modules)
+  const [text, setText] = useState<string | null>(null)
+  const cancelled = useRef(false)
+  const bad = text !== null && text.trim() !== '' && parseMinutes(text) === null
+  const commit = () => {
+    if (cancelled.current) return void ((cancelled.current = false), setText(null))
+    if (text === null) return
+    const v = parseMinutes(text)
+    if (text.trim() === '' || v !== null) onChange(text.trim() === '' ? null : v)
+    setText(null)
+  }
+  const placeholder = cost.active ? formatMinutes(cost.active) : 'Time?'
+  return (
+    <span className="step-est" title="How long this step takes by hand. Type 20, 1h 30, 1:30 or 2 d. Timers in the step count if they are longer.">
+      <span aria-hidden="true">⏱</span>
+      <input
+        className={`input sm num${bad ? ' bad' : ''}`}
+        aria-label={`Time estimate for step ${no}`}
+        value={text ?? (manual !== null ? formatMinutes(manual) : '')}
+        placeholder={placeholder}
+        onFocus={() => setText(manual !== null ? formatMinutes(manual) : '')}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+          if (e.key === 'Escape') ((cancelled.current = true), (e.target as HTMLInputElement).blur())
+        }}
+      />
+      {cost.wait > 0 && <span className="muted small">+ {formatMinutes(cost.wait)} waiting</span>}
+    </span>
   )
 }
 

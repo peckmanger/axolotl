@@ -22,11 +22,12 @@ export const NAV: { to: string; label: string; short: string; icon: IconName; ph
   { to: '/projects', label: 'Projects', short: 'Proj', icon: 'projects' },
   { to: '/experiments', label: 'Experiments', short: 'Exp', icon: 'experiments', phone: true },
   { to: '/protocols', label: 'Protocols', short: 'Proto', icon: 'protocols' },
-  { to: '/notes', label: 'Notes', short: 'Notes', icon: 'notes', phone: true },
+  { to: '/notes', label: 'Notes', short: 'Notes', icon: 'notes' },
   { to: '/book', label: 'Lab book', short: 'Book', icon: 'book' },
   { to: '/cultures', label: 'Cultures', short: 'Cult', icon: 'cultures' },
-  { to: '/plan', label: 'Calendar & to-dos', short: 'Plan', icon: 'plan', phone: true },
-  { to: '/calc', label: 'Calculators', short: 'Calc', icon: 'calc', phone: true },
+  { to: '/calendar', label: 'Calendar', short: 'Cal', icon: 'plan', phone: true },
+  { to: '/todos', label: 'To-dos', short: 'To-do', icon: 'todos', phone: true },
+  { to: '/calc', label: 'Calculators', short: 'Calc', icon: 'calc' },
 ]
 
 /** What you pinned, in the order you pinned it. Anything deleted or archived drops out. */

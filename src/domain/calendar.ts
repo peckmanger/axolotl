@@ -11,6 +11,8 @@
 // to the 2nd because the laptop crossed a time zone.
 
 import { showCode } from './codes'
+import { clock, dayIndex, type Timeline } from './schedule'
+import { newTask, type Task } from './tasks'
 
 export type EventKind = 'experiment' | 'culture' | 'booking' | 'reminder' | 'event'
 
@@ -248,41 +250,128 @@ export function newEvent(title: string, day: string, opts: Partial<CalendarEvent
 
 // ------------------------------------------------------------------ planning
 
+/** To-dos the planner makes. Re-planning replaces the open ones and leaves ticked ones alone. */
+const MADE_TASK = /^(Book |Get ready for )/
+
+export interface PlannedExperiment {
+  id: string
+  code: string
+  name: string
+  project_id: string | null
+  planned_date: string | null
+}
+
 /**
- * The entries for an experiment: one for the day itself, and one for each day
- * marker in the protocol it runs, offset from it. A protocol that says
- * "Day 1 … Day 3" plans three days, not one.
+ * The calendar entries and to-dos for an experiment, from its timeline: one
+ * entry per protocol day, at the time the timeline says and as long as the
+ * hands-on work that day. Kit to book is a to-do on the day to book it, not an
+ * entry, because booking is something you do, not somewhere you are.
  *
- * Existing entries for the same experiment are returned as `replaces`, so the
- * caller can take them away before writing the new ones and re-planning stays
- * idempotent.
+ * Everything this made before for the same experiment comes back as
+ * `replaces` / `retire`, so the caller can take it away first and re-planning
+ * stays idempotent. To-dos already ticked off are kept and not made again.
  */
 export function planExperiment(
-  experiment: { id: string; code: string; name: string; project_id: string | null; planned_date: string | null },
-  dayLabels: string[],
+  experiment: PlannedExperiment,
+  timeline: Timeline,
   existing: CalendarEvent[] = [],
-  /** Kit the protocol asks for, booked that many days before the first day. */
-  equipment: { name: string; leadDays: number }[] = [],
-): { events: CalendarEvent[]; replaces: CalendarEvent[] } {
-  const replaces = existing.filter((e) => e.experiment_ref === experiment.id)
-  if (!experiment.planned_date) return { events: [], replaces }
+  opts: {
+    tasks?: Task[]
+    /** Kit the protocols ask for; `protocol` is the index in the timeline. */
+    equipment?: { name: string; leadDays: number; protocol: number }[]
+    remindDaysBefore?: number
+  } = {},
+): { events: CalendarEvent[]; replaces: CalendarEvent[]; tasks: Task[]; retire: Task[] } {
+  const replaces = existing.filter((e) => e.experiment_ref === experiment.id && !e.deleted_at)
+  const mine = (opts.tasks ?? []).filter((t) => t.experiment_ref === experiment.id && !t.deleted_at && MADE_TASK.test(t.title))
+  const retire = mine.filter((t) => !t.done)
+  const ticked = new Set(mine.filter((t) => t.done).map((t) => `${t.title}|${t.due}`))
+  if (!experiment.planned_date) return { events: [], replaces, tasks: [], retire }
+
   const base = experiment.planned_date
-  const labels = dayLabels.length ? dayLabels : ['']
-  const events = labels.map((label, i) =>
-    newEvent(`${showCode(experiment.code)} ${experiment.name}${label ? ` · ${label}` : ''}`, addDays(base, i), {
+  const head = `${showCode(experiment.code)} ${experiment.name}`
+  const several = new Set(timeline.days.map((d) => d.protocol)).size > 1
+  const days = timeline.days.length ? timeline.days : [{ protocol: 0, protocolName: '', label: '', dayNo: 1, start: 600, workEnd: 600, end: 600 }]
+  const events = days.map((d) => {
+    const length = d.workEnd - d.start
+    return newEvent([head, several ? d.protocolName : '', d.label].filter(Boolean).join(' · '), addDays(base, dayIndex(d.start)), {
       kind: 'experiment',
       project_id: experiment.project_id,
       experiment_ref: experiment.id,
-    }),
-  )
-  for (const e of equipment) {
-    events.push(
-      newEvent(`Book ${e.name} · ${showCode(experiment.code)}`, addDays(base, -Math.max(0, e.leadDays)), {
-        kind: 'booking',
-        project_id: experiment.project_id,
-        experiment_ref: experiment.id,
-      }),
-    )
+      time: clock(d.start),
+      minutes: length > 0 ? length : null,
+    })
+  })
+
+  const tasks: Task[] = []
+  const add = (title: string, due: string) => {
+    if (ticked.has(`${title}|${due}`) || tasks.some((t) => t.title === title && t.due === due)) return
+    tasks.push(newTask(title, experiment.project_id, due, experiment.id))
   }
-  return { events, replaces }
+  for (const e of opts.equipment ?? []) {
+    const first = days.find((d) => d.protocol === e.protocol) ?? days[0]
+    add(`Book ${e.name} · ${showCode(experiment.code)}`, addDays(base, dayIndex(first.start) - Math.max(0, e.leadDays)))
+  }
+  if (opts.remindDaysBefore) add(`Get ready for ${head}`, addDays(base, -opts.remindDaysBefore))
+  return { events, replaces, tasks, retire }
+}
+
+// ------------------------------------------------------------------ views
+
+/** The six Monday-first weeks a month view shows for the month `day` is in. */
+export function monthGrid(day: string): string[] {
+  const first = `${day.slice(0, 8)}01`
+  const start = weekOf(first)[0]
+  return Array.from({ length: 42 }, (_, i) => addDays(start, i))
+}
+
+/** Minutes from midnight for an entry's time, or null for all day. */
+export const startMinute = (e: CalendarEvent): number | null => {
+  if (!e.time) return null
+  const [h, m] = e.time.split(':').map(Number)
+  return h * 60 + (m || 0)
+}
+
+/** How long an entry is drawn: its length, or an hour when it has none. */
+export const drawnMinutes = (e: CalendarEvent) => (e.minutes && e.minutes > 0 ? e.minutes : 60)
+
+export interface Placed {
+  event: CalendarEvent
+  start: number
+  end: number
+  /** Which lane, and how many lanes its cluster of overlapping entries needs. */
+  lane: number
+  lanes: number
+}
+
+/**
+ * Lays one day's timed entries out side by side where they overlap, the way
+ * a paper diary would: each cluster of overlapping entries shares the width.
+ * An entry running past midnight is cut at the end of the day.
+ */
+export function layoutDay(events: CalendarEvent[]): Placed[] {
+  const timed = events
+    .map((event) => ({ event, start: startMinute(event) }))
+    .filter((x): x is { event: CalendarEvent; start: number } => x.start !== null)
+    .map((x) => ({ ...x, end: Math.min(24 * 60, x.start + drawnMinutes(x.event)) }))
+    .sort((a, b) => a.start - b.start || b.end - a.end)
+  const out: Placed[] = []
+  let cluster: Placed[] = []
+  let clusterEnd = -1
+  const close = () => {
+    const lanes = Math.max(1, ...cluster.map((p) => p.lane + 1))
+    for (const p of cluster) p.lanes = lanes
+    out.push(...cluster)
+    cluster = []
+  }
+  for (const x of timed) {
+    if (x.start >= clusterEnd && cluster.length) close()
+    const busy = new Set(cluster.filter((p) => p.end > x.start).map((p) => p.lane))
+    let lane = 0
+    while (busy.has(lane)) lane++
+    cluster.push({ ...x, lane, lanes: 1 })
+    clusterEnd = Math.max(clusterEnd, x.end)
+  }
+  if (cluster.length) close()
+  return out
 }

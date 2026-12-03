@@ -44,6 +44,16 @@ export interface ExperimentSettings {
    * from the experiment records each one in its lab book entry.
    */
   calcs?: ExperimentCalc[]
+  /**
+   * Every protocol the experiment runs, in order. The first is also kept in
+   * protocol_template_id, so anything that only knows one protocol still works.
+   * Missing on experiments from before there could be several.
+   */
+  protocols?: { templateId: string }[]
+  /** Several protocols one after the other (default), or all starting together. */
+  layout?: 'sequence' | 'parallel'
+  /** When the first day starts, HH:MM. Missing = 10:00 or what the protocol says. */
+  startTime?: string
 }
 
 export interface ExperimentCalc {
@@ -117,6 +127,16 @@ export function toSettings(raw: unknown): ExperimentSettings {
   const r = Number(d.remindDaysBefore)
   if (Number.isFinite(r) && r > 0) out.remindDaysBefore = Math.min(60, Math.floor(r))
   if (d.setupNotes) out.setupNotes = String(d.setupNotes)
+  if (Array.isArray(d.protocols)) {
+    const seen = new Set<string>()
+    const list = d.protocols
+      .map((p) => (p && typeof p === 'object' ? String((p as { templateId?: unknown }).templateId ?? '') : typeof p === 'string' ? p : ''))
+      .filter((id) => id && !seen.has(id) && (seen.add(id), true))
+      .map((templateId) => ({ templateId }))
+    if (list.length) out.protocols = list
+  }
+  if (d.layout === 'parallel' || d.layout === 'sequence') out.layout = d.layout
+  if (typeof d.startTime === 'string' && /^\d{2}:\d{2}$/.test(d.startTime)) out.startTime = d.startTime
   if (Array.isArray(d.calcs)) {
     const calcs = d.calcs.map(toExperimentCalc).filter((c): c is ExperimentCalc => c !== null)
     if (calcs.length) out.calcs = calcs
@@ -195,5 +215,22 @@ export function experimentRow(e: Experiment) {
     results: e.results,
     settings: e.settings,
     deleted_at: e.deleted_at ?? null,
+  }
+}
+
+/** The experiment's protocols in run order, as template ids. */
+export function experimentProtocols(x: Pick<Experiment, 'protocol_template_id' | 'settings'>): string[] {
+  const list = x.settings.protocols?.map((p) => p.templateId) ?? []
+  if (list.length) return list
+  return x.protocol_template_id ? [x.protocol_template_id] : []
+}
+
+/** The change that sets the protocol list, keeping protocol_template_id as the first one. */
+export function withProtocols(x: Experiment, templateIds: string[]): Pick<Experiment, 'protocol_template_id' | 'settings'> {
+  const ids = templateIds.filter((id, i) => id && templateIds.indexOf(id) === i)
+  const { protocols: _drop, ...rest } = x.settings
+  return {
+    protocol_template_id: ids[0] ?? null,
+    settings: ids.length ? { ...rest, protocols: ids.map((templateId) => ({ templateId })) } : rest,
   }
 }

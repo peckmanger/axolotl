@@ -73,7 +73,7 @@ export function TodayPage() {
             </div>
           )}
           <div className="row">
-            <Link className="hint" to="/plan">
+            <Link className="hint" to="/calendar">
               Open the calendar →
             </Link>
           </div>

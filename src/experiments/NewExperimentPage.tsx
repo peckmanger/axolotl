@@ -10,6 +10,8 @@ import { useEvents } from '../plan/usePlan'
 import { useExperiments, useProjects, useTemplates } from '../projects/ProjectsPages'
 import { useCanAuthor, useStorage } from '../storage/StorageProvider'
 import { offersOf, RunSettingsFields } from './RunSettings'
+import { planData } from './ExperimentPlan'
+import { taskRow } from '../domain/tasks'
 
 // Starting an experiment, on a page of its own rather than in a row at the
 // bottom of a list. Everything you know at the start goes in at the start:
@@ -66,8 +68,9 @@ export function NewExperimentPage() {
       }
       await storage.save('experiments', experimentRow(x))
       if (onCalendar && x.planned_date) {
-        const { events: made } = planExperiment(x, dayLabels, events)
+        const { events: made, tasks: todo } = planExperiment(x, planData(x, templates).timeline, events, { equipment: planData(x, templates).equipment, remindDaysBefore: x.settings.remindDaysBefore })
         for (const e of made) await storage.save('calendar_events', eventRow(e))
+        for (const t of todo) await storage.save('tasks', taskRow(t))
       }
       navigate(`/experiments/${x.id}`, { replace: true })
     })
