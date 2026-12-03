@@ -233,7 +233,11 @@ export function ModuleEditor({ m, onChange }: { m: Module; onChange: Change }) {
             <label htmlFor={fid('day')}>Day number</label>
             <input id={fid('day')} className="input sm num" type="number" value={m.day} onChange={(e) => set({ day: Math.floor(Number(e.target.value) || 0) })} />
           </div>
-          <p className="hint span-all">Day 0 or below means prep ahead of the start.</p>
+          <div className="field">
+            <label htmlFor={fid('start')}>Starts at</label>
+            <input id={fid('start')} className="input sm num" type="time" value={m.start ?? ''} onChange={(e) => set({ start: e.target.value || undefined })} />
+          </div>
+          <p className="hint span-all">Day 0 or below means prep ahead of the start. With no start time the day begins at 10:00, or when the incubation before it ends if that is later.</p>
         </div>
       )
 

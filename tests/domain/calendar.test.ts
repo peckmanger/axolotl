@@ -13,6 +13,8 @@ import {
   toEvent,
   weekOf,
 } from '../../src/domain/calendar'
+import { experimentTimeline } from '../../src/domain/schedule'
+import type { Module } from '../../src/domain/modules'
 import { dueBy, newTask, overdue, sortTasks, toggleTask } from '../../src/domain/tasks'
 
 // A recurring event is one record plus a rule, so the expansion is where the
@@ -117,28 +119,46 @@ describe('a record and back', () => {
 
 describe('planning an experiment', () => {
   const exp = { id: 'exp-1', code: '1-1', name: 'First sync', project_id: 'p1', planned_date: '2026-12-01' }
+  const day = (label: string, n: number): Module => ({ id: `d${n}`, type: 'day', label, day: n })
+  const text = (id: string, minutes?: number): Module => ({ id, type: 'text', body: id, ...(minutes ? { estimateMinutes: minutes } : {}) })
+  const tl = (modules: Module[]) => experimentTimeline([{ name: 'P', modules }])
 
-  it('plans one day per day marker in the protocol', () => {
-    const { events } = planExperiment(exp, ['Day 1', 'Day 2', 'Day 4'])
-    expect(events.map((e) => [e.day, e.title])).toEqual([
-      ['2026-12-01', '1-1 First sync · Day 1'],
-      ['2026-12-02', '1-1 First sync · Day 2'],
-      ['2026-12-03', '1-1 First sync · Day 4'],
+  it('plans one timed entry per protocol day, offset by its day number', () => {
+    const { events } = planExperiment(exp, tl([day('Day 1', 1), text('a', 90), day('Day 2', 2), text('b', 30), day('Day 4', 4), text('c')]))
+    expect(events.map((e) => [e.day, e.time, e.minutes, e.title])).toEqual([
+      ['2026-12-01', '10:00', 90, '1-1 First sync · Day 1'],
+      ['2026-12-02', '10:00', 30, '1-1 First sync · Day 2'],
+      ['2026-12-04', '10:00', null, '1-1 First sync · Day 4'],
     ])
     expect(events.every((e) => e.kind === 'experiment' && e.experiment_ref === 'exp-1' && e.project_id === 'p1')).toBe(true)
   })
 
   it('plans the one day when the protocol has no day markers', () => {
-    expect(planExperiment(exp, []).events.map((e) => e.title)).toEqual(['1-1 First sync'])
+    expect(planExperiment(exp, tl([text('a')])).events.map((e) => e.title)).toEqual(['1-1 First sync'])
   })
 
   it('plans nothing without a date, and re-planning replaces what it planned before', () => {
-    expect(planExperiment({ ...exp, planned_date: null }, ['Day 1']).events).toEqual([])
-    const first = planExperiment(exp, ['Day 1']).events
+    expect(planExperiment({ ...exp, planned_date: null }, tl([text('a')])).events).toEqual([])
+    const first = planExperiment(exp, tl([text('a')])).events
     const other = newEvent('Unrelated', '2026-12-01')
-    const again = planExperiment(exp, ['Day 1', 'Day 2'], [...first, other])
+    const again = planExperiment(exp, tl([text('a')]), [...first, other])
     expect(again.replaces).toEqual(first)
     expect(again.replaces).not.toContain(other)
+  })
+
+  it('books kit as a to-do on the booking day, never as a calendar entry', () => {
+    const p = planExperiment(exp, tl([text('a')]), [], { equipment: [{ name: 'Confocal', leadDays: 2, protocol: 0 }] })
+    expect(p.events.map((e) => e.kind)).toEqual(['experiment'])
+    expect(p.tasks.map((t) => [t.title, t.due, t.experiment_ref])).toEqual([['Book Confocal · 1-1', '2026-11-29', 'exp-1']])
+  })
+
+  it('re-planning retires the open to-dos it made, and does not repeat ticked ones', () => {
+    const first = planExperiment(exp, tl([text('a')]), [], { equipment: [{ name: 'Confocal', leadDays: 1, protocol: 0 }], remindDaysBefore: 3 })
+    const ticked = toggleTask(first.tasks[0])
+    const mine = newTask('Write it up', 'p1', null, 'exp-1')
+    const again = planExperiment(exp, tl([text('a')]), [], { tasks: [ticked, first.tasks[1], mine], equipment: [{ name: 'Confocal', leadDays: 1, protocol: 0 }], remindDaysBefore: 3 })
+    expect(again.retire).toEqual([first.tasks[1]])
+    expect(again.tasks.map((t) => t.title)).toEqual(['Get ready for 1-1 First sync'])
   })
 })
 

@@ -5,7 +5,7 @@
 
 const box = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
 
-export type IconName = 'today' | 'projects' | 'experiments' | 'protocols' | 'notes' | 'book' | 'plan' | 'calc' | 'cultures' | 'settings' | 'more'
+export type IconName = 'today' | 'projects' | 'experiments' | 'protocols' | 'notes' | 'book' | 'plan' | 'todos' | 'calc' | 'cultures' | 'settings' | 'more'
 
 export function NavIcon({ name }: { name: IconName }) {
   switch (name) {
@@ -56,6 +56,14 @@ export function NavIcon({ name }: { name: IconName }) {
         <svg {...box} aria-hidden="true">
           <rect x="3.5" y="5.5" width="17" height="15" rx="1" />
           <path d="M3.5 10h17M8 3.5v4M16 3.5v4" />
+        </svg>
+      )
+    case 'todos':
+      return (
+        <svg {...box} aria-hidden="true">
+          <rect x="3.5" y="4.5" width="5" height="5" rx=".5" />
+          <path d="m4.8 7 1.2 1.2 2-2.2M11.5 7h9M11.5 16.5h9" />
+          <rect x="3.5" y="14" width="5" height="5" rx=".5" />
         </svg>
       )
     case 'calc':

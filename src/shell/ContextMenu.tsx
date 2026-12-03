@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { useLocation, useNavigate } from 'react-router-dom'
 import { pinOfPath, togglePin, isPinned, type Pin } from './pins'
 import { useTabs } from './tabs'
+import { useDeleteItem } from './deleteFromMenu'
 
 // The app's own right-click menu.
 //
@@ -85,6 +86,8 @@ export function menuItems(
     hereTitle: string
     pinned: (p: Pin) => boolean
     togglePin: (p: Pin) => void
+    /** Delete (or archive) what a path shows, when that is possible here. */
+    remove?: (path: string) => MenuItem | null
   },
 ): { title?: string; items: MenuItem[] } {
   const items: MenuItem[] = []
@@ -112,6 +115,8 @@ export function menuItems(
       'sep',
       { label: 'Copy link', run: () => act.copy(act.urlOf(path)) },
     )
+    const del = act.remove?.(path)
+    if (del) items.push('sep', del)
     return { title: text || undefined, items }
   }
 
@@ -134,6 +139,8 @@ export function menuItems(
     'sep',
     { label: 'Reload', run: act.reload },
   )
+  const del = act.remove?.(here)
+  if (del) items.push('sep', del)
   return { items }
 }
 
@@ -148,6 +155,7 @@ export function ContextMenu() {
   const navigate = useNavigate()
   const location = useLocation()
   const tabs = useTabs()
+  const deleteItem = useDeleteItem()
   const [menu, setMenu] = useState<Open | null>(null)
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -184,6 +192,7 @@ export function ContextMenu() {
       hereTitle: tabs.tabs.find((t) => t.id === tabs.activeId)?.title ?? 'New tab',
       pinned: (p) => isPinned(p.kind, p.id),
       togglePin: (p) => togglePin(p.kind, p.id),
+      remove: deleteItem,
     })
     return { x: e.clientX, y: e.clientY, title, items }
   }
@@ -226,6 +235,32 @@ export function ContextMenu() {
   }, [menu, close])
 
   useEffect(close, [here, close])
+
+  // ⌘-click (Ctrl-click on Windows) or a middle click on a link inside the
+  // app opens it in a tab of the app, as it would in a browser.
+  const openRef = useRef(tabs.openTab)
+  openRef.current = tabs.openTab
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      const extra = e.button === 1 || (e.button === 0 && (e.metaKey || e.ctrlKey))
+      if (!extra || !(e.target instanceof Element)) return
+      const a = e.target.closest<HTMLAnchorElement>('a[href]')
+      if (!a || a.target === '_blank') return
+      const path = appPath(a.href, window.location.origin, base)
+      if (path === null) return
+      e.preventDefault()
+      e.stopPropagation()
+      const text = (a.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 48)
+      openRef.current(path, text || 'New tab')
+    }
+    // Capture, so the router's own link handler never sees it.
+    document.addEventListener('click', onClick, true)
+    document.addEventListener('auxclick', onClick, true)
+    return () => {
+      document.removeEventListener('click', onClick, true)
+      document.removeEventListener('auxclick', onClick, true)
+    }
+  }, [base])
 
   // Opens where you clicked, moved back inside the window when it would spill over.
   useLayoutEffect(() => {
