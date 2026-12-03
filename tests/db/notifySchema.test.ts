@@ -124,4 +124,10 @@ describe('cultures', () => {
   it('only knows the three states a line can be in', async () => {
     await expect(as(db, A2, () => q(`insert into culture_lines (id, name, status) values ($1, 'x', 'thriving')`, [uuid()]))).rejects.toThrow(/status_check/)
   })
+
+  it('keeps a maximum count and a lab item number, within bounds', async () => {
+    const id = await addLine()
+    await as(db, A2, () => q(`update culture_lines set max_parasitaemia = 5, lab_item_no = 'PF-0421', status = 'frozen' where id = $1`, [id]))
+    await expect(as(db, A2, () => q(`update culture_lines set max_parasitaemia = 150 where id = $1`, [id]))).rejects.toThrow(/max_parasitaemia_check/)
+  })
 })

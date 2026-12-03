@@ -1008,3 +1008,30 @@ details.section > summary::marker { color: var(--signal); }
   .hide-phone { display: none; }
   .lot-row { flex-wrap: wrap; }
 }
+/* ---------------------------------------------------------------- culture care */
+.today-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.care-line { border-bottom: var(--rule); padding-bottom: 4px; }
+.care-line:last-of-type { border-bottom: 0; }
+.care-line .row { border-bottom: 0; padding: 6px 0; }
+.care-line-head { padding-top: 10px !important; }
+.care-line-head .strong { font-family: var(--f-display); font-weight: 900; text-decoration: none; color: inherit; }
+.care-row { gap: 10px; align-items: center; }
+.care-row .btn.sm { flex: none; }
+.care-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--grey); }
+.care-dot.care-split { background: var(--signal); }
+.care-dot.care-blood { background: #c8102e; }
+.care-dot.care-medium { background: #00a9cc; }
+.care-fine { font-size: 13px; flex-wrap: wrap; }
+.care-fine a { color: inherit; }
+.care-day-head { font-family: var(--f-display); font-weight: 800; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--grey); padding: 14px 0 2px; }
+.culture-now.culture-item { font-size: 26px; letter-spacing: -.02em; margin: 10px 0 6px; }
+
+.modal-scrim { position: fixed; inset: 0; background: rgba(11, 11, 11, .32); z-index: 40; }
+.modal {
+  position: fixed; z-index: 41; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(420px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto;
+  background: var(--paper); border: var(--rule); padding: 20px; display: flex; flex-direction: column; gap: 12px;
+  animation: popin .14s ease-out;
+}
+.modal .h2 { border: 0; padding: 0; margin: 0; }
+@keyframes popin { from { opacity: 0; transform: translate(-50%, -48%); } }

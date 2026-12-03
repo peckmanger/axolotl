@@ -9,6 +9,9 @@ import { Chip, useExperiments, useProjects } from '../projects/ProjectsPages'
 import { useCanWrite, useRecords, useStorage } from '../storage/StorageProvider'
 import { Empty } from './Page'
 import { ExpiringLots } from '../reagents/ReagentsPage'
+import { TodayCultures } from '../cultures/CareList'
+import { splitEventId } from '../domain/cultureCare'
+import { useCultures } from '../cultures/useCultures'
 
 // Today is the only page that merges the two halves of planning: what is
 // planned (experiments, calendar entries) and what is owed (to-dos due today
@@ -21,7 +24,9 @@ export function TodayPage() {
   const { storage } = useStorage()
   const { canWrite: canAuthor } = useCanWrite('tasks')
   const { busy, run } = useAction()
-  const events = eventsOn(useEvents(), day)
+  // A culture's split reminder is spelled out under Cultures, so it is not listed twice.
+  const reminderIds = new Set(useCultures().lines.map((l) => splitEventId(l.id)))
+  const events = eventsOn(useEvents(), day).filter((e) => !reminderIds.has(e.id))
   const owed = dueBy(useTasks(), day)
   const runs = useRecords('runs').filter((r) => r.data.status === 'running')
   const projects = useProjects().live
@@ -79,6 +84,8 @@ export function TodayPage() {
             </Link>
           </div>
         </section>
+        <div className="today-side">
+        <TodayCultures />
         <section className="section">
           <h2 className="h2">Due</h2>
           {owed.length === 0 ? (
@@ -94,6 +101,7 @@ export function TodayPage() {
             ))
           )}
         </section>
+        </div>
       </div>
       <ExpiringLots />
     </div>
