@@ -1027,7 +1027,7 @@ the migration has run.)
 2. Open <https://supabase.com/dashboard>, click your project, then **SQL
    Editor** in the left sidebar → **+ New query**.
 3. On github.com, open
-   `supabase/migrations/20261202120000_plasmids.sql`, click the **Copy raw
+   `supabase/migrations/20261202160000_plasmids.sql`, click the **Copy raw
    file** icon (two overlapping squares, top right of the file), paste it
    into the Supabase query, and click **Run**. It should say *Success. No
    rows returned*. Running it twice does no harm.
