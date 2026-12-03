@@ -170,7 +170,7 @@ export function CareWeek() {
 }
 
 /** A later day's care: nothing to tick yet. */
-function PlannedRow({ item, line }: { item: CareItem; line: CultureLine }) {
+export function PlannedRow({ item, line }: { item: CareItem; line: CultureLine }) {
   return (
     <div className="row care-row">
       <span className={`care-dot care-${item.kind}`} aria-hidden="true" />

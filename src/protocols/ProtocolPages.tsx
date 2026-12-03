@@ -10,6 +10,7 @@ import { Empty, PageHead } from '../pages/Page'
 import { useTemplates } from '../projects/ProjectsPages'
 import { useCanAuthor, useStorage } from '../storage/StorageProvider'
 import { Builder } from './Builder'
+import { ProtocolTimeline } from '../plan/Timeline'
 import { ModuleView, TypeMark } from './ModuleView'
 import { startRun } from '../runs/startRun'
 
@@ -303,6 +304,8 @@ export function ProtocolReader({ v }: { v: ProtocolVersion }) {
   if (v.modules.length === 0) return <Empty title="Empty protocol">No modules yet.</Empty>
   let step = 0
   return (
+    <>
+    <ProtocolTimeline modules={v.modules} name={v.name} />
     <ol className="reader" aria-label="Protocol steps">
       {groupSteps(v.modules).map((g) => {
         const first = g.modules[0]
@@ -328,5 +331,6 @@ export function ProtocolReader({ v }: { v: ProtocolVersion }) {
         )
       })}
     </ol>
+    </>
   )
 }

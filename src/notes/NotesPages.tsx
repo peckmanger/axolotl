@@ -444,7 +444,7 @@ export function NotePage() {
                   {showCode(experiment.code)} {experiment.name}
                 </button>
               )}
-              {task && <Link className="tagpick" to="/plan">{task.title}</Link>}
+              {task && <Link className="tagpick" to="/todos">{task.title}</Link>}
             </div>
           )}
         </section>
