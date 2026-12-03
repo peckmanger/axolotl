@@ -721,34 +721,9 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .cal-head { display: flex; align-items: center; gap: 8px; padding: 0 0 16px; }
 .cal-range { flex: 1; font-family: var(--f-display); font-size: 18px; font-weight: 900; }
 
-.cal-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border: var(--rule); border-right: 0; }
-.cal-day { display: grid; grid-template-columns: minmax(0, 1fr); border: var(--rule); }
-
-.cal-col { border-right: var(--rule); min-height: 180px; display: flex; flex-direction: column; gap: 4px; padding-bottom: 4px; }
-.cal-day .cal-col { border-right: 0; min-height: 140px; padding-top: 6px; }
-/* The range above already names the day, so the column does not repeat it. */
-.cal-day .cal-col > header { display: none; }
-.cal-day .cal-item, .cal-day .cal-task, .cal-day .cal-add { margin-left: 10px; margin-right: 10px; }
-.cal-day .cal-add { margin-bottom: 8px; }
-.cal-col.on { background: var(--tint-signal); }
-.cal-col > header { display: flex; align-items: baseline; gap: 6px; padding: 6px 8px; border-bottom: var(--hair); }
 .cal-dow { font-size: 10.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--grey); }
 .cal-dom { font-size: 16px; font-weight: 900; }
-.cal-col.on .cal-dom { color: var(--signal); }
-
-.cal-item { display: flex; align-items: stretch; margin: 0 6px; border-left: 4px solid var(--k, var(--ink)); background: var(--paper); box-shadow: inset 0 0 0 1px var(--ink); }
-.cal-open { flex: 1; min-width: 0; display: grid; gap: 1px; justify-items: start; text-align: left; border: 0; background: none; padding: 5px 7px; cursor: pointer; font: inherit; color: inherit; }
-.cal-when { display: flex; align-items: center; gap: 5px; }
-.cal-open:disabled { cursor: default; }
-.cal-time { font-size: 11px; color: var(--grey); font-weight: 700; }
-.cal-title { font-size: 13px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
 .cal-rep { font-size: 11px; color: var(--signal); }
-.cal-task { margin: 0 6px; padding: 4px 7px; font-size: 12.5px; color: var(--grey); box-shadow: inset 0 0 0 1px var(--grey); overflow-wrap: anywhere; }
-.cal-add {
-  margin: auto 6px 0; border: var(--hair); border-style: dashed; background: none; color: var(--grey);
-  font-size: 15px; font-weight: 800; line-height: 1; padding: 4px; cursor: pointer;
-}
-.cal-add:hover { color: var(--signal); border-color: var(--signal); border-style: solid; }
 
 .checkline { display: flex; align-items: center; gap: 8px; text-transform: none; letter-spacing: 0; font-size: 13px; }
 .seg.days { grid-template-columns: repeat(7, minmax(0, 1fr)); }
@@ -758,11 +733,6 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .num.late { color: var(--danger); font-weight: 800; }
 
 @media (max-width: 860px) {
-  .cal-week { grid-template-columns: minmax(0, 1fr); border-right: var(--rule); }
-  .cal-week .cal-col { border-right: 0; border-bottom: var(--hair); min-height: 0; }
-  /* On the phone an empty day is one thin row: the New entry button adds, so
-     each day does not need its own +. */
-  .cal-week .cal-add { display: none; }
   .todo-add { grid-template-columns: minmax(0, 1fr); }
 }
 
@@ -982,6 +952,155 @@ details.section > summary::marker { color: var(--signal); }
   .settings-nav { position: static; flex-direction: row; overflow-x: auto; }
   .settings-nav a.tree-item { flex: none; border-bottom: 0; border-right: var(--hair); }
   .xcalc-pair { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ------------------------------------------------------------------ calendar views */
+
+/* Month: six Monday-first weeks. Days outside the month are greyed, today is orange. */
+.cal-month { border: var(--rule); }
+.cal-mhead, .cal-mrow { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.cal-mhead { border-bottom: var(--rule); }
+.cal-mhead .cal-dow { padding: 6px 8px; }
+.cal-mrow + .cal-mrow { border-top: var(--hair); }
+.cal-mcell { min-height: 104px; padding: 4px 4px 6px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cal-mcell + .cal-mcell { border-left: var(--hair); }
+.cal-mcell.out { background: var(--wash); }
+.cal-mcell.out .cal-mday { color: var(--grey); }
+.cal-mcell.on { background: var(--tint-signal); }
+.cal-mday { align-self: flex-start; border: 0; background: none; font: inherit; font-weight: 900; font-size: 14px; padding: 2px 4px; cursor: pointer; color: inherit; }
+.cal-mcell.on .cal-mday { background: var(--signal); color: var(--on-signal); }
+.cal-mday:hover { text-decoration: underline; }
+.cal-mitem {
+  display: block; width: 100%; text-align: left; border: 0; border-left: 3px solid var(--k, var(--ink)); background: var(--paper);
+  font: inherit; font-size: 11.5px; font-weight: 700; padding: 2px 5px; cursor: pointer; color: inherit;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.cal-mitem .num { color: var(--grey); font-weight: 700; }
+.cal-mitem:hover { background: var(--wash); }
+.cal-mmore { border: 0; background: none; font: inherit; font-size: 11px; font-weight: 800; color: var(--grey); text-align: left; padding: 1px 5px; cursor: pointer; }
+.cal-mdue { margin-top: auto; font-size: 11px; color: var(--grey); padding: 0 5px; }
+
+/* Week and day: an hour grid. The head holds the dates, all-day entries and the day's to-dos. */
+.hg { --gut: 52px; border: var(--rule); display: flex; flex-direction: column; }
+.hg-head, .hg-body { display: grid; grid-template-columns: var(--gut) repeat(var(--cols), minmax(0, 1fr)); }
+.hg-head { border-bottom: var(--rule); }
+.hg-top { border-left: var(--hair); padding: 4px; display: flex; flex-direction: column; gap: 3px; min-width: 0; min-height: 30px; }
+.hg-top.on { background: var(--tint-signal); }
+.hg-date { display: flex; align-items: baseline; gap: 6px; border: 0; background: none; font: inherit; color: inherit; padding: 2px 4px; cursor: pointer; text-align: left; }
+.hg-top.on .cal-dom { color: var(--signal); }
+.hg-allday { border: 0; border-left: 3px solid var(--k, var(--ink)); background: var(--wash); text-align: left; font: inherit; font-size: 12px; font-weight: 700; padding: 3px 6px; cursor: pointer; color: inherit; overflow-wrap: anywhere; }
+.hg-task { display: flex; gap: 6px; align-items: flex-start; font-size: 12px; color: var(--soft); padding: 1px 4px; text-transform: none; letter-spacing: 0; font-weight: 500; }
+.hg-task input { margin: 2px 0 0; accent-color: var(--signal); }
+.hg-task.done span { text-decoration: line-through; color: var(--grey); }
+.hg-scroll { overflow-y: auto; max-height: min(68vh, 760px); position: relative; }
+.hg-body { position: relative; }
+.hg-gutter { position: relative; }
+.hg-head .hg-gutter { border: 0; }
+.hg-hour { position: absolute; right: 6px; transform: translateY(-50%); font-size: 10.5px; color: var(--grey); font-weight: 700; }
+.hg-col {
+  position: relative; border-left: var(--hair); cursor: copy;
+  background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 47px, var(--checks) 47px, var(--checks) 48px);
+}
+.hg-col.on { background-color: var(--tint-signal); }
+.hg-ev {
+  position: absolute; display: flex; background: var(--paper); border-left: 4px solid var(--k, var(--ink));
+  box-shadow: inset 0 0 0 1px var(--ink); overflow: hidden; cursor: default; z-index: 1;
+}
+.hg-ev::before { content: ''; position: absolute; inset: 0; background: var(--k, var(--ink)); opacity: .1; pointer-events: none; }
+.hg-open { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; border: 0; background: none; font: inherit; color: inherit; text-align: left; padding: 3px 6px; cursor: pointer; }
+.hg-open:disabled { cursor: default; }
+.hg-time { font-size: 10.5px; font-weight: 700; color: var(--soft); }
+.hg-title { font-size: 12.5px; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
+.hg-sub { font-size: 10.5px; color: var(--grey); }
+.hg-ev.short .hg-open { flex-direction: row; gap: 6px; align-items: baseline; padding-top: 1px; }
+.hg-ev.short .hg-sub { display: none; }
+.hg-skip { border: 0; background: none; font-weight: 900; padding: 0 6px; cursor: pointer; color: var(--grey); align-self: flex-start; }
+.hg-now { position: absolute; left: 0; right: 0; height: 2px; background: var(--signal); z-index: 2; pointer-events: none; }
+.hg-now::before { content: ''; position: absolute; left: -5px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--signal); }
+.hg-hint { padding: 6px 8px; margin: 0; border-top: var(--hair); }
+
+/* Entry and to-do editor: a big title, the kind as coloured pills, grouped fields. */
+.ev-form { display: flex; flex-direction: column; gap: 16px; }
+.ev-title {
+  border: 0; border-bottom: var(--rule); border-left: 6px solid var(--k, var(--ink)); background: none; color: inherit;
+  font-family: var(--f-display); font-size: 22px; font-weight: 900; padding: 6px 10px; width: 100%;
+}
+.ev-title:focus { outline: none; border-bottom-color: var(--signal); }
+.ev-kinds { display: flex; flex-wrap: wrap; gap: 6px; }
+.ev-kinds button { border: var(--hair); background: var(--paper); color: inherit; font: inherit; font-size: 12px; font-weight: 800; padding: 5px 10px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.ev-kinds button::before { content: ''; width: 8px; height: 8px; background: var(--k); }
+.ev-kinds button[aria-checked='true'] { background: var(--ink); color: var(--paper); }
+.ev-group { border: 0; border-top: var(--hair); margin: 0; padding: 12px 0 0; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ev-group legend { font-family: var(--f-display); font-weight: 900; text-transform: uppercase; font-size: 11.5px; letter-spacing: .06em; color: var(--grey); padding: 0 8px 0 0; }
+.ev-actions { display: flex; gap: 8px; align-items: center; padding-top: 4px; border-top: var(--rule); padding-top: 14px; }
+
+/* To-dos, Scheduled style. */
+.todo-counts { display: flex; gap: 18px; padding: 0 0 12px; font-size: 13px; color: var(--soft); }
+.todo-counts b { font-family: var(--f-display); font-size: 22px; font-weight: 900; color: var(--ink); margin-right: 4px; }
+.todo-counts .late b { color: var(--danger); }
+.todo-tools { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; align-items: center; padding-bottom: 8px; }
+.todo-group { padding-top: 18px; }
+.todo-ghead { display: flex; align-items: baseline; gap: 10px; border-bottom: var(--rule); padding-bottom: 4px; }
+.todo-ghead .h3 { margin: 0; }
+.todo-group.late .h3 { color: var(--danger); }
+.todo-group.is-empty .todo-ghead { border-bottom: var(--hair); }
+.todo-n { margin-left: auto; }
+.todo-row { align-items: center; }
+.todo-check { width: 18px; height: 18px; accent-color: var(--signal); flex: none; }
+.todo-title { border: 0; background: none; font: inherit; color: inherit; text-align: left; padding: 0; cursor: pointer; display: flex; flex-direction: column; gap: 1px; }
+.todo-title:disabled { cursor: default; }
+.todo-notes { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 100%; }
+.row.done .todo-title { text-decoration: line-through; color: var(--grey); }
+.todo-plus { border: 0; background: none; color: var(--grey); font-size: 18px; font-weight: 800; padding: 6px 2px; cursor: pointer; text-align: left; width: 100%; }
+.todo-plus:hover { color: var(--signal); }
+.todo-new { display: flex; gap: 8px; align-items: center; padding: 6px 0; }
+.todo-new .input { flex: 1; min-width: 0; }
+.todo-check-ghost { width: 18px; height: 18px; border: 1.5px solid var(--grey); flex: none; }
+
+/* Timeline overview on protocols and experiments. */
+.tl-box { border: var(--rule); padding: 10px 12px 12px; margin: 0 0 16px; background: var(--paper); }
+.tl-box > summary { cursor: pointer; }
+.tl { display: flex; flex-direction: column; gap: 10px; padding-top: 8px; }
+.tl-sum { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--soft); }
+.tl-sum b { color: var(--ink); font-family: var(--f-display); font-weight: 900; font-size: 15px; }
+.tl-unknown { color: var(--signal); font-weight: 700; }
+.tl-rows { display: flex; flex-direction: column; gap: 6px; }
+.tl-axis, .tl-row { display: grid; grid-template-columns: minmax(110px, 180px) minmax(0, 1fr); gap: 10px; align-items: center; }
+.tl-label { display: flex; flex-direction: column; min-width: 0; font-size: 13px; }
+.tl-track { position: relative; height: 22px; background: var(--wash); }
+.tl-axis .tl-track { height: 14px; background: none; }
+.tl-tick { position: absolute; top: 0; transform: translateX(-50%); font-size: 10px; color: var(--grey); font-weight: 700; }
+.tl-seg { position: absolute; top: 2px; bottom: 2px; background: var(--ink); box-shadow: inset -1px 0 0 var(--paper); }
+.tl-seg.step:nth-child(even) { background: var(--soft); }
+.tl-seg.wait {
+  background: repeating-linear-gradient(135deg, var(--signal) 0 3px, transparent 3px 7px);
+  box-shadow: inset 0 0 0 1px var(--signal);
+}
+.tl-seg em { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 10px; font-weight: 900; background: var(--paper); padding: 0 3px; }
+.tl-pin { position: absolute; top: 4px; bottom: 4px; width: 2px; background: var(--signal); }
+
+/* Experiment protocols list. */
+.proto-list { list-style: none; margin: 0; padding: 0; }
+.seg.seg-inline { display: inline-grid; grid-template-columns: auto auto; }
+.seg.seg-inline button { padding: 6px 10px; font-size: 11.5px; }
+.step-est { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; font-size: 12px; }
+.step-est .input.sm { width: 96px; min-height: 28px; padding: 3px 8px; font-size: 12.5px; }
+
+@media (max-width: 860px) {
+  .hg { --gut: 40px; }
+  .hg-scroll { max-height: 62vh; }
+  .hg:not(.one) .hg-head, .hg:not(.one) .hg-body { grid-template-columns: var(--gut) repeat(var(--cols), minmax(64px, 1fr)); }
+  .hg:not(.one) { overflow-x: auto; }
+  .hg-hint { display: none; }
+  .cal-mcell { min-height: 64px; padding: 2px; }
+  .cal-mitem { font-size: 10px; padding: 1px 3px; }
+  .cal-mitem .num { display: none; }
+  .cal-mdue { display: none; }
+  .todo-tools { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .todo-tools input[type='search'] { grid-column: 1 / -1; }
+  .tl-axis, .tl-row { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+  .tl-axis > span:first-child { display: none; }
+  .step-est .input.sm { width: 80px; }
 }
 
 /* ---------------------------------------------------------------- culture care */

@@ -1,8 +1,9 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { today } from '../../src/domain/calendar'
-import { PlanPage } from '../../src/plan/PlanPage'
+import { CalendarPage } from '../../src/plan/CalendarPage'
+import { TodosPage } from '../../src/plan/TodosPage'
 import { TodayPage } from '../../src/pages/TodayPage'
 import { LocalCache } from '../../src/storage/cache'
 import { FolderStore } from '../../src/storage/folder/folderStore'
@@ -29,12 +30,13 @@ async function mac() {
   return { storage, files, json }
 }
 
-function app(storage: Storage, path = '/plan') {
+function app(storage: Storage, path = '/calendar') {
   return render(
     <StorageProvider storage={storage}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
-          <Route path="/plan" element={<PlanPage />} />
+          <Route path="/calendar" element={<CalendarPage />} />
+          <Route path="/todos" element={<TodosPage />} />
           <Route path="/today" element={<TodayPage />} />
         </Routes>
       </MemoryRouter>
@@ -86,20 +88,75 @@ describe('calendar and to-dos', () => {
     expect(m.json(`calendar/${files[0]}`).exdates).toEqual([today()])
   })
 
-  it('the day view shows one day, and a to-do due that day sits with it', async () => {
+  it('the day view shows one day, and a to-do due that day sits at the top of it', async () => {
     const m = await mac()
     const user = userEvent.setup()
-    app(m.storage)
+    const { unmount } = app(m.storage, '/todos')
 
-    await user.type(await screen.findByLabelText('New to-do'), 'Order FBS')
-    await user.type(screen.getByLabelText('Due date'), today())
-    await user.click(screen.getByRole('button', { name: 'Add' }))
+    await user.click(await screen.findByRole('button', { name: 'Add a to-do to Today' }))
+    await user.type(screen.getByLabelText('New to-do for Today'), 'Order FBS{Enter}')
     await screen.findByLabelText('Order FBS')
+    unmount()
 
-    await user.click(screen.getByRole('tab', { name: 'Day' }))
-    const cols = [...document.querySelectorAll<HTMLElement>('.cal-col')]
-    expect(cols).toHaveLength(1)
-    expect(within(cols[0]).getByText(/Order FBS/)).toBeInTheDocument()
+    app(m.storage, '/calendar?view=day')
+    const cols = await waitFor(() => {
+      const c = [...document.querySelectorAll<HTMLElement>('.hg-top')]
+      expect(c).toHaveLength(1)
+      return c
+    })
+    expect(await within(cols[0]).findByText('Order FBS')).toBeInTheDocument()
+  })
+
+  it('a timed entry sits at its hour and is as tall as it is long', async () => {
+    const m = await mac()
+    const user = userEvent.setup()
+    app(m.storage, '/calendar?view=day')
+
+    await user.click(await screen.findByRole('button', { name: 'New entry' }))
+    await user.type(screen.getByLabelText('What'), 'Western blot')
+    fireEvent.change(screen.getByLabelText('Starts'), { target: { value: '13:00' } })
+    await user.clear(screen.getByLabelText('Length'))
+    await user.type(screen.getByLabelText('Length'), '1h 30')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByText('Western blot')
+    const box = document.querySelector<HTMLElement>('.hg-ev')!
+    expect(box.style.top).toBe(`${13 * 48}px`)
+    expect(box.style.height).toBe(`${1.5 * 48 - 2}px`)
+    expect(screen.getByText('13:00–14:30')).toBeInTheDocument()
+  })
+
+  it('the month view shows the whole month and opens a day', async () => {
+    const m = await mac()
+    const user = userEvent.setup()
+    app(m.storage, '/calendar?view=month&day=2026-12-10')
+    const grid = await screen.findByRole('grid', { name: 'December 2026' })
+    expect(within(grid).getAllByRole('gridcell')).toHaveLength(42)
+    await user.click(within(grid).getByRole('button', { name: /Thursday 24 December/ }))
+    expect(await screen.findByText('Thursday 24 December')).toBeInTheDocument()
+  })
+
+  it('to-dos are grouped like a diary and can be added straight onto a day', async () => {
+    const m = await mac()
+    const user = userEvent.setup()
+    app(m.storage, '/todos')
+
+    await user.click(await screen.findByRole('button', { name: 'Add a to-do to Tomorrow' }))
+    await user.type(screen.getByLabelText('New to-do for Tomorrow'), 'Thaw cells{Enter}')
+    const tomorrow = await screen.findByRole('region', { name: 'Tomorrow' })
+    expect(await within(tomorrow).findByText('Thaw cells')).toBeInTheDocument()
+    const files = await waitFor(() => {
+      const f = m.files('todos')
+      expect(f).toHaveLength(1)
+      return f
+    })
+    const due = new Date()
+    due.setDate(due.getDate() + 1)
+    expect(m.json(`todos/${files[0]}`).due).toBe(`${due.getFullYear()}-${String(due.getMonth() + 1).padStart(2, '0')}-${String(due.getDate()).padStart(2, '0')}`)
+
+    // Search hides the empty days.
+    await user.type(screen.getByLabelText('Search to-dos'), 'thaw')
+    expect(screen.queryByRole('region', { name: 'Today' })).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Tomorrow' })).toBeInTheDocument()
   })
 
   it('Today merges what is planned with what is overdue', async () => {
@@ -109,16 +166,12 @@ describe('calendar and to-dos', () => {
 
     await user.click(await screen.findByRole('button', { name: 'New entry' }))
     await user.type(screen.getByLabelText('What'), 'Microscope booked')
-    await user.type(screen.getByLabelText('Time'), '09:30')
+    fireEvent.change(screen.getByLabelText('Starts'), { target: { value: '09:30' } })
     await user.click(screen.getByRole('button', { name: 'Save' }))
     // The save is a round trip through the cache; without waiting for the
     // entry to appear, the unmount below can race it.
     await screen.findByText('Microscope booked')
-
-    await user.type(screen.getByLabelText('New to-do'), 'Chase the order')
-    await user.type(screen.getByLabelText('Due date'), '2026-01-05')
-    await user.click(screen.getByRole('button', { name: 'Add' }))
-    await screen.findByLabelText('Chase the order')
+    await m.storage.save('tasks', { id: crypto.randomUUID(), project_id: null, experiment_ref: null, title: 'Chase the order', due: '2026-01-05', done: false, done_at: null, notes: null, deleted_at: null })
     unmount()
 
     app(m.storage, '/today')
