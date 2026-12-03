@@ -54,6 +54,8 @@ export interface ExperimentSettings {
   layout?: 'sequence' | 'parallel'
   /** When the first day starts, HH:MM. Missing = 10:00 or what the protocol says. */
   startTime?: string
+  /** Culture lines this experiment uses. The experiment page shows how each one is doing. */
+  cultureIds?: string[]
 }
 
 export interface ExperimentCalc {
@@ -140,6 +142,10 @@ export function toSettings(raw: unknown): ExperimentSettings {
   if (Array.isArray(d.calcs)) {
     const calcs = d.calcs.map(toExperimentCalc).filter((c): c is ExperimentCalc => c !== null)
     if (calcs.length) out.calcs = calcs
+  }
+  if (Array.isArray(d.cultureIds)) {
+    const ids = [...new Set(d.cultureIds.map(String).filter((x) => x.trim()))]
+    if (ids.length) out.cultureIds = ids
   }
   return out
 }
@@ -233,4 +239,12 @@ export function withProtocols(x: Experiment, templateIds: string[]): Pick<Experi
     protocol_template_id: ids[0] ?? null,
     settings: ids.length ? { ...rest, protocols: ids.map((templateId) => ({ templateId })) } : rest,
   }
+}
+
+/** Links a culture line to the experiment, or unlinks it. */
+export function setExperimentCulture(s: ExperimentSettings, lineId: string, on: boolean): ExperimentSettings {
+  const ids = (s.cultureIds ?? []).filter((x) => x !== lineId)
+  if (on) ids.push(lineId)
+  const { cultureIds: _drop, ...rest } = s
+  return ids.length ? { ...rest, cultureIds: ids } : rest
 }

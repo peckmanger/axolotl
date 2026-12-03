@@ -9,6 +9,7 @@ import { Chip, useExperiments, useProjects } from '../projects/ProjectsPages'
 import { SidePanel } from '../shell/SidePanel'
 import { useCanWrite, useStorage } from '../storage/StorageProvider'
 import { useTasks } from './usePlan'
+import { CareRow, PlannedRow, useCareWeek } from '../cultures/CareList'
 
 // To-dos, laid out like a diary: overdue, today, tomorrow, the days after,
 // then by month. Every day has its own "+" so a to-do goes straight onto the
@@ -30,6 +31,9 @@ export function TodosPage() {
   const [groupBy, setGroupBy] = useState<GroupBy>('date')
   const [editing, setEditing] = useState<Task | null>(null)
   const day = today()
+  // Culture care is worked out from the lines, not stored as to-dos, so it is
+  // laid into the day groups here and stops by itself when a line is frozen.
+  const care = useCareWeek()
 
   const shown = all.filter((t) => (showDone || !t.done) && (!project || t.project_id === project) && (!query.trim() || matchTask(t, query)))
   const filtering = !!query.trim() || !!project
@@ -38,7 +42,7 @@ export function TodosPage() {
     if (groupBy === 'date') {
       const g = scheduleGroups(shown, day)
       // While searching, empty days are noise.
-      return filtering ? g.filter((x) => x.tasks.length) : g
+      return filtering ? g.filter((x) => x.tasks.length || careFor(x).length) : g
     }
     if (groupBy === 'project') {
       const out: TaskGroup[] = projects
@@ -57,7 +61,12 @@ export function TodosPage() {
     if (none.length || !out.length) out.push({ id: '', title: 'No experiment', tasks: none, add: null })
     return out
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groupBy, shown.map((t) => `${t.id}${t.done}${t.due}${t.title}${t.project_id}`).join(), day, filtering, projects, experiments])
+  }, [groupBy, care.items, shown.map((t) => `${t.id}${t.done}${t.due}${t.title}${t.project_id}`).join(), day, filtering, projects, experiments])
+
+  function careFor(g: TaskGroup) {
+    if (groupBy !== 'date' || project || typeof g.add !== 'string' || g.id !== g.add) return []
+    return care.items.filter((i) => i.day === g.add && (!query.trim() || i.lineName.toLowerCase().includes(query.trim().toLowerCase())))
+  }
 
   const add = (title: string, g: TaskGroup) =>
     run(async () => {
@@ -114,13 +123,20 @@ export function TodosPage() {
         </div>
 
         {groups.length === 0 && <div className="row muted">Nothing matches.</div>}
-        {groups.map((g) => (
-          <section key={g.id || g.title} className={`todo-group${g.late ? ' late' : ''}${g.tasks.length ? '' : ' is-empty'}`} aria-label={g.title}>
+        {groups.map((g) => {
+          const careHere = careFor(g)
+          return (
+          <section key={g.id || g.title} className={`todo-group${g.late ? ' late' : ''}${g.tasks.length || careHere.length ? '' : ' is-empty'}`} aria-label={g.title}>
             <header className="todo-ghead">
               <h2 className="h3">{g.title}</h2>
               {g.sub && <span className="muted small">{g.sub}</span>}
-              {g.tasks.length > 0 && <span className="num muted small todo-n">{g.tasks.length}</span>}
+              {g.tasks.length + careHere.length > 0 && <span className="num muted small todo-n">{g.tasks.length + careHere.length}</span>}
             </header>
+            {careHere.map((i) => {
+              const line = care.lines.find((l) => l.id === i.lineId)
+              if (!line) return null
+              return i.day === day ? <CareRow key={`${i.lineId}-${i.kind}`} item={i} line={line} /> : <PlannedRow key={`${i.lineId}-${i.kind}`} item={i} line={line} />
+            })}
             {g.tasks.map((t) => (
               <TaskRow
                 key={t.id}
@@ -138,7 +154,8 @@ export function TodosPage() {
             ))}
             {canWrite && g.add !== false && <AddRow onAdd={(title) => add(title, g)} label={g.title} busy={busy} />}
           </section>
-        ))}
+          )
+        })}
       </div>
       {editing && <TaskEditor t={editing} projects={projects} busy={busy} onSave={save} onDelete={(t) => void remove(t).then(() => setEditing(null))} onClose={() => setEditing(null)} />}
     </>

@@ -40,6 +40,7 @@ import { useNotes } from '../notes/NotesPages'
 import { newNote, noteRow, noteTitle } from '../domain/notes'
 import { ExperimentCalcs } from '../experiments/ExperimentCalcs'
 import { ExperimentProtocols, ExperimentTimeline } from '../experiments/ExperimentPlan'
+import { ExperimentCultures } from '../cultures/ExperimentCultures'
 
 const fmtDate = (d: string | null) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '')
 
@@ -720,6 +721,7 @@ export function ExperimentPage() {
             )}
         </section>
         <ExperimentCalcs experiment={x} modules={template ? (template.runnable ?? template.latest).modules : []} canAuthor={canAuthor} />
+        <ExperimentCultures experiment={x} canAuthor={canAuthor} />
         <Results experiment={x} canAuthor={canAuthor} />
         <Attachments experiment={x} />
         <ExperimentNotes experiment={x} />
