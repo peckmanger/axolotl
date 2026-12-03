@@ -1,5 +1,5 @@
 import { showCode } from '../domain/codes'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { applyUpdate, onUpdate } from '../lib/update'
 import { useStorage } from '../storage/StorageProvider'
@@ -135,6 +135,16 @@ export function AppShell() {
   const { storage, folder } = useStorage()
   const [update, setUpdate] = useState(false)
   useEffect(() => onUpdate(setUpdate), [])
+  // Things that stick to the top of the page (the calculator's result, the
+  // builder's palette) sit just under the tabs, so they need their height.
+  const chrome = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = chrome.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => document.documentElement.style.setProperty('--chrome-h', `${el.offsetHeight}px`))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
   return (
     <div className="shell">
       <aside className="side" aria-label="Main navigation">
@@ -164,23 +174,24 @@ export function AppShell() {
           )}
         </div>
       </aside>
-      {/* iPhone: a solid strip the height of the status bar, so the system's
-          blur at the top edge has a flat colour to work on instead of the
-          first line of the page. (It is why the blur disappears while a timer
-          bar is showing: that bar is already solid up there.) */}
-      <div className="statusbar" aria-hidden="true" />
       <div className="main">
-        {update && (
-          <div className="banner" role="status">
-            <span>A new version of Axolotl is ready</span>
-            <button className="btn primary" onClick={applyUpdate}>
-              Reload
-            </button>
-          </div>
-        )}
+        {/* Everything that stays at the top while the page scrolls: on the
+            iPhone it starts below the status bar and is solid all the way up,
+            so the system's blur at the top edge sits on a flat colour and never
+            on the tabs (it used to drift over them while scrolling). */}
+        <div className="topchrome" ref={chrome}>
+          {update && (
+            <div className="banner" role="status">
+              <span>A new version of Axolotl is ready</span>
+              <button className="btn primary" onClick={applyUpdate}>
+                Reload
+              </button>
+            </div>
+          )}
+          <TimerBar />
+          <TabStrip />
+        </div>
         <FolderBanner />
-        <TimerBar />
-        <TabStrip />
         <Renumber />
         <ScrollTop />
         <Outlet />

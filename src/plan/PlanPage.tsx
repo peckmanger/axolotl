@@ -18,7 +18,6 @@ import {
   today,
   weekOf,
   type CalendarEvent,
-  type EventKind,
   type Freq,
 } from '../domain/calendar'
 import { newTask, sortTasks, taskRow, toggleTask, type Task } from '../domain/tasks'
@@ -313,46 +312,61 @@ function EventEditor({
 
   return (
     <SidePanel title={e.title ? 'Edit entry' : 'New entry'} onClose={onClose}>
-      <div className="stack">
+      <div className="stack ev-form">
         <div className="field">
           <label htmlFor="ev-title">What</label>
-          <input id="ev-title" className="input" autoFocus value={d.title} placeholder="Split cultures" onChange={(x) => setD({ ...d, title: x.target.value })} />
+          <input id="ev-title" className="input ev-title" autoFocus value={d.title} placeholder="Split cultures" onChange={(x) => setD({ ...d, title: x.target.value })} />
         </div>
         <div className="field">
-          <label htmlFor="ev-kind">Kind</label>
-          <select id="ev-kind" className="input" value={d.kind} onChange={(x) => setD({ ...d, kind: x.target.value as EventKind })}>
+          <label id="ev-kind">Kind</label>
+          <div className="choices ev-kinds" role="group" aria-labelledby="ev-kind">
             {EVENT_KINDS.map((k) => (
-              <option key={k.id} value={k.id}>
+              <button key={k.id} type="button" aria-pressed={d.kind === k.id} style={{ ['--k' as string]: k.colour }} onClick={() => setD({ ...d, kind: k.id })}>
+                <span className="ev-dot" aria-hidden="true" />
                 {k.label}
-              </option>
+              </button>
             ))}
-          </select>
-        </div>
-        <div className="grid2">
-          <div className="field">
-            <label htmlFor="ev-day">Day</label>
-            <input id="ev-day" className="input" type="date" value={d.day} onChange={(x) => setD({ ...d, day: x.target.value || d.day })} />
-          </div>
-          <div className="field">
-            <label htmlFor="ev-time">Time</label>
-            <input id="ev-time" className="input" type="time" value={d.time ?? ''} onChange={(x) => setD({ ...d, time: x.target.value || null })} />
-            <p className="hint">Leave empty for all day.</p>
           </div>
         </div>
+        <fieldset className="ev-card">
+          <legend>When</legend>
+          <div className="ev-when">
+            <div className="field">
+              <label htmlFor="ev-day">Day</label>
+              <input id="ev-day" className="input" type="date" value={d.day} onChange={(x) => setD({ ...d, day: x.target.value || d.day })} />
+            </div>
+            <div className="field">
+              <label htmlFor="ev-time">Time</label>
+              <input id="ev-time" className="input" type="time" value={d.time ?? ''} onChange={(x) => setD({ ...d, time: x.target.value || null })} />
+            </div>
+          </div>
+          <label className="checkline">
+            <input
+              type="checkbox"
+              checked={d.time === null}
+              // Unticking offers 10:00, the day's usual start.
+              onChange={(x) => setD({ ...d, time: x.target.checked ? null : (d.time ?? '10:00') })}
+            />{' '}
+            All day
+          </label>
+        </fieldset>
         <div className="field">
           <label htmlFor="ev-project">Project</label>
-          <select id="ev-project" className="input" value={d.project_id ?? ''} onChange={(x) => setD({ ...d, project_id: x.target.value || null })}>
-            <option value="">No project</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {showCode(p.code)} · {p.name}
-              </option>
-            ))}
-          </select>
+          <div className="ev-project">
+            <span className="ev-dot" aria-hidden="true" style={{ ['--k' as string]: projects.find((p) => p.id === d.project_id)?.colour ?? kindInfo(d.kind).colour }} />
+            <select id="ev-project" className="input" value={d.project_id ?? ''} onChange={(x) => setD({ ...d, project_id: x.target.value || null })}>
+              <option value="">No project</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {showCode(p.code)} · {p.name}
+                </option>
+              ))}
+            </select>
+          </div>
           <p className="hint">A project lends the entry its colour.</p>
         </div>
 
-        <div className="field">
+        <div className="field ev-card">
           <label className="checkline">
             <input type="checkbox" checked={repeats} onChange={(x) => setD({ ...d, rrule: x.target.checked ? 'FREQ=WEEKLY' : null })} /> Repeats
           </label>
@@ -423,6 +437,7 @@ function EventEditor({
           <textarea id="ev-notes" className="input" rows={3} value={d.notes ?? ''} onChange={(x) => setD({ ...d, notes: x.target.value || null })} />
         </div>
 
+        {d.experiment_ref && <p className="hint">Planned from an experiment. Re-planning that experiment replaces this entry.</p>}
         <div className="actions">
           <button className="btn primary" disabled={busy || !d.title.trim()} onClick={() => onSave(d)}>
             Save
@@ -436,7 +451,6 @@ function EventEditor({
             Cancel
           </button>
         </div>
-        {d.experiment_ref && <p className="hint">Planned from an experiment. Re-planning that experiment replaces this entry.</p>}
       </div>
     </SidePanel>
   )

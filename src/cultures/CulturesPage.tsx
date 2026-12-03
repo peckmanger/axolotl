@@ -261,7 +261,7 @@ export function CulturePage() {
         </div>
 
         {canWrite && (
-          <div className="actions">
+          <div className="actions culture-actions">
             <button className="btn primary" disabled={busy} onClick={() => addLog('count')}>
               Log a count
             </button>

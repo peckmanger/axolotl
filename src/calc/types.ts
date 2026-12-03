@@ -57,6 +57,8 @@ export interface CalcTable {
   rows: string[][]
   total?: string[]
   note?: string
+  /** Cells that run down several rows, e.g. "25×" beside the three cycling steps. */
+  spans?: { row: number; col: number; rows: number }[]
 }
 
 export interface CalcResult {
