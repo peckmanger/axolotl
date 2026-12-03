@@ -35,6 +35,13 @@ export interface NumberField extends FieldBase {
 export interface TextField extends FieldBase {
   kind: 'text'
   default: string
+  placeholder?: string
+  /**
+   * Suggest as you type. 'mw' searches the chemical library and your
+   * reagents, and fills the field named by `fills` with the molar mass.
+   */
+  lookup?: 'mw'
+  fills?: string
 }
 export interface SelectField extends FieldBase {
   kind: 'select'

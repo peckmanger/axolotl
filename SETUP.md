@@ -1010,3 +1010,45 @@ lab book: whichever computer you are sitting at, Axolotl publishes to
 Supabase and your phone sees it. Two computers can even edit at once — the
 app keeps both versions rather than losing one, and tells you where the
 other copy is.
+
+---
+
+## Part 17 · Reagents and lots (one migration)
+
+The update that adds **Reagents** (in the sidebar, under Cultures) needs one
+SQL migration. **Run it before you record your first lot in a run**: until
+then, reagents, lots and the lot a run used stay on the device and show up as
+*Rejected* under Settings → Storage → Sync.
+
+1. Merge the pull request on github.com (**Merge pull request** →
+   **Confirm merge**) and wait for the deploy to finish (Actions tab, green tick).
+2. Open <https://supabase.com/dashboard>, click your project, then **SQL
+   Editor** in the left sidebar → **+ New query**.
+3. On github.com, open
+   `supabase/migrations/20261202140000_reagents.sql`, click the
+   **Copy raw file** icon (two overlapping squares, top right of the file),
+   paste it into the Supabase query, and click **Run**. It should say
+   *Success. No rows returned*. Running it twice does no harm.
+4. In the Axolotl app, click **Reload** when the "new version" bar appears.
+
+What it adds: a `reagents` table, a `reagent_lots` table, and a `lot_id`
+column on run entries. Nothing existing changes. In the Mac folder, reagents
+are saved in a new `reagents/` folder (lots in `reagents/lots/`).
+
+How it fits together, once:
+
+- **Reagents → New reagent**, or **Chemical library → Add** for a chemical
+  that should come with its molar mass. Then **Add lot** for each bottle, with
+  its lot number and expiry date (and, if it keeps only so long once opened,
+  "Use within").
+- In the **protocol builder**, the Reagent element now searches your
+  reagents as you type. Pick one and the step is linked to it.
+- During a **run**, a linked reagent step lists that reagent's lots. Tap the
+  one you used; it is written into the lab book with its lot number,
+  supplier and expiry. An unopened bottle is marked open. A lot past its date
+  can still be picked, and the run notes it as a deviation.
+- Expired and soon-to-expire lots are listed on **Today** and under
+  **Reagents → Expiring** (30 days ahead unless you change it per reagent).
+- The **Molarity** calculator has a **Compound** box: type a name (NaCl,
+  Tris, HEPES…) and it fills in the molecular weight from your reagents or the
+  built-in library.

@@ -29,7 +29,7 @@ export const FORMAT = 1
 //   * before a file is overwritten or deleted, its previous content is kept
 //     in .labcompanion/history (the newest HISTORY_KEEP copies per file)
 
-export const ALLOWED_ROOTS = ['projects', 'experiments', 'protocols', 'calendar', 'todos', 'notes', 'attachments', 'cultures', 'lab-book', MANIFEST_DIR] as const
+export const ALLOWED_ROOTS = ['projects', 'experiments', 'protocols', 'calendar', 'todos', 'notes', 'attachments', 'cultures', 'reagents', 'lab-book', MANIFEST_DIR] as const
 
 // Attachments are the one exception to "only .json": an experiment's images
 // and scans. They may live in exactly one place, carry one of these

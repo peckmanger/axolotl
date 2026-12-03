@@ -15,6 +15,7 @@ import { askNotifications, primeAudio } from './alarm'
 import { CalcResultView, OpenCalculator } from '../calc/CalcModule'
 import type { Row } from '../storage/kinds'
 import { useRuns } from './useRuns'
+import { RunReagent } from '../reagents/ReagentStep'
 
 const row = (x: object) => x as Row
 
@@ -179,7 +180,7 @@ function RunScreen({ run, state, entries }: { run: Run; state: RunState; entries
           </div>
           {step.modules.map((m) => (
             <section key={m.id} className="run-module">
-              <RunModule run={run} state={state} step={m} open={open} log={log} />
+              <RunModule run={run} state={state} step={m} stepKey={step.key} open={open} log={log} />
             </section>
           ))}
 
@@ -284,7 +285,7 @@ function RunScreen({ run, state, entries }: { run: Run; state: RunState; entries
 type Log = (kind: EntryKind, stepId: string | null, body?: Record<string, unknown>) => Promise<unknown>
 
 /** A step during a run: interactive where it makes sense, otherwise the read-only module. */
-function RunModule({ run, state, step, open, log }: { run: Run; state: RunState; step: Module; open: boolean; log: Log }) {
+function RunModule({ run, state, step, stepKey, open, log }: { run: Run; state: RunState; step: Module; stepKey: string; open: boolean; log: Log }) {
   switch (step.type) {
     case 'checklist':
       return <RunChecklist m={step} state={state} open={open} log={log} />
@@ -294,6 +295,8 @@ function RunModule({ run, state, step, open, log }: { run: Run; state: RunState;
       return step.editableAtRun ? <RunTable m={step} state={state} open={open} log={log} /> : <ModuleView m={step} />
     case 'calculator':
       return <RunCalculator m={step} run={run} state={state} open={open} log={log} />
+    case 'reagent':
+      return <RunReagent m={step} run={run} state={state} open={open} stepKey={stepKey} />
     default:
       return <ModuleView m={step} />
   }

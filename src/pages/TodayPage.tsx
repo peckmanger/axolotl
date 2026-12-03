@@ -8,6 +8,7 @@ import { useEvents, useTasks } from '../plan/usePlan'
 import { Chip, useExperiments, useProjects } from '../projects/ProjectsPages'
 import { useCanWrite, useRecords, useStorage } from '../storage/StorageProvider'
 import { Empty } from './Page'
+import { ExpiringLots } from '../reagents/ReagentsPage'
 
 // Today is the only page that merges the two halves of planning: what is
 // planned (experiments, calendar entries) and what is owed (to-dos due today
@@ -94,6 +95,7 @@ export function TodayPage() {
           )}
         </section>
       </div>
+      <ExpiringLots />
     </div>
   )
 }

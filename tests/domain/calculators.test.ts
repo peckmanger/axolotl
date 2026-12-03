@@ -25,8 +25,8 @@ describe('every calculator', () => {
   })
 
   it('asks for the molecular weight instead of assuming one', () => {
-    expect(run('molarity').error).toBe('Enter the molecular weight.')
-    expect(calcDef('molarity')!.fields.find((f) => f.key === 'mw')!.hint).toMatch(/NaCl 58.44/)
+    expect(run('molarity').error).toBe('Pick a compound or enter the molecular weight.')
+    expect(calcDef('molarity')!.fields.find((f) => f.key === 'compound')).toMatchObject({ lookup: 'mw', fills: 'mw' })
   })
 
   it('asks for a number rather than showing NaN when a field is empty', () => {

@@ -1,6 +1,7 @@
 import { groupSteps, type CalcSaved, type Module, type TableModule } from './modules'
 import { toVersion, versionRow, type ProtocolVersion } from './protocols'
 import type { ExperimentCalc } from './projects'
+import { toLotUse, type LotUse } from './reagents'
 
 // A run is one execution of a locked protocol version.
 //
@@ -32,6 +33,8 @@ export interface Entry {
   step_id: string | null
   body: Record<string, unknown>
   recorded_at: string
+  /** The reagent lot a reagent step used (also copied into the body). Set only on those entries. */
+  lot_id?: string | null
 }
 
 const STATUSES: RunStatus[] = ['running', 'paused', 'finished', 'abandoned']
@@ -57,6 +60,7 @@ export function toEntry(d: Record<string, unknown>): Entry {
     step_id: (d.step_id as string | null) ?? null,
     body: (d.body as Record<string, unknown>) ?? {},
     recorded_at: String(d.recorded_at),
+    ...(typeof d.lot_id === 'string' ? { lot_id: d.lot_id } : {}),
   }
 }
 
@@ -84,6 +88,16 @@ export function closeRun(r: Run, status: 'finished' | 'abandoned', now = new Dat
 
 export function newEntry(run: Run, kind: EntryKind, stepId: string | null, body: Record<string, unknown> = {}, now = new Date()): Entry {
   return { id: crypto.randomUUID(), run_id: run.id, kind, step_id: stepId, body, recorded_at: now.toISOString() }
+}
+
+/**
+ * The entry recording which lot a reagent step used. The lot id also goes in
+ * its own column so the server can answer "which runs used this lot"; it is
+ * left off for a lot typed by hand, which has no id.
+ */
+export function lotEntry(run: Run, moduleId: string, use: LotUse & { kind: 'lot' }, now = new Date()): Entry {
+  const e = newEntry(run, 'value', moduleId, { ...use }, now)
+  return use.lot_id ? { ...e, lot_id: use.lot_id } : e
 }
 
 export const snapshotOf = (r: Run): ProtocolVersion => toVersion(r.protocol_snapshot)
@@ -140,11 +154,13 @@ export interface RunState {
   tables: Record<string, string[][]>
   /** module id → calculator result worked out during the run */
   calcs: Record<string, CalcSaved>
+  /** module id → the reagent lot used at that step (the latest pick wins) */
+  lots: Record<string, LotUse>
   timers: TimerState[]
 }
 
 export function replay(entries: Entry[]): RunState {
-  const s: RunState = { done: new Set(), notes: [], checks: {}, tables: {}, calcs: {}, timers: [] }
+  const s: RunState = { done: new Set(), notes: [], checks: {}, tables: {}, calcs: {}, lots: {}, timers: [] }
   const sorted = [...entries].sort((a, b) => a.recorded_at.localeCompare(b.recorded_at) || a.id.localeCompare(b.id))
   for (const e of sorted) {
     const step = e.step_id ?? ''
@@ -168,6 +184,9 @@ export function replay(entries: Entry[]): RunState {
           s.tables[step] = e.body.rows as string[][]
         } else if (e.body.kind === 'calc' && e.body.result) {
           s.calcs[step] = e.body.result as CalcSaved
+        } else if (e.body.kind === 'lot') {
+          const use = toLotUse(e.body)
+          if (use) s.lots[step] = use
         }
         break
       case 'timer': {
