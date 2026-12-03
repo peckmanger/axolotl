@@ -238,6 +238,18 @@ describe('attachments are the one exception to "only .json"', () => {
     await expect(store.writeBinary('attachments/deeper/in/here.png', png())).rejects.toThrow(BadPathError)
   })
 
+  it('a plasmid map or sequence file goes in plasmids/files, and nothing else does', async () => {
+    const { store, disk } = await connected()
+    await store.writeBinary('plasmids/files/pglow-20261202-ab12.gb', new Blob(['LOCUS pGlow'], { type: 'text/plain' }))
+    expect(new TextDecoder().decode(disk.bytesOf(`${ROOT}/plasmids/files/pglow-20261202-ab12.gb`))).toContain('LOCUS')
+    await store.writeBinary('plasmids/files/map.png', png())
+    // A record is still a record: .json stays out of here, and a GenBank
+    // file stays out of the attachments folder.
+    await expect(store.writeBinary('plasmids/files/sneak.json', png())).rejects.toThrow(BadPathError)
+    await expect(store.writeBinary('attachments/files/pglow.gb', png())).rejects.toThrow(BadPathError)
+    await expect(store.writeBinary('plasmids/sneak.png', png())).rejects.toThrow(BadPathError)
+  })
+
   it('holds the larger limit of its own', async () => {
     const { store } = await connected()
     const big = new Blob([new Uint8Array(MAX_BINARY_BYTES + 1)], { type: 'image/png' })

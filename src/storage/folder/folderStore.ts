@@ -29,17 +29,27 @@ export const FORMAT = 1
 //   * before a file is overwritten or deleted, its previous content is kept
 //     in .labcompanion/history (the newest HISTORY_KEEP copies per file)
 
-export const ALLOWED_ROOTS = ['projects', 'experiments', 'protocols', 'calendar', 'todos', 'notes', 'attachments', 'cultures', 'lab-book', MANIFEST_DIR] as const
+export const ALLOWED_ROOTS = ['projects', 'experiments', 'protocols', 'calendar', 'todos', 'notes', 'attachments', 'cultures', 'plasmids', 'lab-book', MANIFEST_DIR] as const
 
-// Attachments are the one exception to "only .json": an experiment's images
-// and scans. They may live in exactly one place, carry one of these
-// extensions, are never overwritten (each has a unique name, so there is
-// nothing to keep in the history), and have a larger limit of their own,
-// because a plate scan is not a 5 MB record.
+// Files that are not .json are the one exception, and they may live in
+// exactly two places: an experiment's images and scans in attachments/files,
+// and a plasmid's map or sequence file in plasmids/files. Each carries one of
+// the extensions allowed for that place, is never overwritten (every name is
+// unique, so there is nothing to keep in the history), and has a larger limit
+// of its own, because a plate scan is not a 5 MB record.
 export const BINARY_DIR = ['attachments', 'files'] as const
+export const PLASMID_DIR = ['plasmids', 'files'] as const
 export const BINARY_EXT = ['png', 'jpg', 'jpeg', 'webp', 'heic', 'heif', 'gif', 'tif', 'tiff', 'pdf'] as const
+/** Map images, and the sequence files a plasmid comes as: GenBank, FASTA, SnapGene. */
+export const PLASMID_EXT = [...BINARY_EXT, 'gb', 'gbk', 'gbff', 'genbank', 'ape', 'dna', 'fasta', 'fa', 'fna', 'seq', 'txt'] as const
 export const MAX_BINARY_BYTES = 25 * 1024 * 1024
 export const isBinaryName = (name: string) => BINARY_EXT.some((e) => name.toLowerCase().endsWith(`.${e}`))
+export const isPlasmidFileName = (name: string) => PLASMID_EXT.some((e) => name.toLowerCase().endsWith(`.${e}`))
+/** The two directories that hold files which are not records, and what may go in each. */
+const BINARY_DIRS: { dir: readonly [string, string]; allowed: (name: string) => boolean; what: string }[] = [
+  { dir: BINARY_DIR, allowed: isBinaryName, what: 'a kind of file Axolotl attaches' },
+  { dir: PLASMID_DIR, allowed: isPlasmidFileName, what: 'a map image or sequence file' },
+]
 export const HISTORY_DIR = `${MANIFEST_DIR}/history`
 export const HISTORY_KEEP = 10
 export const MAX_FILE_BYTES = 5 * 1024 * 1024
@@ -74,8 +84,9 @@ export function checkPath(path: string, as: 'file' | 'dir' | 'binary'): string[]
   })
   if (!(ALLOWED_ROOTS as readonly string[]).includes(parts[0])) throw new BadPathError(path, `"${parts[0]}" is not one of Axolotl's folders`)
   if (as === 'binary') {
-    if (parts.length !== 3 || parts[0] !== BINARY_DIR[0] || parts[1] !== BINARY_DIR[1]) throw new BadPathError(path, `attachments go in ${BINARY_DIR.join('/')}`)
-    if (!isBinaryName(parts[2])) throw new BadPathError(path, 'not a kind of file Axolotl attaches')
+    const place = BINARY_DIRS.find((b) => parts.length === 3 && parts[0] === b.dir[0] && parts[1] === b.dir[1])
+    if (!place) throw new BadPathError(path, `files go in ${BINARY_DIRS.map((b) => b.dir.join('/')).join(' or ')}`)
+    if (!place.allowed(parts[2])) throw new BadPathError(path, `not ${place.what}`)
     return parts
   }
   if (as === 'file' && (parts.length < 2 || !parts[parts.length - 1].endsWith('.json'))) throw new BadPathError(path, 'only .json files inside a folder')

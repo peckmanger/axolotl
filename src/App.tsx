@@ -22,6 +22,7 @@ import { SettingsPage } from './settings/SettingsPage'
 import { RunPage } from './runs/RunPage'
 import { NotifyRuntime, PushProvider } from './notify/PushContext'
 import { CulturePage, CulturesPage } from './cultures/CulturesPage'
+import { PlasmidPage, PlasmidsPage } from './plasmids/PlasmidsPages'
 
 function SignedIn({ services, userId }: { services: Services; userId: string }) {
   const [storage, setStorage] = useState<Storage | null>(null)
@@ -58,6 +59,8 @@ function SignedIn({ services, userId }: { services: Services; userId: string }) 
               <Route path="plan" element={<PlanPage />} />
               <Route path="cultures" element={<CulturesPage />} />
               <Route path="cultures/:id" element={<CulturePage />} />
+              <Route path="plasmids" element={<PlasmidsPage />} />
+              <Route path="plasmids/:id" element={<PlasmidPage />} />
               <Route path="calc" element={<CalcListPage />} />
               <Route path="calc/:id" element={<CalcPage />} />
               <Route path="settings" element={<SettingsPage />} />
