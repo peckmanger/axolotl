@@ -27,6 +27,7 @@ import { Chip, useExperiments, useProjects } from '../projects/ProjectsPages'
 import { SidePanel, Tabs } from '../shell/SidePanel'
 import { useCanWrite, useStorage } from '../storage/StorageProvider'
 import { useEvents, useTasks } from './usePlan'
+import { CareWeek } from '../cultures/CareList'
 
 // What is planned: the week ahead, the day in front of you, and the to-dos
 // that go with them. Everything is one record per event, with recurrence as a
@@ -118,6 +119,7 @@ export function PlanPage() {
         </div>
 
         <TaskList tasks={tasks} projects={projects} />
+        <CareWeek />
       </div>
 
       {editing && (

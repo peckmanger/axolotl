@@ -1,5 +1,8 @@
-import { useMemo, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { today as localToday } from '../domain/calendar'
+import { carePlan, CARE_DAYS, splitDeadline, splitReminderAt } from '../domain/cultureCare'
+import { showCode } from '../domain/projects'
 import {
   alertText,
   daysIn,
@@ -13,8 +16,6 @@ import {
   newLog,
   projected,
   statusOf,
-  toLine,
-  toLog,
   type CultureLine,
   type CultureLog,
   type CultureStatus,
@@ -23,27 +24,24 @@ import {
 import { splitPlan } from '../domain/cultures'
 import { useAction } from '../lib/useAction'
 import { Empty, PageHead } from '../pages/Page'
-import { useCanWrite, useRecords, useStorage } from '../storage/StorageProvider'
+import { useCanWrite, useStorage } from '../storage/StorageProvider'
 import { SidePanel, Tabs } from '../shell/SidePanel'
-import { Chip, useProjects } from '../projects/ProjectsPages'
+import { Chip, useExperiments, useProjects } from '../projects/ProjectsPages'
 import { useOpenTab } from '../shell/tabs'
+import { CareRow } from './CareList'
 import { GrowthChart } from './GrowthChart'
+import { useCultures } from './useCultures'
 
 // The culture tracker: the lines you are keeping, what each one needs today,
 // and the log behind it. Everything that is due comes from
 // domain/cultures.ts, which the push function shares, so the badge here and
 // the morning notification always say the same thing.
 
-const today = () => new Date().toISOString().slice(0, 10)
+// The local day, as the calendar counts it: a count at 00:30 belongs to today.
+const today = () => localToday()
 const pc = (x: number) => `${x >= 10 ? x.toFixed(1) : x.toFixed(2)} %`
 
-export function useCultures() {
-  const lineRecords = useRecords('culture_lines')
-  const logRecords = useRecords('culture_log')
-  const lines = useMemo(() => lineRecords.map((r) => toLine(r.data)).filter((l) => !l.deleted_at), [lineRecords])
-  const logs = useMemo(() => logRecords.map((r) => toLog(r.data)).filter((l) => !l.deleted_at), [logRecords])
-  return { lines, logs }
-}
+export { useCultures }
 
 function Badges({ line, logs, day }: { line: CultureLine; logs: CultureLog[]; day: string }) {
   const due = statusOf(line, logs, day)
@@ -109,14 +107,14 @@ export function CulturesPage() {
           tabs={[
             { id: 'active' as const, label: 'In culture', count: lines.filter((l) => l.status === 'active').length },
             { id: 'frozen' as const, label: 'Frozen down', count: lines.filter((l) => l.status === 'frozen').length },
-            { id: 'ended' as const, label: 'Ended', count: lines.filter((l) => l.status === 'ended').length },
+            { id: 'ended' as const, label: 'Discarded', count: lines.filter((l) => l.status === 'ended').length },
           ]}
           value={tab}
           onChange={setTab}
         />
         {shown.length === 0 ? (
           <Empty title="Nothing here yet">
-            {tab === 'active' ? 'A line you start appears here with the days it has been in culture and what it needs next.' : 'Lines you freeze down or end are kept here with their log.'}
+            {tab === 'active' ? 'A line you start appears here with the days it has been in culture and what it needs next.' : tab === 'frozen' ? 'Lines you freeze down are kept here with their lab item number and their log.' : 'Lines you discard are kept here with their log.'}
           </Empty>
         ) : (
           <div className="culture-grid">
@@ -128,16 +126,22 @@ export function CulturesPage() {
                 <Link key={line.id} to={`/cultures/${line.id}`} className="culture-card">
                   <div className="culture-card-head">
                     <strong>{line.name}</strong>
-                    {days !== null && <span className="num culture-day">Day {days}</span>}
+                    {days !== null && line.status === 'active' && <span className="num culture-day">Day {days}</span>}
                   </div>
-                  <div className="culture-now">{now ? pc(now.value) : '—'}</div>
+                  {line.status === 'frozen' ? (
+                    <div className="culture-now culture-item">{line.lab_item_no ? `#${line.lab_item_no}` : 'No item no.'}</div>
+                  ) : (
+                    <div className="culture-now">{now ? pc(now.value) : '—'}</div>
+                  )}
                   <small>
-                    {now ? (now.estimated ? `estimated, counted ${Math.round(now.hours)} h ago` : `counted ${now.hours < 3 ? 'just now' : `${Math.round(now.hours)} h ago`}`) : 'no count yet'}
+                    {line.status !== 'active' ? `${line.status === 'frozen' ? 'frozen' : 'discarded'}${line.ended_on ? ` ${line.ended_on}` : ''}` : now ? (now.estimated ? `estimated, counted ${Math.round(now.hours)} h ago` : `counted ${now.hours < 3 ? 'just now' : `${Math.round(now.hours)} h ago`}`) : 'no count yet'}
                     {line.strain ? ` · ${line.strain}` : ''}
                   </small>
-                  <div className="culture-tags">
-                    <Badges line={line} logs={logs} day={day} />
-                  </div>
+                  {line.status === 'active' && (
+                    <div className="culture-tags">
+                      <Badges line={line} logs={logs} day={day} />
+                    </div>
+                  )}
                 </Link>
               )
             })}
@@ -161,9 +165,19 @@ export function CulturePage() {
   const openTab = useOpenTab()
   const [panel, setPanel] = useState<'details' | 'log' | null>(null)
   const [draft, setDraft] = useState<CultureLog | null>(null)
+  const [params, setParams] = useSearchParams()
+  const experiments = useExperiments().live
   const day = today()
 
   const line = lines.find((l) => l.id === id)
+  // "Log split" on Today opens this page with ?log=split: open that entry once the line is here.
+  const openLog = useRef<((k: LogKind) => void) | null>(null)
+  const asked = params.get('log') as LogKind | null
+  useEffect(() => {
+    if (!asked || !line || !openLog.current || !(asked in LOG_LABELS)) return
+    openLog.current(asked)
+    setParams({}, { replace: true })
+  }, [asked, line, setParams])
   if (!line)
     return (
       <>
@@ -185,6 +199,9 @@ export function CulturePage() {
   const due = statusOf(line, logs, day)
   const days = daysIn(line, day)
   const change = (patch: Partial<CultureLine>) => run(() => storage.save('culture_lines', lineRow({ ...line, ...patch })))
+  const deadline = splitDeadline(line, mine, new Date())
+  const week = carePlan(line, mine, day, new Date())
+  const usedIn = experiments.filter((x) => x.settings.cultureIds?.includes(line.id))
 
   const plan =
     now && line.target_parasitaemia
@@ -204,6 +221,7 @@ export function CulturePage() {
     setDraft(base)
     setPanel('log')
   }
+  openLog.current = addLog
 
   const saveLog = () =>
     run(async () => {
@@ -254,8 +272,25 @@ export function CulturePage() {
             <dd>{due.bloodDue ?? 'not scheduled'}</dd>
             <dt>Medium due</dt>
             <dd>{due.mediumDue ?? 'not scheduled'}</dd>
+            {line.status === 'active' && (
+              <>
+                <dt>Split by</dt>
+                <dd>{deadline.state === 'due' ? (deadline.reachedAlready ? <span className="late">now, at its maximum</span> : `${fmtWhen(deadline.at)}`) : line.max_parasitaemia ? 'needs counts' : 'no maximum set'}</dd>
+              </>
+            )}
+            {line.status === 'frozen' && (
+              <>
+                <dt>Lab item no.</dt>
+                <dd className="num">{line.lab_item_no ?? '—'}</dd>
+              </>
+            )}
           </dl>
         </div>
+        {line.status !== 'active' && (
+          <p className="notice">
+            {line.status === 'frozen' ? `Frozen down${line.ended_on ? ` on ${line.ended_on}` : ''}${line.lab_item_no ? `, lab item no. ${line.lab_item_no}` : ''}.` : `Discarded${line.ended_on ? ` on ${line.ended_on}` : ''}.`} No care is planned and no reminders are sent.
+          </p>
+        )}
         <div className="culture-tags">
           <Badges line={line} logs={logs} day={day} />
         </div>
@@ -318,6 +353,53 @@ export function CulturePage() {
             </button>
           </div>
         </section>
+
+        {line.status === 'active' && (
+          <section className="section" aria-labelledby="c-week">
+            <h2 className="h2" id="c-week">
+              Coming {CARE_DAYS} days
+            </h2>
+            {deadline.state === 'due' ? (
+              <p className="hint">
+                {deadline.reachedAlready
+                  ? `It has reached its maximum of ${deadline.max} %: split it now.`
+                  : `Reaches its maximum of ${deadline.max} % around ${fmtWhen(deadline.at)}. Reminder on the calendar ${fmtWhen(splitReminderAt(deadline.at))}.`}
+              </p>
+            ) : (
+              <p className="hint">{deadline.why}</p>
+            )}
+            {week.length === 0 ? (
+              <p className="hint">Nothing planned. Set how often it gets blood and medium in Details.</p>
+            ) : (
+              week.map((i) =>
+                i.day === day ? (
+                  <CareRow key={`${i.kind}-${i.day}`} item={i} line={line} showName={false} />
+                ) : (
+                  <div className="row care-row" key={`${i.kind}-${i.day}`}>
+                    <span className={`care-dot care-${i.kind}`} aria-hidden="true" />
+                    <span className="grow">{LOG_LABELS[i.kind]}</span>
+                    <span className="end num muted">{fmtDay(i.day)}</span>
+                  </div>
+                ),
+              )
+            )}
+          </section>
+        )}
+
+        {usedIn.length > 0 && (
+          <section className="section" aria-labelledby="c-exps">
+            <h2 className="h2" id="c-exps">
+              Experiments
+            </h2>
+            {usedIn.map((x) => (
+              <Link className="row link" key={x.id} to={`/experiments/${x.id}`}>
+                <span className="num muted">{showCode(x.code)}</span>
+                <span className="grow">{x.name}</span>
+                <span className="tag idle">{x.status}</span>
+              </Link>
+            ))}
+          </section>
+        )}
 
         <section className="section" aria-labelledby="c-growth">
           <h2 className="h2" id="c-growth">
@@ -440,6 +522,13 @@ function Text({ label, value, onChange, type = 'text' }: { label: string; value:
 function LineFields({ line, busy, onChange }: { line: CultureLine; busy: boolean; onChange: (patch: Partial<CultureLine>) => void }) {
   const projects = useProjects().live
   const [name, setName] = useState(line.name)
+  const [freezing, setFreezing] = useState(false)
+  const setStatus = (s: CultureStatus) => {
+    if (s === line.status && s !== 'frozen') return
+    if (s === 'frozen') return setFreezing(true)
+    if (s === 'ended' && !confirm(`Discard ${line.name}? Its care and reminders stop. The line and its log are kept under Discarded.`)) return
+    onChange({ status: s, ended_on: s === 'active' ? null : (line.ended_on ?? today()) })
+  }
   return (
     <div className="stack">
       <div className="field">
@@ -483,6 +572,11 @@ function LineFields({ line, busy, onChange }: { line: CultureLine; busy: boolean
         <Num label="Haematocrit" unit="%" value={line.haematocrit} onChange={(haematocrit) => onChange({ haematocrit })} />
         <Num label="Target count" unit="%" value={line.target_parasitaemia} onChange={(target_parasitaemia) => onChange({ target_parasitaemia })} />
       </div>
+      <Num label="Maximum count" unit="%" value={line.max_parasitaemia} onChange={(max_parasitaemia) => onChange({ max_parasitaemia })} />
+      <p className="hint">
+        The count it must never pass. From the growth between counts, the page works out the latest time to split, and puts a reminder on the calendar three hours
+        before (17:00 if that falls in the evening or before 09:00).
+      </p>
       <div className="field">
         <label id="c-status">Status</label>
         <div className="choices" role="group" aria-labelledby="c-status">
@@ -492,14 +586,32 @@ function LineFields({ line, busy, onChange }: { line: CultureLine; busy: boolean
               type="button"
               aria-pressed={line.status === s}
               disabled={busy}
-              onClick={() => onChange({ status: s, ended_on: s === 'active' ? null : (line.ended_on ?? today()) })}
+              onClick={() => setStatus(s)}
             >
-              {s === 'active' ? 'In culture' : s === 'frozen' ? 'Frozen down' : 'Ended'}
+              {s === 'active' ? 'In culture' : s === 'frozen' ? 'Frozen down' : 'Discarded'}
             </button>
           ))}
         </div>
         <p className="hint">A line that is not in culture is not counted as due and sends no reminders. Its log is kept.</p>
+        {line.status === 'frozen' && (
+          <p className="hint">
+            Lab item no. {line.lab_item_no ?? 'not entered'} ·{' '}
+            <button type="button" className="linkbtn" onClick={() => setFreezing(true)}>
+              Change
+            </button>
+          </p>
+        )}
       </div>
+      {freezing && (
+        <FreezeDialog
+          line={line}
+          onCancel={() => setFreezing(false)}
+          onSave={(lab_item_no, ended_on) => {
+            setFreezing(false)
+            onChange({ status: 'frozen', lab_item_no, ended_on })
+          }}
+        />
+      )}
       <div className="field">
         <label htmlFor="c-notes">Notes</label>
         <textarea id="c-notes" className="input" rows={4} defaultValue={line.notes ?? ''} onBlur={(e) => onChange({ notes: e.target.value || null })} />
@@ -536,5 +648,56 @@ function LogFields({ draft, onChange }: { draft: CultureLog; onChange: (d: Cultu
       </div>
       {draft.kind === 'split' && <p className="hint">A split counts as fresh blood and medium, so both schedules start again from here.</p>}
     </div>
+  )
+}
+
+const fmtWhen = (d: Date) => `${d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}, ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
+const fmtDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+
+/** Freezing a line down asks where the vial went: its item number in the lab's own inventory. */
+export function FreezeDialog({ line, onSave, onCancel }: { line: CultureLine; onSave: (labItemNo: string | null, frozenOn: string) => void; onCancel: () => void }) {
+  const [no, setNo] = useState(line.lab_item_no ?? '')
+  const [on, setOn] = useState(line.status === 'frozen' && line.ended_on ? line.ended_on : today())
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && onCancel()
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [onCancel])
+  return (
+    <>
+      <div className="modal-scrim" onClick={onCancel} aria-hidden="true" />
+      <form
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="freeze-title"
+        onSubmit={(e) => {
+          e.preventDefault()
+          onSave(no.trim() || null, on || today())
+        }}
+      >
+        <h2 className="h2" id="freeze-title">
+          Freeze down {line.name}
+        </h2>
+        <p className="hint">The line moves to Frozen down with its log. Its care and reminders stop.</p>
+        <div className="field">
+          <label htmlFor="freeze-no">Lab item number</label>
+          <input id="freeze-no" className="input keepcase" autoFocus value={no} maxLength={120} placeholder="e.g. PF-0421" onChange={(e) => setNo(e.target.value)} />
+          <p className="hint">The number in the lab&rsquo;s own inventory, so the vial can be found again.</p>
+        </div>
+        <div className="field">
+          <label htmlFor="freeze-on">Frozen on</label>
+          <input id="freeze-on" className="input" type="date" value={on} onChange={(e) => setOn(e.target.value)} />
+        </div>
+        <div className="actions">
+          <button className="btn primary" type="submit">
+            Freeze down
+          </button>
+          <button className="btn" type="button" onClick={onCancel}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    </>
   )
 }
