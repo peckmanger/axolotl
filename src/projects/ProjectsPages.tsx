@@ -35,6 +35,7 @@ import { toPlainText } from '../export/render'
 import { RichText } from '../notes/RichText'
 import { ExportButton } from '../export/ExportPanel'
 import { Editor } from '../notes/Editor'
+import { GelSourcesProvider } from '../notes/RichEditor'
 import { offersOf, RunSettingsFields } from '../experiments/RunSettings'
 import { Attachments, useAttachments } from '../experiments/Attachments'
 import { useNotes } from '../notes/NotesPages'
@@ -774,7 +775,9 @@ export function ExperimentPage() {
             )}
         </section>
         <ExperimentCalcs experiment={x} modules={template ? (template.runnable ?? template.latest).modules : []} canAuthor={canAuthor} />
-        <Results experiment={x} canAuthor={canAuthor} />
+        <GelSourcesProvider value={{ samples: x.settings.samples ?? [], attachments: attachments.filter((a) => a.kind === 'gel' || a.kind === 'blot' || a.kind === 'image').map((a) => ({ id: a.id, name: a.caption || a.original_name || a.file_name })) }}>
+          <Results experiment={x} canAuthor={canAuthor} />
+        </GelSourcesProvider>
         <Attachments experiment={x} />
         <ExperimentNotes experiment={x} />
         <section className="section">
@@ -867,7 +870,8 @@ function Results({ experiment, canAuthor }: { experiment: Experiment; canAuthor:
           label="Results"
           value={text}
           onChange={change}
-          placeholder="What happened, what it means, and what you would do differently. The bar above adds headings, callouts, tables and checklists."
+          gels
+          placeholder="What happened, what it means, and what you would do differently. Type ## for a heading, - for a list, [ ] for a checkbox; Gel and Blot add a lane layout."
         />
       ) : text.trim() ? (
         <RichText text={text} />
@@ -880,13 +884,32 @@ function Results({ experiment, canAuthor }: { experiment: Experiment; canAuthor:
 
 /** Notes filed against this experiment, so the write-up and the loose pages stay together. */
 function ExperimentNotes({ experiment }: { experiment: Experiment }) {
+  const { storage } = useStorage()
+  const { canWrite } = useCanWrite('notes')
+  const { run, error } = useAction()
+  const openTab = useOpenTab()
   const notes = useNotes().filter((n) => !n.deleted_at && n.experiment_ref === experiment.id)
-  if (!notes.length) return null
+  const create = () =>
+    run(async () => {
+      const n = newNote({ experiment_ref: experiment.id, project_id: experiment.project_id, title: '' })
+      await storage.save('notes', noteRow(n))
+      openTab(`/notes/${n.id}`, 'New note')
+    })
+  if (!notes.length && !canWrite) return null
   return (
     <section className="section" aria-labelledby="s-xnotes">
-      <h2 className="h2" id="s-xnotes">
-        Notes
-      </h2>
+      <div className="row-between">
+        <h2 className="h2" id="s-xnotes">
+          Notes
+        </h2>
+        {canWrite && (
+          <button className="btn sm" onClick={() => void create()}>
+            + New note
+          </button>
+        )}
+      </div>
+      {error && <p className="error" role="alert">{error}</p>}
+      {notes.length === 0 && <div className="row muted">No notes for this experiment yet. A new one is filed here and under the project.</div>}
       {notes.map((n) => (
         <Link className="row link" key={n.id} to={`/notes/${n.id}`}>
           <span className="grow">{noteTitle(n)}</span>
