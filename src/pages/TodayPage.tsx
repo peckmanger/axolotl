@@ -8,6 +8,7 @@ import { useEvents, useTasks } from '../plan/usePlan'
 import { Chip, useExperiments, useProjects } from '../projects/ProjectsPages'
 import { useCanWrite, useRecords, useStorage } from '../storage/StorageProvider'
 import { Empty } from './Page'
+import { useTabTitle } from '../shell/tabs'
 import { TodayCultures } from '../cultures/CareList'
 import { splitEventId } from '../domain/cultureCare'
 import { useCultures } from '../cultures/useCultures'
@@ -20,6 +21,8 @@ import { useCultures } from '../cultures/useCultures'
 export function TodayPage() {
   const now = new Date()
   const day = todayDay(now)
+  // No page head here, so the tab is named by hand (it showed the last page's name).
+  useTabTitle('Today')
   const { storage } = useStorage()
   const { canWrite: canAuthor } = useCanWrite('tasks')
   const { busy, run } = useAction()
@@ -78,7 +81,7 @@ export function TodayPage() {
             </div>
           )}
           <div className="row">
-            <Link className="hint" to="/plan">
+            <Link className="hint" to="/calendar">
               Open the calendar →
             </Link>
           </div>

@@ -193,23 +193,40 @@ export function useTabTitle(title: string) {
   }, [set, title])
 }
 
-/** The strip itself. */
+/**
+ * The strip itself. Always there, on the Mac and the phone, so + is always one
+ * click away; a new tab starts on Today. With one tab open it has no ×, since
+ * closing the last tab would leave nothing to show.
+ */
 export function TabStrip() {
   const { tabs, activeId, select, closeTab, openTab } = useTabs()
-  if (tabs.length === 1) return null
+  const one = tabs.length === 1
+  // The open tab scrolls into view when the strip is wider than the window.
+  useEffect(() => {
+    document.querySelector(`.tabstrip [data-tab-id="${activeId}"]`)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+  }, [activeId, tabs.length])
   return (
     <div className="tabstrip" role="tablist" aria-label="Open tabs">
       {tabs.map((t) => (
         <div key={t.id} className={`tabstrip-tab${t.id === activeId ? ' on' : ''}`} data-tab-id={t.id}>
-          <button role="tab" aria-selected={t.id === activeId} onClick={() => select(t.id)} title={t.title}>
+          <button
+            role="tab"
+            aria-selected={t.id === activeId}
+            onClick={() => select(t.id)}
+            // Middle click closes, as in every browser.
+            onAuxClick={(e) => e.button === 1 && !one && closeTab(t.id)}
+            title={t.title}
+          >
             {t.title}
           </button>
-          <button className="tabstrip-x" aria-label={`Close ${t.title}`} onClick={() => closeTab(t.id)}>
-            ×
-          </button>
+          {!one && (
+            <button className="tabstrip-x" aria-label={`Close ${t.title}`} onClick={() => closeTab(t.id)}>
+              ×
+            </button>
+          )}
         </div>
       ))}
-      <button className="tabstrip-new" aria-label="New tab" title="New tab" onClick={() => openTab('/', 'Today')}>
+      <button className="tabstrip-new" aria-label="New tab" title="New tab (opens Today)" onClick={() => openTab('/', 'Today')}>
         +
       </button>
     </div>

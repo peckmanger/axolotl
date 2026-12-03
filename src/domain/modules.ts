@@ -18,6 +18,12 @@ interface Base {
    * text and a plate layout shown together). Missing = a step of its own.
    */
   step?: string
+  /**
+   * How long this takes by hand, in minutes, as written in the builder. A
+   * step's estimate is the sum over its modules (timers count when longer).
+   * Read by the timeline in schedule.ts.
+   */
+  estimateMinutes?: number
 }
 
 export interface TextModule extends Base { type: 'text'; body: string }
@@ -39,8 +45,8 @@ export interface CalcSaved {
   inputs: Record<string, unknown>
   summary: string
   rows: { label: string; value: string }[]
-  table?: { title?: string; columns: string[]; rows: string[][]; total?: string[]; note?: string }
-  tables?: { title?: string; columns: string[]; rows: string[][]; total?: string[]; note?: string }[]
+  table?: { title?: string; columns: string[]; rows: string[][]; total?: string[]; note?: string; spans?: { row: number; col: number; rows: number }[] }
+  tables?: { title?: string; columns: string[]; rows: string[][]; total?: string[]; note?: string; spans?: { row: number; col: number; rows: number }[] }[]
   savedAt: string
   /** Set on a run's copy when the numbers came from the experiment, not the protocol or the bench. */
   from?: 'experiment'
@@ -56,7 +62,13 @@ export interface CalculatorModule extends Base {
   result?: CalcSaved
 }
 export interface EquipmentModule extends Base { type: 'equipment'; name: string; leadDays: number; note?: string }
-export interface DayModule extends Base { type: 'day'; label: string; day: number }
+export interface DayModule extends Base {
+  type: 'day'
+  label: string
+  day: number
+  /** When work starts that day, HH:MM. Missing = 10:00, or later if an incubation is still running. */
+  start?: string
+}
 export interface CalloutModule extends Base { type: 'callout'; tone: CalloutTone; body: string }
 
 export type Module =
