@@ -35,10 +35,22 @@ const app = (at = '/') =>
 beforeEach(() => sessionStorage.clear())
 
 describe('tabs inside the app', () => {
-  it('one tab shows no strip', async () => {
+  it('one tab still shows the strip, with + and no close', async () => {
     app()
     expect(await screen.findByRole('heading', { name: 'Today' })).toBeInTheDocument()
-    expect(screen.queryByRole('tablist', { name: 'Open tabs' })).not.toBeInTheDocument()
+    expect(screen.getByRole('tablist', { name: 'Open tabs' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'New tab' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Close Today' })).not.toBeInTheDocument()
+  })
+
+  it('+ opens a new tab on Today', async () => {
+    const user = userEvent.setup()
+    app('/calc')
+    await screen.findByRole('heading', { name: 'Calculators' })
+    await user.click(screen.getByRole('button', { name: 'New tab' }))
+    expect(await screen.findByRole('heading', { name: 'Today' })).toBeInTheDocument()
+    expect(screen.getAllByRole('tab')).toHaveLength(2)
+    expect(screen.getByRole('tab', { name: 'Today', selected: true })).toBeInTheDocument()
   })
 
   it('opening a tab leaves the first one where it was, and going back finds it', async () => {
@@ -64,7 +76,19 @@ describe('tabs inside the app', () => {
     await screen.findByRole('heading', { name: 'Calculators' })
     await user.click(screen.getByRole('button', { name: 'Close Calculators' }))
     expect(await screen.findByRole('heading', { name: 'Today' })).toBeInTheDocument()
-    expect(screen.queryByRole('tablist', { name: 'Open tabs' })).not.toBeInTheDocument()
+    expect(screen.getByRole('tablist', { name: 'Open tabs' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'New tab' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Close Today' })).not.toBeInTheDocument()
+  })
+
+  it('+ opens a new tab on Today', async () => {
+    const user = userEvent.setup()
+    app('/calc')
+    await screen.findByRole('heading', { name: 'Calculators' })
+    await user.click(screen.getByRole('button', { name: 'New tab' }))
+    expect(await screen.findByRole('heading', { name: 'Today' })).toBeInTheDocument()
+    expect(screen.getAllByRole('tab')).toHaveLength(2)
+    expect(screen.getByRole('tab', { name: 'Today', selected: true })).toBeInTheDocument()
   })
 
   it('a link followed inside a tab keeps the tab and renames it', async () => {

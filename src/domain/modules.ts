@@ -45,8 +45,8 @@ export interface CalcSaved {
   inputs: Record<string, unknown>
   summary: string
   rows: { label: string; value: string }[]
-  table?: { title?: string; columns: string[]; rows: string[][]; total?: string[]; note?: string }
-  tables?: { title?: string; columns: string[]; rows: string[][]; total?: string[]; note?: string }[]
+  table?: { title?: string; columns: string[]; rows: string[][]; total?: string[]; note?: string; spans?: { row: number; col: number; rows: number }[] }
+  tables?: { title?: string; columns: string[]; rows: string[][]; total?: string[]; note?: string; spans?: { row: number; col: number; rows: number }[] }[]
   savedAt: string
   /** Set on a run's copy when the numbers came from the experiment, not the protocol or the bench. */
   from?: 'experiment'

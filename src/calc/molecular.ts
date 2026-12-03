@@ -231,6 +231,8 @@ export const pcrMix: CalcDef = {
             ['Final extension', '', `${sig(p.extendC)} °C`, mmss(p.finalS)],
             ['Hold', '', '4 °C', '∞'],
           ],
+          // The cycle count belongs to all three steps it repeats.
+          spans: [{ row: 1, col: 1, rows: 3 }],
           note: `Elongation is ${sig(p.secPerKb)} s per kb for ${sig(amplicon)} bp${gradient ? ', with the annealing step run as a gradient' : ''}.`,
         },
       ],
