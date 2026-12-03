@@ -72,7 +72,7 @@ describe('settings', () => {
     app(storage, '/settings')
     expect(await screen.findByRole('heading', { level: 1, name: 'Appearance' })).toBeInTheDocument()
     const nav = screen.getByRole('navigation', { name: 'Settings' })
-    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['Appearance', 'Storage', 'Notifications', 'Security', 'Repositories'])
+    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['Appearance', 'Storage', 'Notifications', 'Protocol editor', 'Security', 'Repositories'])
     await user.click(within(nav).getByRole('link', { name: 'Repositories' }))
     expect(await screen.findByRole('heading', { name: 'Protocol archive' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Purge a project' })).toBeInTheDocument()

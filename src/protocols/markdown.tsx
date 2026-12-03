@@ -1,7 +1,8 @@
 import { Fragment, type ReactNode } from 'react'
+import { TokenText } from './HashInput'
 
 // A very small Markdown subset for Text and Callout modules:
-// **bold**, *italic*, `code`, lines starting "- " or "1. " as lists, blank
+// **bold**, *italic*, `code`, {{Tube 3}} tokens from # commands, lines starting "- " or "1. " as lists, blank
 // line = new paragraph. Rendered as React elements, never as HTML, so text
 // from a file can't inject markup.
 
@@ -12,14 +13,14 @@ function inline(text: string): ReactNode[] {
   let m: RegExpExecArray | null
   let k = 0
   while ((m = re.exec(text))) {
-    if (m.index > last) out.push(text.slice(last, m.index))
+    if (m.index > last) out.push(<TokenText key={k++} text={text.slice(last, m.index)} />)
     const t = m[0]
     if (t.startsWith('**')) out.push(<strong key={k++}>{t.slice(2, -2)}</strong>)
     else if (t.startsWith('`')) out.push(<code key={k++}>{t.slice(1, -1)}</code>)
     else out.push(<em key={k++}>{t.slice(1, -1)}</em>)
     last = m.index + t.length
   }
-  if (last < text.length) out.push(text.slice(last))
+  if (last < text.length) out.push(<TokenText key={k++} text={text.slice(last)} />)
   return out
 }
 

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { NotePage, NotesPage } from '../../src/notes/NotesPages'
@@ -59,14 +59,17 @@ describe('notes', () => {
     await user.type(screen.getByLabelText('Tags'), '#gel #3D7')
     await user.click(screen.getByLabelText('Pin to the top of the list'))
 
+    // The Markdown view: the formatted view is ProseMirror, which jsdom can't type into.
+    await user.click(screen.getByRole('button', { name: 'Markdown' }))
     const body = screen.getByLabelText('Note')
     await user.type(body, 'Ran at 120 V for too long.')
     // The toolbar works on the selection, and the heading goes on the line.
     await user.click(screen.getByRole('button', { name: 'Heading' }))
     expect(screen.getByLabelText('Note')).toHaveValue('## Ran at 120 V for too long.')
 
-    await user.click(screen.getByRole('button', { name: 'Preview' }))
-    expect(within(screen.getByText('Ran at 120 V for too long.')).queryByText('##')).toBeNull()
+    // Back to formatted: the line shows as a heading, without its ##.
+    await user.click(screen.getByRole('button', { name: 'Formatted' }))
+    expect((await screen.findByText('Ran at 120 V for too long.')).closest('h2')).not.toBeNull()
 
     await screen.findByText('Saved', {}, { timeout: 3000 })
     await waitFor(() => expect(m.files('notes')).toHaveLength(1))
