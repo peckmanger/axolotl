@@ -135,6 +135,13 @@ describe('incubation, imaging and the end of a day', () => {
     expect(pauseAfter(mods, 3, now)).toEqual({ kind: 'protocol-end' })
   })
 
+  it('takes a "+1d" time written the day before', () => {
+    const mods = [day(1), text('Start Day 2 at {{Time +1d 09:15}}'), day(2), text('go')]
+    const p = pauseAfter(mods, 0, new Date(2026, 11, 3, 15, 0))
+    expect(p).toMatchObject({ reason: 'time' })
+    if (p?.kind === 'day-end') expect([p.at.getDate(), p.at.getHours(), p.at.getMinutes()]).toEqual([4, 9, 15])
+  })
+
   it('lets an overnight incubation push the next start later', () => {
     const mods = [day(1), { ...incubate(24 * 3600), step: undefined }, day(2), text('go')]
     const p = pauseAfter(mods, 0, new Date(2026, 11, 3, 15, 2))

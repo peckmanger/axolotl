@@ -1009,6 +1009,7 @@ details.section > summary::marker { color: var(--signal); }
 
 .hash-wrap { position: relative; }
 .hash-wrap > textarea, .hash-wrap > input { width: 100%; }
+.hash-preview { margin-top: 6px; padding: 6px 10px; background: var(--wash); font-size: 13px; white-space: pre-wrap; line-height: 1.6; }
 .hash-menu {
   position: absolute; left: 0; top: calc(100% + 4px); z-index: 30; min-width: 260px; max-width: min(420px, 92vw);
   background: var(--paper); border: var(--rule); box-shadow: 4px 4px 0 var(--ink); display: flex; flex-direction: column; max-height: 320px; overflow: auto;
@@ -1090,7 +1091,7 @@ details.section > summary::marker { color: var(--signal); }
 .rich-shell .rich-edit {
   border: var(--rule); padding: 14px 16px; min-height: 260px; background: var(--paper); outline: none; line-height: 1.55;
 }
-.rich-editor.focused .rich-shell .rich-edit { box-shadow: 4px 4px 0 var(--signal); }
+.rich-editor.focused .rich-shell .rich-edit { border-color: var(--signal); }
 .rich-edit p { margin: 0 0 8px; }
 .rich-edit p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: var(--grey); float: left; height: 0; pointer-events: none; }
 .rich-edit ul[data-type='taskList'] { list-style: none; padding-left: 2px; }
@@ -1119,7 +1120,7 @@ details.section > summary::marker { color: var(--signal); }
   padding: 10px 24px; font-weight: 700; font-size: 14px; cursor: pointer; text-align: left;
 }
 .whereami .num { font-weight: 900; background: var(--ink); color: var(--paper); padding: 2px 8px; }
-.sheet-back { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.45); display: flex; justify-content: flex-end; }
+.sheet-back { position: fixed; inset: 0; z-index: 85; background: rgba(0, 0, 0, 0.45); display: flex; justify-content: flex-end; }
 .sheet {
   background: var(--paper); width: min(420px, 100%); height: 100%; overflow: auto; border-left: var(--rule);
   animation: sheet-in 0.22s ease-out; padding-bottom: env(safe-area-inset-bottom);
@@ -1164,3 +1165,5 @@ details.section > summary::marker { color: var(--signal); }
   .splash, .sheet { animation: none; }
   .splash-rings { display: none; }
 }
+.rich-editor .editor-head { flex-direction: column; align-items: stretch; flex-wrap: nowrap; }
+.rich-editor .rich-shell { width: 100%; }

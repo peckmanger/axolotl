@@ -86,7 +86,9 @@ export function HashInput({ value, onChange, multiline = true, rows = 3, id, cla
 
   const insert = (piece: string) => {
     if (!q) return
-    const next = insertAtHash(value, q.start, q.caret, piece)
+    // A space after it, as Notion does, unless one is already there.
+    const after = value.slice(q.caret, q.caret + 1)
+    const next = insertAtHash(value, q.start, q.caret, after && /\s/.test(after) ? piece : `${piece} `)
     onChange(next.text)
     close()
     requestAnimationFrame(() => {
@@ -181,6 +183,7 @@ export function HashInput({ value, onChange, multiline = true, rows = 3, id, cla
     } else insert(tokenText(sub.name, `${typed.trim()}${sub.unit ? ` ${sub.unit}` : ''}`))
   }
 
+  const hasTokens = /\{\{[A-Za-z]/.test(value)
   return (
     <div className="hash-wrap">
       {multiline ? <textarea rows={rows} {...common} ref={common.ref as (el: HTMLTextAreaElement | null) => void} /> : <input {...common} ref={common.ref as (el: HTMLInputElement | null) => void} />}
@@ -230,6 +233,11 @@ export function HashInput({ value, onChange, multiline = true, rows = 3, id, cla
               </button>
             </form>
           )}
+        </div>
+      )}
+      {hasTokens && multiline && rows > 1 && (
+        <div className="hash-preview" aria-hidden="true">
+          <TokenText text={value} />
         </div>
       )}
     </div>
