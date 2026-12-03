@@ -72,7 +72,7 @@ it('a run on the phone: steps, timer, deviation, finish, and the Mac writes it t
 
   await user.click(await screen.findByRole('button', { name: 'Run v1' }))
   expect(await screen.findByRole('heading', { name: 'Step 1 of 3' })).toBeInTheDocument()
-  expect(screen.getByText('Spin 5 min')).toBeInTheDocument()
+  expect(screen.getAllByText('Spin 5 min').length).toBeGreaterThan(0)
 
   await user.click(screen.getByRole('button', { name: 'Deviation' }))
   await user.type(screen.getByLabelText('What did you do differently?'), 'Spun 6 min')

@@ -37,8 +37,9 @@ export function ModuleEditor({ m, onChange }: { m: Module; onChange: Change }) {
         <div className="stack-s">
           {title}
           <div className="field">
-            <label htmlFor={fid('body')}>Instruction · type # for tubes, times, fragments…</label>
+            <label htmlFor={fid('body')}>Instruction</label>
             <HashInput id={fid('body')} rows={4} value={m.body} onChange={(body) => set({ body })} placeholder={'Spin 5 min at #Speed 500.\n- **bold** with two stars\n- # opens the command menu'} />
+            <p className="hint">Type # for numbered tubes and fragments, times, temperatures and more.</p>
           </div>
         </div>
       )
