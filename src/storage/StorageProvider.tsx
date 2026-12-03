@@ -64,6 +64,24 @@ export function useStorage() {
   return c
 }
 
+/** The storage when there is one: for parts (a calculator) that also work without it. */
+export function useOptionalStorage(): Storage | null {
+  return useContext(Ctx)?.storage ?? null
+}
+
+/** Like useRecords, but an empty list outside a StorageProvider instead of an error. */
+export function useOptionalRecords(kind: Kind): LocalRecord[] {
+  const storage = useOptionalStorage()
+  const [records, setRecords] = useState<LocalRecord[]>([])
+  useEffect(() => {
+    if (!storage) return
+    const load = () => void storage.cache.list(kind).then(setRecords)
+    load()
+    return storage.cache.subscribe((kinds) => kinds.has(kind) && load())
+  }, [storage, kind])
+  return records
+}
+
 /** Live list of cached records of one kind. Re-reads when that kind changes. */
 export function useRecords(kind: Kind, opts: { includeDeleted?: boolean } = {}): LocalRecord[] {
   const { storage } = useStorage()
@@ -97,4 +115,12 @@ export function useCanWrite(kind: Kind): { canWrite: boolean; reason: string | n
   if (RULES[kind].folderAuthored && folder.state !== 'ready')
     return { canWrite: false, reason: 'Connect your lab book folder (Settings → Storage) to make changes.' }
   return { canWrite: true, reason: null }
+}
+
+/** useCanWrite where there may be no storage (a test, a calculator alone): false then. */
+export function useOptionalCanWrite(kind: Kind): boolean {
+  const c = useContext(Ctx)
+  if (!c) return false
+  if (c.storage.role === 'viewer') return RULES[kind].phoneWritable
+  return !RULES[kind].folderAuthored || c.folder.state === 'ready'
 }

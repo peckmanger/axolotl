@@ -16,7 +16,17 @@ const molarityFields: Field[] = [
       { id: 'volume', label: 'Volume' },
     ],
   },
-  { key: 'mw', label: 'Molecular weight', kind: 'number', default: '', unit: 'g/mol', placeholder: 'from the bottle', hint: 'Examples: NaCl 58.44, Tris 121.14, glycine 75.07, EDTA 292.24, HEPES 238.30' },
+  {
+    key: 'compound',
+    label: 'Compound',
+    kind: 'text',
+    default: '',
+    placeholder: 'Type a name, e.g. NaCl, Tris, HEPES',
+    lookup: 'mw',
+    fills: 'mw',
+    hint: 'Searches your reagents and the chemical library, and fills in the molecular weight.',
+  },
+  { key: 'mw', label: 'Molecular weight', kind: 'number', default: '', unit: 'g/mol', placeholder: 'from the bottle' },
   { key: 'conc', label: 'Concentration', kind: 'number', default: '1', units: MOLAR, defaultUnit: 'M', showIf: (v) => v.solve !== 'conc' },
   { key: 'volume', label: 'Volume', kind: 'number', default: '100', units: VOL, defaultUnit: 'ml', showIf: (v) => v.solve !== 'volume' },
   { key: 'mass', label: 'Mass', kind: 'number', default: '1', units: MASS, defaultUnit: 'g', showIf: (v) => v.solve !== 'mass' },
@@ -30,23 +40,25 @@ export const molarity: CalcDef = {
   notes: ['mass = concentration × volume × molecular weight'],
   compute(v) {
     const mw = num(v.mw)
+    const what = str(v, 'compound').trim()
+    const of = what ? ` ${what}` : ''
     const c = base(molarityFields, v, 'conc')
     const V = base(molarityFields, v, 'volume')
     const m = base(molarityFields, v, 'mass')
-    if (!(mw > 0)) return fail('Enter the molecular weight.')
+    if (!(mw > 0)) return fail('Pick a compound or enter the molecular weight.')
     if (v.solve === 'mass') {
       if (!(c > 0 && V > 0)) return fail('Enter concentration and volume.')
       const g = c * V * mw
-      return { summary: `Weigh ${mass(g)}, make up to ${vol(V)}`, rows: [{ label: 'Weigh', value: mass(g), strong: true }], warnings: [] }
+      return { summary: `Weigh ${mass(g)}${of}, make up to ${vol(V)}`, rows: [{ label: 'Weigh', value: mass(g), strong: true }], warnings: [] }
     }
     if (v.solve === 'conc') {
       if (!(m > 0 && V > 0)) return fail('Enter mass and volume.')
       const M = m / mw / V
-      return { summary: `${mass(m)} in ${vol(V)} is ${molar(M)}`, rows: [{ label: 'Concentration', value: molar(M), strong: true }], warnings: [] }
+      return { summary: `${mass(m)}${of} in ${vol(V)} is ${molar(M)}`, rows: [{ label: 'Concentration', value: molar(M), strong: true }], warnings: [] }
     }
     if (!(m > 0 && c > 0)) return fail('Enter mass and concentration.')
     const L = m / mw / c
-    return { summary: `Dissolve ${mass(m)} in ${vol(L)} for ${molar(c)}`, rows: [{ label: 'Make up to', value: vol(L), strong: true }], warnings: [] }
+    return { summary: `Dissolve ${mass(m)}${of} in ${vol(L)} for ${molar(c)}`, rows: [{ label: 'Make up to', value: vol(L), strong: true }], warnings: [] }
   },
 }
 

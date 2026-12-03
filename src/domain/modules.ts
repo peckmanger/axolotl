@@ -41,7 +41,15 @@ export interface PlateModule extends Base {
   /** Well name (A1) → condition id. Wells not listed are empty. */
   wells: Record<string, string>
 }
-export interface ReagentModule extends Base { type: 'reagent'; name: string; amount: string; unit: string; note?: string }
+export interface ReagentModule extends Base {
+  type: 'reagent'
+  name: string
+  amount: string
+  unit: string
+  note?: string
+  /** The reagent on your shelf this step means, so a run can offer its lots. */
+  reagentId?: string
+}
 export interface CalcSaved {
   calc: CalcKind
   /** The inputs behind the result, so the calculator opens where you left it. */
@@ -132,7 +140,7 @@ export const MODULE_INFO: ModuleInfo[] = [
   { type: 'timer', label: 'Timer', hint: 'Named duration to start at the bench', colour: 'var(--k-timer)' },
   { type: 'table', label: 'Table', hint: 'Values, editable during the run', colour: 'var(--k-table)' },
   { type: 'plate', label: 'Plate', hint: '6 / 24 / 96 / 384 wells with a legend', colour: 'var(--k-plate)' },
-  { type: 'reagent', label: 'Reagent', hint: 'Name and amount', colour: 'var(--k-reagent)' },
+  { type: 'reagent', label: 'Reagent', hint: 'From your reagents; the run records the lot', colour: 'var(--k-reagent)' },
   { type: 'calculator', label: 'Calculator', hint: 'Result saved with the run', colour: 'var(--k-calc)' },
   { type: 'equipment', label: 'Equipment booking', hint: 'Kit to reserve in advance', colour: 'var(--k-equip)' },
   { type: 'day', label: 'Day marker', hint: 'Splits the protocol across days', colour: 'var(--k-day)' },

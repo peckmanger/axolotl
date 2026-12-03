@@ -8,6 +8,7 @@ import { useEvents, useTasks } from '../plan/usePlan'
 import { Chip, useExperiments, useProjects } from '../projects/ProjectsPages'
 import { useCanWrite, useRecords, useStorage } from '../storage/StorageProvider'
 import { Empty } from './Page'
+import { ExpiringLots } from '../reagents/ReagentsPage'
 import { useTabTitle } from '../shell/tabs'
 import { TodayCultures } from '../cultures/CareList'
 import { splitEventId } from '../domain/cultureCare'
@@ -105,6 +106,7 @@ export function TodayPage() {
         </section>
         </div>
       </div>
+      <ExpiringLots />
     </div>
   )
 }

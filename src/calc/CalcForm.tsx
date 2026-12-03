@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { num } from './format'
 import { usePolymerases } from './polymerases'
+import { searchMw, type MwHit } from '../domain/chemicals'
+import { useReagents } from '../reagents/useReagents'
+import { Suggest } from '../reagents/Suggest'
 import { defaults, type CalcDef, type CalcResult, type Field, type ListField, type NumberField, type Values } from './types'
 
 /** Labels are uppercased for the house style, but "µ" uppercases into a capital
@@ -158,6 +161,7 @@ function FieldInput({ f, values, set, setList }: { f: Field; values: Values; set
         {f.hint && <p className="hint">{f.hint}</p>}
       </div>
     )
+  if (f.kind === 'text' && f.lookup === 'mw') return <MwLookup f={f} values={values} set={set} />
   if (f.kind === 'text')
     return (
       <div className="field">
@@ -167,6 +171,38 @@ function FieldInput({ f, values, set, setList }: { f: Field; values: Values; set
     )
   if (f.kind === 'list') return <ListInput f={f} rows={Array.isArray(values[f.key]) ? (values[f.key] as Record<string, string>[]) : []} setRows={setList} />
   return <NumberInput f={f} values={values} set={set} />
+}
+
+/** A compound name that finds its molar mass: your reagents first, then the built-in library. */
+function MwLookup({ f, values, set }: { f: Extract<Field, { kind: 'text' }>; values: Values; set: (k: string, v: string) => void }) {
+  const id = `f-${f.key}`
+  const { reagents } = useReagents()
+  const text = String(values[f.key] ?? '')
+  const hits = searchMw(text, reagents)
+  const fmt = (h: MwHit) => `${h.approx ? '≈ ' : ''}${h.mw >= 1000 ? Math.round(h.mw).toLocaleString('en-GB') : h.mw.toFixed(2)}`
+  return (
+    <div className="field">
+      <label htmlFor={id} className={caseOf(f.label)}>{f.label}</label>
+      <Suggest<MwHit>
+        id={id}
+        value={text}
+        onText={(t) => set(f.key, t)}
+        options={hits}
+        keyOf={(h) => `${h.source.kind}:${h.source.kind === 'shelf' ? h.source.reagentId : h.name}`}
+        render={(h) => ({
+          title: h.name,
+          detail: [h.formula, h.source.kind === 'shelf' ? `Your reagent${h.detail && h.detail !== 'on your shelf' ? ` · ${h.detail}` : ''}` : h.detail].filter(Boolean).join(' · '),
+          end: <span className="num nowrap keepcase">{fmt(h)} g/mol</span>,
+        })}
+        onPick={(h) => {
+          set(f.key, h.name)
+          if (f.fills) set(f.fills, String(h.mw))
+        }}
+        placeholder={f.placeholder}
+      />
+      {f.hint && <p className="hint">{f.hint}</p>}
+    </div>
+  )
 }
 
 function NumberInput({ f, values, set }: { f: NumberField; values: Values; set: (k: string, v: string) => void }) {

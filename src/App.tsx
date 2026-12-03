@@ -23,6 +23,7 @@ import { SettingsPage } from './settings/SettingsPage'
 import { RunPage } from './runs/RunPage'
 import { NotifyRuntime, PushProvider } from './notify/PushContext'
 import { CulturePage, CulturesPage } from './cultures/CulturesPage'
+import { ReagentPage, ReagentsPage } from './reagents/ReagentsPage'
 import { PlasmidPage, PlasmidsPage } from './plasmids/PlasmidsPages'
 
 function SignedIn({ services, userId }: { services: Services; userId: string }) {
@@ -62,6 +63,8 @@ function SignedIn({ services, userId }: { services: Services; userId: string }) 
               <Route path="plan" element={<Navigate to="/calendar" replace />} />
               <Route path="cultures" element={<CulturesPage />} />
               <Route path="cultures/:id" element={<CulturePage />} />
+              <Route path="reagents" element={<ReagentsPage />} />
+              <Route path="reagents/:id" element={<ReagentPage />} />
               <Route path="plasmids" element={<PlasmidsPage />} />
               <Route path="plasmids/:id" element={<PlasmidPage />} />
               <Route path="calc" element={<CalcListPage />} />

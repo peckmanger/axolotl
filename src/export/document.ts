@@ -3,6 +3,7 @@ import { formatDuration, plateWells, wellCounts, type Module, type PlateModule }
 import { showCode, type Experiment, type Project } from '../domain/projects'
 import type { ProtocolVersion } from '../domain/protocols'
 import { replay, snapshotOf, stepsOf, type Entry, type Run } from '../domain/runs'
+import { lotUseText, type LotUse } from '../domain/reagents'
 import { tokensToText } from '../domain/hashCommands'
 import { LANE_COLUMNS, laneRows, parseGelBlock, type GelData } from '../domain/gels'
 
@@ -59,7 +60,7 @@ function plateTable(m: PlateModule): Block {
 }
 
 /** One module as blocks. A run can supply what was entered against it. */
-function moduleBlocks(m: Module, live?: { checks?: boolean[]; table?: string[][] }): Block[] {
+function moduleBlocks(m: Module, live?: { checks?: boolean[]; table?: string[][]; lot?: LotUse }): Block[] {
   const head: Block[] = m.title ? [{ kind: 'heading', text: m.title, level: 3 }] : []
   switch (m.type) {
     case 'text':
@@ -79,7 +80,11 @@ function moduleBlocks(m: Module, live?: { checks?: boolean[]; table?: string[][]
       ]
     }
     case 'reagent':
-      return [...head, { kind: 'para', text: `${m.name || 'Reagent'} — ${m.amount} ${m.unit}${m.note ? ` (${m.note})` : ''}` }]
+      return [
+        ...head,
+        { kind: 'para', text: `${m.name || 'Reagent'} — ${m.amount} ${m.unit}${m.note ? ` (${m.note})` : ''}` },
+        ...(live?.lot ? [{ kind: 'para', text: lotUseText(live.lot) } as Block] : []),
+      ]
     case 'calculator': {
       const r = m.result
       if (!r) return [...head, { kind: 'para', text: 'Calculator — not worked out.' }]
@@ -157,7 +162,7 @@ export function runDoc(run: Run, entries: Entry[], opts: { experiment?: string |
     }
     blocks.push({ kind: 'heading', text: `Step ${s.index + 1}${state.done.has(s.key) ? ' ✓' : ''}`, level: 2 })
     for (const m of s.modules) {
-      const live = { checks: state.checks[s.key], table: state.tables[s.key] }
+      const live = { checks: state.checks[s.key], table: state.tables[s.key], lot: state.lots[m.id] }
       const calc = state.calcs[m.id] ?? state.calcs[s.key]
       blocks.push(...moduleBlocks(m.type === 'calculator' && calc ? { ...m, result: calc } : m, live))
     }
@@ -173,6 +178,16 @@ export function runDoc(run: Run, entries: Entry[], opts: { experiment?: string |
   if (extras.length) {
     blocks.push({ kind: 'heading', text: 'Calculations added for this experiment', level: 1 })
     for (const [k, r] of extras) blocks.push(...moduleBlocks({ id: k, type: 'calculator', calc: r.calc, inputs: r.inputs, title: r.title, result: r }, {}))
+  }
+
+  const used = Object.values(state.lots)
+  if (used.length) {
+    blocks.push({ kind: 'heading', text: 'Reagent lots used', level: 1 })
+    blocks.push({
+      kind: 'table',
+      columns: ['Reagent', 'Lot', 'Supplier', 'Expires'],
+      rows: used.map((u) => [u.reagent, u.lot_no, [u.supplier, u.catalogue_no].filter(Boolean).join(' '), `${u.expires_on ?? '—'}${u.expired ? ' (past its date)' : ''}`]),
+    })
   }
 
   const loose = state.notes.filter((n) => !n.step_id || !steps.some((s) => s.key === n.step_id))

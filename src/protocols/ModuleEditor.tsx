@@ -12,6 +12,7 @@ import {
   type PlateModule,
 } from '../domain/modules'
 import { PlateGrid } from './PlateGrid'
+import { ReagentEditor } from '../reagents/ReagentStep'
 import { CalcResultView, OpenCalculator } from '../calc/CalcModule'
 import { HashInput } from './HashInput'
 import { GelEditor } from '../gels/GelEditor'
@@ -147,31 +148,7 @@ export function ModuleEditor({ m, onChange }: { m: Module; onChange: Change }) {
       return <PlateEditor m={m} onChange={onChange} title={title} />
 
     case 'reagent':
-      return (
-        <div className="grid-reagent">
-          <div className="field">
-            <label htmlFor={fid('name')}>Reagent</label>
-            <input id={fid('name')} className="input sm" value={m.name} onChange={(e) => set({ name: e.target.value })} placeholder="e.g. Q5 polymerase" />
-          </div>
-          <div className="field">
-            <label htmlFor={fid('amount')}>Amount</label>
-            <input id={fid('amount')} className="input sm num" value={m.amount} onChange={(e) => set({ amount: e.target.value })} />
-          </div>
-          <div className="field">
-            <label htmlFor={fid('unit')}>Unit</label>
-            <input id={fid('unit')} className="input sm" list="units" value={m.unit} onChange={(e) => set({ unit: e.target.value })} />
-          </div>
-          <div className="field span-all">
-            <label htmlFor={fid('note')}>Note (optional)</label>
-            <input id={fid('note')} className="input sm" value={m.note ?? ''} onChange={(e) => set({ note: e.target.value || undefined })} />
-          </div>
-          <datalist id="units">
-            {['µl', 'ml', 'l', 'ng', 'µg', 'mg', 'g', 'µM', 'mM', 'M', 'U', '%', 'x'].map((u) => (
-              <option key={u} value={u} />
-            ))}
-          </datalist>
-        </div>
-      )
+      return <ReagentEditor m={m} onChange={onChange} />
 
     case 'calculator':
       return (

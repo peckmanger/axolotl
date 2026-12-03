@@ -43,7 +43,7 @@ describe('a calculator on its own', () => {
     const user = userEvent.setup()
     app('/calc/molarity')
     await user.clear(screen.getByLabelText('Molecular weight'))
-    expect(await screen.findByText('Enter the molecular weight.')).toBeInTheDocument()
+    expect(await screen.findByText('Pick a compound or enter the molecular weight.')).toBeInTheDocument()
   })
 
   it('a gel percentage can be changed, and Gibson fragments added', async () => {

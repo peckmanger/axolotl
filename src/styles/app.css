@@ -983,6 +983,30 @@ details.section > summary::marker { color: var(--signal); }
   .xcalc-pair { grid-template-columns: minmax(0, 1fr); }
 }
 
+/* ------------------------------------------------------------ reagents */
+.block:not(.btn) { display: block; }
+.prewrap { white-space: pre-wrap; }
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.lot-row .actions.tight { gap: 12px; }
+.reagent-kv { margin-bottom: 8px; }
+.chem-table td { vertical-align: top; }
+.picker { position: relative; }
+.picker-list {
+  position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 2px); max-height: 280px; overflow-y: auto;
+  background: var(--paper); box-shadow: inset 0 0 0 2px var(--ink), 4px 4px 0 var(--ink); list-style: none; margin: 0; padding: 4px 0;
+}
+.picker-list li button { display: flex; width: 100%; gap: 10px; align-items: baseline; border: 0; background: none; padding: 7px 12px; font: inherit; text-align: left; color: inherit; cursor: pointer; }
+.picker-list li button:hover, .picker-list li button:focus-visible, .picker-list li.on button { background: var(--ink); color: var(--paper); outline: none; }
+.picker-list li button .grow { min-width: 0; }
+.picker-list small { color: inherit; opacity: .7; }
+.linked { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 13px; }
+.lot-pick { border: var(--hair); border-left: 4px solid var(--k-reagent); padding: 10px 12px; margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.lot-pick .choices button { text-align: left; }
+.lot-pick .choices button small { display: block; font-weight: 600; opacity: .75; }
+@media (max-width: 760px) {
+  .hide-phone { display: none; }
+  .lot-row { flex-wrap: wrap; }
+}
 
 /* ------------------------------------------------------------- palette groups */
 

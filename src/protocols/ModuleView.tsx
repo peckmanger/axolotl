@@ -1,3 +1,4 @@
+import { ReagentView } from '../reagents/ReagentStep'
 import { formatDuration, moduleInfo, wellCounts, type Module } from '../domain/modules'
 import { Markdown } from './markdown'
 import { PlateGrid } from './PlateGrid'
@@ -86,13 +87,7 @@ function ModuleBody({ m }: { m: Module }) {
       )
     }
     case 'reagent':
-      return (
-        <div className="reagent-view">
-          <span className="strong">{m.name || 'Reagent'}</span>
-          <span className="num">{[m.amount, m.unit].filter(Boolean).join(' ')}</span>
-          {m.note && <span className="muted">{m.note}</span>}
-        </div>
-      )
+      return <ReagentView m={m} />
     case 'calculator':
       return (
         <div>
