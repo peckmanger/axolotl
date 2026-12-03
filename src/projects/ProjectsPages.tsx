@@ -41,6 +41,7 @@ import { Attachments, useAttachments } from '../experiments/Attachments'
 import { useNotes } from '../notes/NotesPages'
 import { newNote, noteRow, noteTitle } from '../domain/notes'
 import { ExperimentCalcs } from '../experiments/ExperimentCalcs'
+import { ExperimentCultures } from '../cultures/ExperimentCultures'
 
 const fmtDate = (d: string | null) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '')
 
@@ -775,6 +776,7 @@ export function ExperimentPage() {
             )}
         </section>
         <ExperimentCalcs experiment={x} modules={template ? (template.runnable ?? template.latest).modules : []} canAuthor={canAuthor} />
+        <ExperimentCultures experiment={x} canAuthor={canAuthor} />
         <GelSourcesProvider value={{ samples: x.settings.samples ?? [], attachments: attachments.filter((a) => a.kind === 'gel' || a.kind === 'blot' || a.kind === 'image').map((a) => ({ id: a.id, name: a.caption || a.original_name || a.file_name })) }}>
           <Results experiment={x} canAuthor={canAuthor} />
         </GelSourcesProvider>

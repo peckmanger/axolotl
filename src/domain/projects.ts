@@ -44,6 +44,8 @@ export interface ExperimentSettings {
    * from the experiment records each one in its lab book entry.
    */
   calcs?: ExperimentCalc[]
+  /** Culture lines this experiment uses. The experiment page shows how each one is doing. */
+  cultureIds?: string[]
 }
 
 export interface ExperimentCalc {
@@ -121,6 +123,10 @@ export function toSettings(raw: unknown): ExperimentSettings {
     const calcs = d.calcs.map(toExperimentCalc).filter((c): c is ExperimentCalc => c !== null)
     if (calcs.length) out.calcs = calcs
   }
+  if (Array.isArray(d.cultureIds)) {
+    const ids = [...new Set(d.cultureIds.map(String).filter((x) => x.trim()))]
+    if (ids.length) out.cultureIds = ids
+  }
   return out
 }
 
@@ -196,4 +202,12 @@ export function experimentRow(e: Experiment) {
     settings: e.settings,
     deleted_at: e.deleted_at ?? null,
   }
+}
+
+/** Links a culture line to the experiment, or unlinks it. */
+export function setExperimentCulture(s: ExperimentSettings, lineId: string, on: boolean): ExperimentSettings {
+  const ids = (s.cultureIds ?? []).filter((x) => x !== lineId)
+  if (on) ids.push(lineId)
+  const { cultureIds: _drop, ...rest } = s
+  return ids.length ? { ...rest, cultureIds: ids } : rest
 }
