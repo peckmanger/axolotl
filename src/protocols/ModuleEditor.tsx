@@ -13,6 +13,9 @@ import {
 } from '../domain/modules'
 import { PlateGrid } from './PlateGrid'
 import { CalcResultView, OpenCalculator } from '../calc/CalcModule'
+import { HashInput } from './HashInput'
+import { GelEditor } from '../gels/GelEditor'
+import { instruments, rememberInstrument, type InstrumentKind } from '../domain/instruments'
 
 type Change = (m: Module) => void
 
@@ -35,7 +38,8 @@ export function ModuleEditor({ m, onChange }: { m: Module; onChange: Change }) {
           {title}
           <div className="field">
             <label htmlFor={fid('body')}>Instruction</label>
-            <textarea id={fid('body')} className="input" rows={4} value={m.body} onChange={(e) => set({ body: e.target.value })} placeholder={'Spin 5 min at 500 g.\n- **bold** with two stars\n- lists start with a dash'} />
+            <HashInput id={fid('body')} rows={4} value={m.body} onChange={(body) => set({ body })} placeholder={'Spin 5 min at #Speed 500.\n- **bold** with two stars\n- # opens the command menu'} />
+            <p className="hint">Type # for numbered tubes and fragments, times, temperatures and more.</p>
           </div>
         </div>
       )
@@ -249,11 +253,107 @@ export function ModuleEditor({ m, onChange }: { m: Module; onChange: Change }) {
           </div>
           <div className="field">
             <label htmlFor={fid('body')}>Text</label>
-            <textarea id={fid('body')} className="input" rows={3} value={m.body} onChange={(e) => set({ body: e.target.value })} />
+            <HashInput id={fid('body')} rows={3} value={m.body} onChange={(body) => set({ body })} />
           </div>
         </div>
       )
+
+    case 'incubation':
+      return (
+        <div className="stack-s">
+          {title}
+          <div className="grid-reagent">
+            <InstrumentField kind="incubator" id={fid('inc')} label="Incubator" value={m.incubator} onChange={(incubator) => set({ incubator })} />
+            <div className="field">
+              <label htmlFor={fid('temp')}>Temperature</label>
+              <input id={fid('temp')} className="input sm" list="temps" value={m.temperature} onChange={(e) => set({ temperature: e.target.value })} placeholder="37 °C" />
+              <datalist id="temps">
+                {['4 °C', 'RT', '16 °C', '25 °C', '30 °C', '37 °C', '42 °C', '50 °C', '65 °C', '95 °C'].map((t) => (
+                  <option key={t} value={t} />
+                ))}
+              </datalist>
+            </div>
+          </div>
+          <DurationFields seconds={m.seconds} onChange={(seconds) => set({ seconds })} fid={fid} days />
+          <label className="check">
+            <input type="checkbox" checked={m.timer} onChange={(e) => set({ timer: e.target.checked })} />
+            Start a timer for this at the bench
+          </label>
+          <div className="field">
+            <label htmlFor={fid('note')}>Note (optional)</label>
+            <input id={fid('note')} className="input sm" value={m.note ?? ''} onChange={(e) => set({ note: e.target.value || undefined })} placeholder="e.g. shaking 200 rpm, 5 % CO₂" />
+          </div>
+          <p className="hint">The schedule counts this time: an overnight incubation moves the next day’s start.</p>
+        </div>
+      )
+
+    case 'imaging':
+      return (
+        <div className="stack-s">
+          {title}
+          <InstrumentField kind="microscope" id={fid('scope')} label="Microscope" value={m.microscope} onChange={(microscope) => set({ microscope })} />
+          <div className="field">
+            <label htmlFor={fid('settings')}>Settings (optional)</label>
+            <input id={fid('settings')} className="input sm" value={m.settings ?? ''} onChange={(e) => set({ settings: e.target.value || undefined })} placeholder="e.g. 63× oil, DAPI + GFP, 200 ms" />
+          </div>
+          <div className="field">
+            <label htmlFor={fid('note')}>Note (optional)</label>
+            <input id={fid('note')} className="input sm" value={m.note ?? ''} onChange={(e) => set({ note: e.target.value || undefined })} />
+          </div>
+        </div>
+      )
+
+    case 'gel':
+      return (
+        <div className="stack-s">
+          {title}
+          <GelEditor gel={m.gel} onChange={(gel) => set({ gel })} idPrefix={m.id} />
+        </div>
+      )
   }
+}
+
+/** Days / hours / minutes / seconds for a length of time, kept as seconds. */
+export function DurationFields({ seconds, onChange, fid, days = false }: { seconds: number; onChange: (s: number) => void; fid: (k: string) => string; days?: boolean }) {
+  const d = days ? Math.floor(seconds / 86400) : 0
+  const rest = seconds - d * 86400
+  const h = Math.floor(rest / 3600)
+  const min = Math.floor((rest % 3600) / 60)
+  const s = rest % 60
+  const n = (v: string) => Math.max(0, Math.floor(Number(v) || 0))
+  const put = (dd: number, hh: number, mm: number, ss: number) => onChange(Math.max(0, dd * 86400 + hh * 3600 + mm * 60 + ss))
+  const parts: [string, string, number, (v: number) => void][] = [
+    ...(days ? [['d', 'Days', d, (v: number) => put(v, h, min, s)] as [string, string, number, (v: number) => void]] : []),
+    ['h', 'Hours', h, (v) => put(d, v, min, s)],
+    ['m', 'Minutes', min, (v) => put(d, h, v, s)],
+    ['s', 'Seconds', s, (v) => put(d, h, min, v)],
+  ]
+  return (
+    <div className={`grid-dur${days ? ' with-days' : ''}`}>
+      {parts.map(([k, label, v, fn]) => (
+        <div className="field" key={k}>
+          <label htmlFor={fid(`dur-${k}`)}>{label}</label>
+          <input id={fid(`dur-${k}`)} className="input sm num" type="number" min={0} value={v} onChange={(e) => fn(n(e.target.value))} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** A name field that offers the lab's incubators or microscopes, and remembers new ones. */
+function InstrumentField({ kind, id, label, value, onChange }: { kind: InstrumentKind; id: string; label: string; value: string; onChange: (v: string) => void }) {
+  const list = `${id}-list`
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <input id={id} className="input sm" list={list} value={value} onChange={(e) => onChange(e.target.value)} onBlur={() => rememberInstrument(kind, value)} placeholder={kind === 'microscope' ? 'Which microscope?' : 'Which incubator?'} />
+      <datalist id={list}>
+        {instruments(kind).map((x) => (
+          <option key={x} value={x} />
+        ))}
+      </datalist>
+    </div>
+  )
 }
 
 function PlateEditor({ m, onChange, title }: { m: PlateModule; onChange: Change; title: React.ReactNode }) {
@@ -371,16 +471,16 @@ function ChecklistItems({ items, onChange }: { items: string[]; onChange: (items
         {list.map((it, i) => (
           <li key={i}>
             <span className="box" aria-hidden="true" />
-            <textarea
-              ref={(el) => {
-                refs.current[i] = el
+            <HashInput
+              inputRef={(el) => {
+                refs.current[i] = el as HTMLTextAreaElement | null
               }}
               className="input sm"
               rows={1}
               aria-label={`Item ${i + 1}`}
               value={it}
-              placeholder="Describe this item"
-              onChange={(e) => setAt(i, e.target.value)}
+              placeholder="Describe this item · # for tubes, times…"
+              onChange={(v) => setAt(i, v)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault()

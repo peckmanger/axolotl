@@ -3,6 +3,22 @@ import { formatDuration, plateWells, wellCounts, type Module, type PlateModule }
 import { showCode, type Experiment, type Project } from '../domain/projects'
 import type { ProtocolVersion } from '../domain/protocols'
 import { replay, snapshotOf, stepsOf, type Entry, type Run } from '../domain/runs'
+import { tokensToText } from '../domain/hashCommands'
+import { LANE_COLUMNS, laneRows, parseGelBlock, type GelData } from '../domain/gels'
+
+const FENCE = /^\s*```\s*([A-Za-z]*)\s*$/
+import { ladderById } from '../domain/ladders'
+
+/** A gel or blot as blocks: one line about it, then the lane table. */
+export function gelBlocks(g: GelData, title?: string): Block[] {
+  const ladder = ladderById(g.ladderId)
+  const facts = [g.kind === 'western' ? 'Western blot' : 'Agarose gel', g.percent, ladder ? `ladder ${ladder.name} (${ladder.supplier})` : null, g.primary ? `primary ${g.primary}` : null, g.secondary ? `secondary ${g.secondary}` : null]
+  return [
+    { kind: 'para', text: facts.filter(Boolean).join(' · ') },
+    { kind: 'table', title, columns: LANE_COLUMNS, rows: laneRows(g, ladder?.name) },
+    ...(g.note ? [{ kind: 'para', text: g.note } as Block] : []),
+  ]
+}
 
 // One neutral document shape that every export format renders. The protocol
 // and the run are turned into it once, so Markdown, plain text and the A4
@@ -47,9 +63,9 @@ function moduleBlocks(m: Module, live?: { checks?: boolean[]; table?: string[][]
   const head: Block[] = m.title ? [{ kind: 'heading', text: m.title, level: 3 }] : []
   switch (m.type) {
     case 'text':
-      return [...head, { kind: 'para', text: m.body }]
+      return [...head, { kind: 'para', text: tokensToText(m.body) }]
     case 'checklist':
-      return [...head, { kind: 'list', items: m.items.map((t, i) => ({ text: t, checked: live?.checks?.[i] ?? false })) }]
+      return [...head, { kind: 'list', items: m.items.map((t, i) => ({ text: tokensToText(t), checked: live?.checks?.[i] ?? false })) }]
     case 'timer':
       return [...head, { kind: 'para', text: `Timer · ${m.label || 'Timer'} · ${formatDuration(m.seconds)}${m.note ? ` — ${m.note}` : ''}` }]
     case 'table':
@@ -78,7 +94,13 @@ function moduleBlocks(m: Module, live?: { checks?: boolean[]; table?: string[][]
     case 'equipment':
       return [...head, { kind: 'para', text: `Book ${m.name || 'equipment'} — ${m.leadDays} day${m.leadDays === 1 ? '' : 's'} ahead${m.note ? ` (${m.note})` : ''}` }]
     case 'callout':
-      return [...head, { kind: 'note', text: m.body, tone: m.tone }]
+      return [...head, { kind: 'note', text: tokensToText(m.body), tone: m.tone }]
+    case 'incubation':
+      return [...head, { kind: 'para', text: `Incubate · ${[m.incubator, m.temperature, formatDuration(m.seconds)].filter(Boolean).join(' · ')}${m.note ? ` — ${m.note}` : ''}` }]
+    case 'imaging':
+      return [...head, { kind: 'para', text: `Image on ${m.microscope || 'microscope'}${m.settings ? ` · ${m.settings}` : ''}${m.note ? ` — ${m.note}` : ''}` }]
+    case 'gel':
+      return [...head, ...gelBlocks(m.gel)]
     case 'day':
       return [{ kind: 'heading', text: m.label || `Day ${m.day}`, level: 1 }]
   }
@@ -199,6 +221,16 @@ export function writtenBlocks(text: string, headingLevel: 2 | 3 = 3): Block[] {
     const line = lines[i]
     if (!line.trim()) {
       i++
+      continue
+    }
+    const fence = FENCE.exec(line)
+    if (fence) {
+      const body: string[] = []
+      i++
+      while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) body.push(lines[i++])
+      i++
+      if (fence[1] === 'gel') out.push(...gelBlocks(parseGelBlock(body.join('\n'))))
+      else out.push({ kind: 'para', text: body.join('\n') })
       continue
     }
     if (DIVIDER.test(line)) {

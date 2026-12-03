@@ -1,5 +1,8 @@
 import { Fragment, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { GelView } from '../gels/GelEditor'
+import { LANE_COLUMNS, laneRows, parseGelBlock } from '../domain/gels'
+import { ladderById } from '../domain/ladders'
 
 // The Markdown subset notes are written in, rendered as React elements (never
 // as HTML, so text from a file or another device cannot inject markup):
@@ -85,6 +88,17 @@ const QUOTE = /^>\s?/
 const CALLOUT = /^\[!(warning|note|tip)\]\s*/i
 const ROW = /^\s*\|(.*)\|\s*$/
 const DIVIDER = /^\s*(---+|\*\*\*+)\s*$/
+const FENCE = /^\s*```\s*([A-Za-z]*)\s*$/
+const FENCE_END = /^\s*```\s*$/
+
+/** The lines of a ``` block starting at `i`, and where reading carries on. */
+function readFence(lines: string[], i: number): { lang: string; body: string; next: number } {
+  const lang = FENCE.exec(lines[i])?.[1] ?? ''
+  const body: string[] = []
+  let j = i + 1
+  while (j < lines.length && !FENCE_END.test(lines[j])) body.push(lines[j++])
+  return { lang, body: body.join('\n'), next: j + 1 }
+}
 
 const cells = (line: string) =>
   line
@@ -103,6 +117,21 @@ export function RichText({ text }: { text: string }) {
     const line = lines[i]
     if (!line.trim()) {
       i++
+      continue
+    }
+
+    if (FENCE.test(line)) {
+      const f = readFence(lines, i)
+      blocks.push(
+        f.lang === 'gel' ? (
+          <GelView key={k++} gel={parseGelBlock(f.body)} />
+        ) : (
+          <pre key={k++}>
+            <code>{f.body}</code>
+          </pre>
+        ),
+      )
+      i = f.next
       continue
     }
 
@@ -212,7 +241,7 @@ export function RichText({ text }: { text: string }) {
     }
 
     const para: string[] = []
-    const plain = (l: string) => l.trim() && !HEADING.test(l) && !BULLET.test(l) && !NUMBERED.test(l) && !QUOTE.test(l) && !ROW.test(l) && !DIVIDER.test(l)
+    const plain = (l: string) => l.trim() && !FENCE.test(l) && !HEADING.test(l) && !BULLET.test(l) && !NUMBERED.test(l) && !QUOTE.test(l) && !ROW.test(l) && !DIVIDER.test(l)
     while (i < lines.length && plain(lines[i])) para.push(lines[i++])
     blocks.push(
       <p key={k++}>
@@ -231,9 +260,26 @@ export function RichText({ text }: { text: string }) {
 
 /** The same text with the markup taken out, for copying into an eLN. */
 export function plainText(text: string): string {
-  return text
-    .replace(/\r\n/g, '\n')
-    .split('\n')
+  const lines = text.replace(/\r\n/g, '\n').split('\n')
+  const flat: string[] = []
+  for (let i = 0; i < lines.length; ) {
+    if (!FENCE.test(lines[i])) {
+      flat.push(lines[i++])
+      continue
+    }
+    const f = readFence(lines, i)
+    i = f.next
+    if (f.lang !== 'gel') {
+      flat.push(...f.body.split('\n'))
+      continue
+    }
+    const g = parseGelBlock(f.body)
+    const ladder = ladderById(g.ladderId)
+    flat.push(`${g.kind === 'western' ? 'WESTERN BLOT' : 'AGAROSE GEL'}${g.percent ? ` ${g.percent}` : ''}${ladder ? ` · ladder ${ladder.name}` : ''}`)
+    flat.push(LANE_COLUMNS.join('\t'))
+    for (const r of laneRows(g, ladder?.name)) flat.push(r.join('\t').replace(/\t+$/, ''))
+  }
+  return flat
     .map((l) => {
       if (DIVIDER.test(l)) return '----'
       let out = l

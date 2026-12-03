@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { RichText } from './RichText'
 import { isMod, shortcut } from '../lib/platform'
+import { RichEditor } from './RichEditor'
 
-// The writing surface for notes, and for an experiment's results. Plain text
-// in a textarea, with a bar of buttons that wrap or prefix the selection, so
-// what is stored is always the Markdown subset in RichText and never a hidden
-// document model that could be lost.
+// The writing surface for notes, and for an experiment's results. It shows
+// the text formatted as you type (RichEditor), and can switch to the Markdown
+// underneath: a textarea with a bar of buttons that wrap or prefix the
+// selection. Either way what is stored is the Markdown subset in RichText,
+// never a hidden document model that could be lost.
 //
 // On the phone the bar sits above the keyboard, the way Apple Notes does it:
 // iOS shrinks the visual viewport rather than the page, so the bar is fixed
@@ -89,6 +90,7 @@ export function Editor({
   placeholder,
   rows = 16,
   id,
+  gels = false,
 }: {
   value: string
   onChange: (text: string) => void
@@ -96,10 +98,13 @@ export function Editor({
   placeholder?: string
   rows?: number
   id: string
+  /** Offer gel and blot blocks (experiment results). */
+  gels?: boolean
 }) {
   const ref = useRef<HTMLTextAreaElement>(null)
   const [focused, setFocused] = useState(false)
-  const [preview, setPreview] = useState(false)
+  // Formatted (the default) or the Markdown underneath, for anyone who wants it.
+  const [source, setSource] = useState(false)
   const inset = useKeyboardInset(focused)
 
   const apply = useCallback(
@@ -108,8 +113,6 @@ export function Editor({
       if (!el) return
       const next = applyEdit(value, el.selectionStart, el.selectionEnd, edit)
       onChange(next.text)
-      // After React has written the new value, put the caret back where the
-      // edit left it, or the cursor jumps to the end on every button.
       requestAnimationFrame(() => {
         el.focus()
         el.setSelectionRange(next.start, next.end)
@@ -117,6 +120,32 @@ export function Editor({
     },
     [onChange, value],
   )
+
+  const toggle = (
+    <button type="button" className="linkbtn editor-mode" aria-pressed={source} onClick={() => setSource((p) => !p)} title="Show the Markdown the text is stored as">
+      {source ? 'Formatted' : 'Markdown'}
+    </button>
+  )
+
+  if (!source)
+    return (
+      <div className={`editor rich-editor${focused ? ' focused' : ''}`}>
+        <div className="editor-head">
+          <RichEditor
+            id={id}
+            label={label}
+            value={value}
+            onChange={onChange}
+            placeholder={placeholder}
+            gels={gels}
+            onFocusChange={setFocused}
+            toolbarClass={focused ? 'lifted' : undefined}
+            toolbarStyle={inset ? { bottom: inset } : undefined}
+          />
+        </div>
+        <div className="editor-foot">{toggle}</div>
+      </div>
+    )
 
   return (
     <div className="editor">
@@ -128,7 +157,6 @@ export function Editor({
               type="button"
               title={t.key ? `${t.title} (${shortcut(t.key)})` : t.title}
               aria-label={t.title}
-              // Keeps the keyboard up, and the selection, while the button is pressed.
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => apply(t.edit)}
             >
@@ -136,33 +164,27 @@ export function Editor({
             </button>
           ))}
         </div>
-        <button type="button" className="linkbtn" aria-pressed={preview} onClick={() => setPreview((p) => !p)}>
-          {preview ? 'Write' : 'Preview'}
-        </button>
+        {toggle}
       </div>
-      {preview ? (
-        <div className="editor-preview">{value.trim() ? <RichText text={value} /> : <p className="muted">Nothing written yet.</p>}</div>
-      ) : (
-        <textarea
-          id={id}
-          ref={ref}
-          className="input editor-area"
-          aria-label={label}
-          placeholder={placeholder}
-          rows={rows}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          onKeyDown={(e) => {
-            if (!isMod(e) || e.altKey || e.shiftKey) return
-            const tool = TOOLS.find((t) => t.key === e.key.toUpperCase())
-            if (!tool) return
-            e.preventDefault()
-            apply(tool.edit)
-          }}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-        />
-      )}
+      <textarea
+        id={id}
+        ref={ref}
+        className="input editor-area"
+        aria-label={label}
+        placeholder={placeholder}
+        rows={rows}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (!isMod(e) || e.altKey || e.shiftKey) return
+          const tool = TOOLS.find((t) => t.key === e.key.toUpperCase())
+          if (!tool) return
+          e.preventDefault()
+          apply(tool.edit)
+        }}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+      />
     </div>
   )
 }
