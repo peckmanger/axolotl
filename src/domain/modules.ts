@@ -1,3 +1,6 @@
+import { newGel, type GelData } from './gels'
+import { tokensToText } from './hashCommands'
+
 // The v1 module set for the protocol builder.
 //
 // A protocol version stores its modules as one JSON document
@@ -18,6 +21,12 @@ interface Base {
    * text and a plate layout shown together). Missing = a step of its own.
    */
   step?: string
+  /**
+   * How long this takes by hand, in minutes, as written in the builder. A
+   * step's estimate is the sum over its modules (timers count when longer).
+   * Read by the timeline in schedule.ts.
+   */
+  estimateMinutes?: number
 }
 
 export interface TextModule extends Base { type: 'text'; body: string }
@@ -47,8 +56,8 @@ export interface CalcSaved {
   inputs: Record<string, unknown>
   summary: string
   rows: { label: string; value: string }[]
-  table?: { title?: string; columns: string[]; rows: string[][]; total?: string[]; note?: string }
-  tables?: { title?: string; columns: string[]; rows: string[][]; total?: string[]; note?: string }[]
+  table?: { title?: string; columns: string[]; rows: string[][]; total?: string[]; note?: string; spans?: { row: number; col: number; rows: number }[] }
+  tables?: { title?: string; columns: string[]; rows: string[][]; total?: string[]; note?: string; spans?: { row: number; col: number; rows: number }[] }[]
   savedAt: string
   /** Set on a run's copy when the numbers came from the experiment, not the protocol or the bench. */
   from?: 'experiment'
@@ -64,8 +73,25 @@ export interface CalculatorModule extends Base {
   result?: CalcSaved
 }
 export interface EquipmentModule extends Base { type: 'equipment'; name: string; leadDays: number; note?: string }
-export interface DayModule extends Base { type: 'day'; label: string; day: number }
+export interface DayModule extends Base {
+  type: 'day'
+  label: string
+  day: number
+  /** When work starts that day, HH:MM. Missing = 10:00, or later if an incubation is still running. */
+  start?: string
+}
 export interface CalloutModule extends Base { type: 'callout'; tone: CalloutTone; body: string }
+/**
+ * Something sits in an incubator for a while. `seconds` is wall-clock waiting
+ * time (days, hours, minutes and seconds added up), which the schedule reads:
+ * an overnight incubation moves the next day's start. The bench timer is off
+ * unless asked for, because nobody wants an alarm for a 16 h culture.
+ */
+export interface IncubationModule extends Base { type: 'incubation'; incubator: string; temperature: string; seconds: number; timer: boolean; note?: string }
+/** Imaging on a named microscope, with what to set on it. */
+export interface ImagingModule extends Base { type: 'imaging'; microscope: string; settings?: string; note?: string }
+/** How a gel or blot is to be loaded: lanes, what goes in them, and the ladder. */
+export interface GelModule extends Base { type: 'gel'; gel: GelData }
 
 export type Module =
   | TextModule
@@ -78,6 +104,9 @@ export type Module =
   | EquipmentModule
   | DayModule
   | CalloutModule
+  | IncubationModule
+  | ImagingModule
+  | GelModule
 
 export type ModuleType = Module['type']
 
@@ -116,6 +145,20 @@ export const MODULE_INFO: ModuleInfo[] = [
   { type: 'equipment', label: 'Equipment booking', hint: 'Kit to reserve in advance', colour: 'var(--k-equip)' },
   { type: 'day', label: 'Day marker', hint: 'Splits the protocol across days', colour: 'var(--k-day)' },
   { type: 'callout', label: 'Callout', hint: 'Warning, note or tip', colour: 'var(--k-warning)' },
+  { type: 'incubation', label: 'Incubation', hint: 'Incubator, temperature and how long', colour: 'var(--k-incub)' },
+  { type: 'imaging', label: 'Imaging', hint: 'Which microscope, and its settings', colour: 'var(--k-imaging)' },
+  { type: 'gel', label: 'Gel / blot loading', hint: 'Lanes, samples and a ladder', colour: 'var(--k-gel)' },
+]
+
+/**
+ * How the builder's palette is laid out. Calculators and tools are lists you
+ * open, so you pick the exact calculator (or tool) instead of adding a
+ * generic one and choosing inside it.
+ */
+export const PALETTE_GROUPS: { id: string; label: string; types: ModuleType[]; folded?: boolean }[] = [
+  { id: 'write', label: 'Write', types: ['text', 'checklist', 'callout', 'day'] },
+  { id: 'bench', label: 'At the bench', types: ['timer', 'incubation', 'imaging', 'reagent', 'equipment'] },
+  { id: 'tools', label: 'Tools', types: ['table', 'plate', 'gel'], folded: true },
 ]
 
 export const moduleInfo = (t: ModuleType) => MODULE_INFO.find((m) => m.type === t)!
@@ -147,6 +190,12 @@ export function newModule(type: ModuleType, id: string = newId()): Module {
       return { id, type, label: 'Day 1', day: 1 }
     case 'callout':
       return { id, type, tone: 'warning', body: '' }
+    case 'incubation':
+      return { id, type, incubator: '', temperature: '37 °C', seconds: 60 * 60, timer: false }
+    case 'imaging':
+      return { id, type, microscope: '' }
+    case 'gel':
+      return { id, type, gel: newGel('agarose') }
   }
 }
 
@@ -242,6 +291,11 @@ export function insertAt<T>(list: T[], index: number, item: T): T[] {
 
 export function formatDuration(seconds: number): string {
   const s = Math.max(0, Math.round(seconds))
+  if (s >= 86400) {
+    const d = Math.floor(s / 86400)
+    const rest = s % 86400
+    return `${d} d${rest ? ` ${formatDuration(rest)}` : ''}`
+  }
   const h = Math.floor(s / 3600)
   const m = Math.floor((s % 3600) / 60)
   const sec = s % 60
@@ -255,7 +309,7 @@ export function moduleSummary(m: Module): string {
   const t = m.title?.trim()
   switch (m.type) {
     case 'text':
-      return t || m.body.split('\n')[0].replace(/[*_#-]/g, '').trim() || 'Text'
+      return t || tokensToText(m.body.split('\n')[0]).replace(/[*_#-]/g, '').trim() || 'Text'
     case 'checklist':
       return t || `${m.items.filter((i) => i.trim()).length} items`
     case 'timer':
@@ -274,6 +328,12 @@ export function moduleSummary(m: Module): string {
       return m.label || `Day ${m.day}`
     case 'callout':
       return t || m.body.split('\n')[0] || m.tone
+    case 'incubation':
+      return [t || m.incubator || 'Incubate', m.temperature, formatDuration(m.seconds)].filter(Boolean).join(' · ')
+    case 'imaging':
+      return t || `Image${m.microscope ? ` on ${m.microscope}` : ''}`
+    case 'gel':
+      return t || `${m.gel.kind === 'western' ? 'Western blot' : 'Gel'} · ${m.gel.lanes.length} lanes`
   }
 }
 

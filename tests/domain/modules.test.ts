@@ -2,7 +2,7 @@ import { cloneModule, insertAt, MODULE_INFO, moduleSummary, moveItem, newModule,
 
 describe('module set', () => {
   it('has the ten v1 modules, each with a working default', () => {
-    expect(MODULE_INFO.map((m) => m.type)).toEqual(['text', 'checklist', 'timer', 'table', 'plate', 'reagent', 'calculator', 'equipment', 'day', 'callout'])
+    expect(MODULE_INFO.map((m) => m.type)).toEqual(['text', 'checklist', 'timer', 'table', 'plate', 'reagent', 'calculator', 'equipment', 'day', 'callout', 'incubation', 'imaging', 'gel'])
     for (const { type } of MODULE_INFO) {
       const m = newModule(type)
       expect(m.type).toBe(type)

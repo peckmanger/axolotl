@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { num } from './format'
 import { usePolymerases } from './polymerases'
 import { searchMw, type MwHit } from '../domain/chemicals'
@@ -21,17 +21,42 @@ export function CalcForm({ def, initial, onResult, children }: { def: CalcDef; i
   const shown = def.fields.filter((f) => !f.showIf || f.showIf(values))
   void onResult
 
+  // On the phone the result is below the inputs; a bar along the bottom
+  // carries the answer until the result itself scrolls into view.
+  const out = useRef<HTMLDivElement>(null)
+  const [outSeen, setOutSeen] = useState(true)
+  useEffect(() => {
+    const el = out.current
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver(([e]) => setOutSeen(e.isIntersecting), { threshold: 0.05 })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
+
   return (
     <div className="calc">
-      <div className="calc-form">
+      <section className="calc-form" aria-label="Your inputs">
+        <div className="calc-zone in" aria-hidden="true">
+          <span className="calc-zone-mark">✎</span> Your inputs
+        </div>
         {shown.map((f) => (
           <FieldInput key={f.key} f={f} values={values} set={set} setList={(rows) => setValues((v) => ({ ...v, [f.key]: rows }))} />
         ))}
-      </div>
-      <div className="calc-out">
+      </section>
+      <section className="calc-out" aria-label="Result" ref={out}>
+        <div className="calc-zone out" aria-hidden="true">
+          <span className="calc-zone-mark">=</span> Result · worked out for you
+        </div>
         <ResultView def={def} result={result} />
         {children?.(result, values)}
-      </div>
+      </section>
+      {!outSeen && (
+        <button type="button" className="calc-peek" onClick={() => out.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+          <span className="calc-zone-mark">=</span>
+          <span className="calc-peek-text">{result.error ?? result.summary}</span>
+          <span aria-hidden="true">↓</span>
+        </button>
+      )}
     </div>
   )
 }
@@ -74,6 +99,10 @@ export function ResultView({ def, result }: { def: CalcDef; result: CalcResult }
   )
 }
 
+/** Whether a cell sits under a cell above it that spans several rows. */
+const covered = (t: NonNullable<CalcResult['table']>, row: number, col: number) =>
+  !!t.spans?.some((s) => s.col === col && row > s.row && row < s.row + s.rows)
+
 export function ResultTable({ table }: { table: NonNullable<CalcResult['table']> }) {
   return (
     <div className="table-wrap">
@@ -89,11 +118,15 @@ export function ResultTable({ table }: { table: NonNullable<CalcResult['table']>
         <tbody>
           {table.rows.map((r, i) => (
             <tr key={i}>
-              {r.map((cell, j) => (
-                <td key={j} className={j ? 'num' : ''}>
-                  {cell}
-                </td>
-              ))}
+              {r.map((cell, j) => {
+                if (covered(table, i, j)) return null
+                const span = table.spans?.find((s) => s.row === i && s.col === j)
+                return (
+                  <td key={j} className={`${j ? 'num' : ''}${span ? ' span' : ''}`} rowSpan={span?.rows}>
+                    {cell}
+                  </td>
+                )
+              })}
             </tr>
           ))}
           {table.total && (

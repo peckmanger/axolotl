@@ -17,9 +17,8 @@ import {
   type Experiment,
   type Project,
 } from '../domain/projects'
-import { groupTemplates, toVersion, type ProtocolVersion } from '../domain/protocols'
-import { addDays, describeRule, eventRow, planExperiment, today } from '../domain/calendar'
-import { useEvents } from '../plan/usePlan'
+import { groupTemplates, toVersion } from '../domain/protocols'
+import { today } from '../domain/calendar'
 import { useAction } from '../lib/useAction'
 import { Empty, PageHead } from '../pages/Page'
 import { useCanAuthor, useCanWrite, useRecords, useStorage } from '../storage/StorageProvider'
@@ -35,11 +34,13 @@ import { toPlainText } from '../export/render'
 import { RichText } from '../notes/RichText'
 import { ExportButton } from '../export/ExportPanel'
 import { Editor } from '../notes/Editor'
+import { GelSourcesProvider } from '../notes/RichEditor'
 import { offersOf, RunSettingsFields } from '../experiments/RunSettings'
 import { Attachments, useAttachments } from '../experiments/Attachments'
 import { useNotes } from '../notes/NotesPages'
 import { newNote, noteRow, noteTitle } from '../domain/notes'
 import { ExperimentCalcs } from '../experiments/ExperimentCalcs'
+import { ExperimentProtocols, ExperimentTimeline } from '../experiments/ExperimentPlan'
 import { ExperimentCultures } from '../cultures/ExperimentCultures'
 
 const fmtDate = (d: string | null) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '')
@@ -651,48 +652,8 @@ export function ExperimentPage() {
       />
       <div className="page">
         {error && <p className="error" role="alert">{error}</p>}
-        <section className="section">
-          <h2 className="h2">Protocol</h2>
-          {template ? (
-            <div className="row">
-              <span className="grow">
-                <Link to={`/protocols/${template.templateId}`} className="strong">
-                  {template.latest.name}
-                </Link>
-              </span>
-              {template.archived && <span className="tag idle">Archived</span>}
-              {template.runnable ? <span className="tag ok">v{template.runnable.version_no} ready to run</span> : <span className="tag warn">Not locked yet</span>}
-            </div>
-          ) : (
-            <div className="row muted">No protocol chosen.</div>
-          )}
-          {runs.map(({ run, state }) => (
-            <Link className="row link" key={run.id} to={`/runs/${run.id}`}>
-              <span className="grow">
-                Run {new Date(run.started_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · v{String(run.protocol_snapshot.version_no)}
-              </span>
-              <span className="muted num">{state.done.size} done</span>
-              <span className={`tag ${isOpen(run) ? 'live' : run.status === 'finished' ? 'ok' : 'warn'}`}>{run.status}</span>
-            </Link>
-          ))}
-          {template?.runnable && (
-            <div className="actions">
-              <button
-                className="btn primary"
-                disabled={busy}
-                onClick={() =>
-                  void run(async () => {
-                    const r = await startRun(storage, template.runnable!, x, canAuthor)
-                    navigate(`/runs/${r.id}`)
-                  })
-                }
-              >
-                Start run · v{template.runnable.version_no}
-              </button>
-            </div>
-          )}
-        </section>
-        <PlanDays experiment={x} version={template?.runnable ?? template?.latest ?? null} canAuthor={canAuthor} />
+        <ExperimentProtocols x={x} canAuthor={canAuthor} />
+        <ExperimentTimeline x={x} canAuthor={canAuthor} />
         <section className="section">
           <h2 className="h2">Details</h2>
           {canAuthor ? (
@@ -713,20 +674,6 @@ export function ExperimentPage() {
                 <div className="field">
                   <label htmlFor="x-date">Planned date</label>
                   <input id="x-date" className="input" type="date" value={x.planned_date ?? ''} onChange={(e) => void save({ planned_date: e.target.value || null })} />
-                </div>
-                <div className="field">
-                  <label htmlFor="x-proto">Protocol</label>
-                  <select id="x-proto" className="input" value={x.protocol_template_id ?? ''} onChange={(e) => void save({ protocol_template_id: e.target.value || null })}>
-                    <option value="">None</option>
-                    {templates
-                      .filter((t) => !t.archived || t.templateId === x.protocol_template_id)
-                      .map((t) => (
-                        <option key={t.templateId} value={t.templateId}>
-                          {t.latest.name}
-                          {t.archived ? ' (archived)' : ''}
-                        </option>
-                      ))}
-                  </select>
                 </div>
               </div>
               <div className="field">
@@ -776,7 +723,9 @@ export function ExperimentPage() {
         </section>
         <ExperimentCalcs experiment={x} modules={template ? (template.runnable ?? template.latest).modules : []} canAuthor={canAuthor} />
         <ExperimentCultures experiment={x} canAuthor={canAuthor} />
-        <Results experiment={x} canAuthor={canAuthor} />
+        <GelSourcesProvider value={{ samples: x.settings.samples ?? [], attachments: attachments.filter((a) => a.kind === 'gel' || a.kind === 'blot' || a.kind === 'image').map((a) => ({ id: a.id, name: a.caption || a.original_name || a.file_name })) }}>
+          <Results experiment={x} canAuthor={canAuthor} />
+        </GelSourcesProvider>
         <Attachments experiment={x} />
         <ExperimentNotes experiment={x} />
         <section className="section">
@@ -869,7 +818,8 @@ function Results({ experiment, canAuthor }: { experiment: Experiment; canAuthor:
           label="Results"
           value={text}
           onChange={change}
-          placeholder="What happened, what it means, and what you would do differently. The bar above adds headings, callouts, tables and checklists."
+          gels
+          placeholder="What happened, what it means, and what you would do differently. Type ## for a heading, - for a list, [ ] for a checkbox; Gel and Blot add a lane layout."
         />
       ) : text.trim() ? (
         <RichText text={text} />
@@ -882,13 +832,32 @@ function Results({ experiment, canAuthor }: { experiment: Experiment; canAuthor:
 
 /** Notes filed against this experiment, so the write-up and the loose pages stay together. */
 function ExperimentNotes({ experiment }: { experiment: Experiment }) {
+  const { storage } = useStorage()
+  const { canWrite } = useCanWrite('notes')
+  const { run, error } = useAction()
+  const openTab = useOpenTab()
   const notes = useNotes().filter((n) => !n.deleted_at && n.experiment_ref === experiment.id)
-  if (!notes.length) return null
+  const create = () =>
+    run(async () => {
+      const n = newNote({ experiment_ref: experiment.id, project_id: experiment.project_id, title: '' })
+      await storage.save('notes', noteRow(n))
+      openTab(`/notes/${n.id}`, 'New note')
+    })
+  if (!notes.length && !canWrite) return null
   return (
     <section className="section" aria-labelledby="s-xnotes">
-      <h2 className="h2" id="s-xnotes">
-        Notes
-      </h2>
+      <div className="row-between">
+        <h2 className="h2" id="s-xnotes">
+          Notes
+        </h2>
+        {canWrite && (
+          <button className="btn sm" onClick={() => void create()}>
+            + New note
+          </button>
+        )}
+      </div>
+      {error && <p className="error" role="alert">{error}</p>}
+      {notes.length === 0 && <div className="row muted">No notes for this experiment yet. A new one is filed here and under the project.</div>}
       {notes.map((n) => (
         <Link className="row link" key={n.id} to={`/notes/${n.id}`}>
           <span className="grow">{noteTitle(n)}</span>
@@ -921,79 +890,6 @@ function CopyPlainText({ make }: { make: () => ReturnType<typeof experimentDoc> 
         </span>
       )}
     </>
-  )
-}
-
-/**
- * Puts an experiment on the calendar: one entry for the planned day, plus one
- * for each day marker in the protocol, offset from it. Re-planning replaces
- * the entries it made before, so it can be pressed twice without piling up.
- */
-function PlanDays({ experiment, version, canAuthor }: { experiment: Experiment; version: ProtocolVersion | null; canAuthor: boolean }) {
-  const { storage } = useStorage()
-  const { busy, error, run } = useAction()
-  const events = useEvents()
-  const mine = events.filter((e) => e.experiment_ref === experiment.id && !e.deleted_at)
-  const offers = useMemo(() => offersOf(version?.modules ?? []), [version])
-  const labels = offers.days
-  const equipment = experiment.settings.bookEquipment === false ? [] : offers.equipment
-  const remind = experiment.settings.remindDaysBefore ?? 0
-
-  const plan = () =>
-    run(async () => {
-      const { events: made, replaces } = planExperiment(experiment, labels, events, equipment)
-      for (const old of replaces) await storage.save('calendar_events', eventRow({ ...old, deleted_at: new Date().toISOString() }))
-      for (const e of made) await storage.save('calendar_events', eventRow(e))
-      // The reminder is a to-do rather than a calendar entry, because it is
-      // something to do before the day, not something happening on it.
-      if (remind && experiment.planned_date) {
-        const due = addDays(experiment.planned_date, -remind)
-        await storage.save('tasks', taskRow(newTask(`Get ready for ${experiment.code} ${experiment.name}`, experiment.project_id, due, experiment.id)))
-      }
-    })
-
-  return (
-    <section className="section" aria-labelledby="s-plan">
-      <div className="row-between">
-        <h2 className="h2" id="s-plan">
-          Calendar
-        </h2>
-        <Link className="hint" to="/plan">
-          Open the calendar →
-        </Link>
-      </div>
-      {error && <p className="error" role="alert">{error}</p>}
-      {mine.length === 0 ? (
-        <div className="row muted">Not on the calendar yet.</div>
-      ) : (
-        mine
-          .slice()
-          .sort((a, b) => a.day.localeCompare(b.day))
-          .map((e) => (
-            <div className="row" key={e.id}>
-              <span className="num">{e.day}</span>
-              <span className="grow">{e.title}</span>
-              {e.rrule && <span className="muted">{describeRule(e.rrule)}</span>}
-            </div>
-          ))
-      )}
-      {canAuthor && (
-        <div className="actions">
-          <button className="btn" disabled={busy || !experiment.planned_date} onClick={() => void plan()}>
-            {mine.length ? 'Re-plan these days' : 'Put on the calendar'}
-          </button>
-        </div>
-      )}
-      <p className="hint">
-        {!experiment.planned_date
-          ? 'Give the experiment a planned date first.'
-          : labels.length
-            ? `${labels.length} day marker${labels.length === 1 ? '' : 's'} in the protocol: ${labels.join(', ')}.`
-            : 'The protocol has no day markers, so this plans the one day.'}
-        {equipment.length ? ` Also books ${equipment.map((e) => e.name).join(', ')} ahead of the first day.` : ''}
-        {remind ? ` A to-do is made ${remind} day${remind === 1 ? '' : 's'} before.` : ''}
-      </p>
-    </section>
   )
 }
 

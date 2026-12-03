@@ -1,7 +1,10 @@
 import { showCode } from '../domain/codes'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { moduleSummary, type CalculatorModule, type Module, type ChecklistModule, type TableModule, type TimerModule } from '../domain/modules'
+import { formatDuration, moduleSummary, type CalculatorModule, type Module, type ChecklistModule, type IncubationModule, type TableModule, type TimerModule } from '../domain/modules'
+import { pauseAfter, type Pause } from '../domain/runFlow'
+import { TokenText } from '../protocols/HashInput'
+import { Splash, dayAndTime } from './Splash'
 import { toExperiment } from '../domain/projects'
 import { clock, closeRun, extraCalcs, isOpen, newEntry, remaining, snapshotOf, stepsOf, tableValues, timerStart, timerStop, type Entry, type EntryKind, type Run, type RunState } from '../domain/runs'
 import { experimentRow } from '../domain/projects'
@@ -63,12 +66,34 @@ function RunScreen({ run, state, entries }: { run: Run; state: RunState; entries
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const [outline, setOutline] = useState(false)
+  const [pause, setPause] = useState<Pause | null>(null)
+  const introKey = `axolotl:run-intro:${run.id}`
+  const [intro, setIntro] = useState(() => {
+    try {
+      return isOpen(run) && entries.length === 0 && !sessionStorage.getItem(introKey)
+    } catch {
+      return false
+    }
+  })
+  const closeIntro = () => {
+    setIntro(false)
+    try {
+      sessionStorage.setItem(introKey, '1')
+    } catch {
+      // nothing to remember it in
+    }
+  }
   const [noteKind, setNoteKind] = useState<'note' | 'deviation' | null>(null)
   const [noteText, setNoteText] = useState('')
   const v = useMemo(() => snapshotOf(run), [run])
   const steps = useMemo(() => stepsOf(v), [v])
   const experiments = useRecords('experiments').map((r) => toExperiment(r.data))
   const experiment = experiments.find((e) => e.id === run.experiment_ref)
+  // Several protocols in one experiment: which one this is, and what comes next.
+  const order = ((experiment?.settings as { protocols?: { templateId: string }[] } | undefined)?.protocols ?? []).map((p) => p.templateId)
+  const templateId = v.template_id
+  const place = order.indexOf(templateId)
+  const hasNext = place >= 0 && place < order.length - 1
   const open = isOpen(run)
   useWakeLock(open)
 
@@ -81,15 +106,15 @@ function RunScreen({ run, state, entries }: { run: Run; state: RunState; entries
   }
   const log = (kind: EntryKind, stepId: string | null, body: Record<string, unknown> = {}) => act(() => storage.save('run_entries', row(newEntry(run, kind, stepId, body))))
 
-  const finish = (status: 'finished' | 'abandoned') => {
+  const finish = (status: 'finished' | 'abandoned', ask = true) => {
     const undone = steps.filter((s) => !state.done.has(s.key)).length
     const q = status === 'finished' ? (undone ? `${undone} step(s) are not ticked off. Finish the run anyway?` : 'Finish the run?') : 'Abandon this run? It stays in the lab book, marked abandoned.'
-    if (!confirm(q)) return
+    if ((ask || undone) && !confirm(q)) return
     void act(async () => {
       for (const t of state.timers.filter((t) => !t.stoppedAt)) await storage.save('run_entries', row(newEntry(run, 'timer', t.stepId, timerStop(t.id))))
       await storage.save('runs', row(closeRun(run, status)))
-      if (canAuthor && experiment && status === 'finished') await storage.save('experiments', experimentRow({ ...experiment, status: 'done' }))
-      navigate('/book')
+      if (canAuthor && experiment && status === 'finished' && !hasNext) await storage.save('experiments', experimentRow({ ...experiment, status: 'done' }))
+      navigate(hasNext && experiment ? `/experiments/${experiment.id}` : '/book')
     })
   }
 
@@ -143,8 +168,26 @@ function RunScreen({ run, state, entries }: { run: Run; state: RunState; entries
       )}
       {error && <p className="error" role="alert">{error}</p>}
 
-      {outline ? (
-        <ol className="outline" aria-label="Outline">
+      <button type="button" className="whereami" onClick={() => setOutline(true)} aria-label="Open the outline">
+        <span className="num">
+          {i + 1}/{steps.length}
+        </span>
+        <span className="grow ellipsis">{step.day ? `${step.day} · ` : ''}{moduleSummary(step.modules[0])}</span>
+        <span aria-hidden="true">☰</span>
+      </button>
+      {outline && (
+        <div className="sheet-back" onClick={() => setOutline(false)}>
+          <div className="sheet" role="dialog" aria-label="Outline" onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-head">
+              <b>Outline</b>
+              <span className="muted num">
+                {state.done.size} of {steps.length} done
+              </span>
+              <button className="iconbtn" aria-label="Close the outline" onClick={() => setOutline(false)}>
+                ×
+              </button>
+            </div>
+        <ol className="outline" aria-label="Steps" ref={(el) => el?.querySelector('.outline-step.on')?.scrollIntoView?.({ block: 'center' })}>
           {steps.map((s) => (
             <li key={s.key}>
               {s.day && (s.index === 0 || steps[s.index - 1].day !== s.day) && <div className="outline-day">{s.day}</div>}
@@ -167,7 +210,10 @@ function RunScreen({ run, state, entries }: { run: Run; state: RunState; entries
             </li>
           ))}
         </ol>
-      ) : (
+          </div>
+        </div>
+      )}
+      {(
         <div className="page run-step">
           {step.day && <div className="reader-day">{step.day}</div>}
           {/* The step says it is a step. What is in it is right underneath,
@@ -247,6 +293,44 @@ function RunScreen({ run, state, entries }: { run: Run; state: RunState; entries
         </div>
       )}
 
+      {intro && (
+        <Splash tone="start" onClose={closeIntro} action="Begin">
+          <small>{order.length > 1 && place >= 0 ? `Protocol ${place + 1} of ${order.length}` : 'Starting'}</small>
+          <h1>{v.name}</h1>
+          <p>
+            v{v.version_no} · {steps.length} step{steps.length === 1 ? '' : 's'}
+            {step.day ? ` · ${step.day}` : ''}
+          </p>
+        </Splash>
+      )}
+      {pause?.kind === 'day-end' && (
+        <Splash
+          tone="day"
+          action={`On to ${pause.nextLabel ?? 'the next step'}`}
+          onClose={() => {
+            setPause(null)
+            go(i + 1)
+          }}
+        >
+          <small>{pause.dayLabel ? `${pause.dayLabel} done` : 'Done for today'}</small>
+          <h1>See you {dayAndTime(pause.at)}</h1>
+          <p>
+            {pause.reason === 'incubation'
+              ? `After ${formatDuration(pause.waitSeconds)} of incubation.`
+              : pause.reason === 'time'
+                ? `${pause.nextLabel ?? 'The next day'} starts at the time the protocol gives.`
+                : `${pause.nextLabel ?? 'The next day'} starts at 10:00 unless you change it.`}
+          </p>
+        </Splash>
+      )}
+      {pause?.kind === 'protocol-end' && (
+        <Splash tone="end" action={hasNext ? 'Finish and set up the next protocol' : 'Finish the run'} onClose={() => (setPause(null), finish('finished', false))} secondary={{ label: 'Not yet', onClick: () => setPause(null) }}>
+          <small>{order.length > 1 && place >= 0 ? `Protocol ${place + 1} of ${order.length} done` : 'Last step done'}</small>
+          <h1>{hasNext ? 'Protocol complete' : 'Experiment complete'}</h1>
+          <p>{v.name}</p>
+        </Splash>
+      )}
+
       <nav className="runnav" aria-label="Step navigation">
         <button className="btn" onClick={() => go(i - 1)} disabled={i === 0}>
           ‹ Prev
@@ -260,7 +344,13 @@ function RunScreen({ run, state, entries }: { run: Run; state: RunState; entries
             <button
               className="btn primary"
               disabled={busy}
-              onClick={() => void log('step_done', step.key).then(() => !last && go(i + 1))}
+              onClick={() =>
+                void log('step_done', step.key).then(() => {
+                  const p = open ? pauseAfter(v.modules, i) : null
+                  if (p) setPause(p)
+                  else if (!last) go(i + 1)
+                })
+              }
             >
               ✓ Done
             </button>
@@ -297,6 +387,8 @@ function RunModule({ run, state, step, stepKey, open, log }: { run: Run; state: 
       return <RunCalculator m={step} run={run} state={state} open={open} log={log} />
     case 'reagent':
       return <RunReagent m={step} run={run} state={state} open={open} stepKey={stepKey} />
+    case 'incubation':
+      return <RunIncubation m={step} run={run} state={state} open={open} log={log} />
     default:
       return <ModuleView m={step} />
   }
@@ -337,7 +429,9 @@ function RunChecklist({ m, state, open, log }: { m: ChecklistModule; state: RunS
             <li key={j}>
               <label className="check">
                 <input type="checkbox" checked={!!ticks[j]} disabled={!open} onChange={(e) => void log('value', m.id, { kind: 'check', item: j, checked: e.target.checked })} />
-                {it}
+                <span>
+                  <TokenText text={it} />
+                </span>
               </label>
             </li>
           ) : null,
@@ -442,6 +536,16 @@ function RunTable({ m, state, open, log }: { m: TableModule; state: RunState; op
           </tbody>
         </table>
       </div>
+    </div>
+  )
+}
+
+/** An incubation: what, where and how long; a timer only when the protocol asks for one. */
+function RunIncubation({ m, run, state, open, log }: { m: IncubationModule; run: Run; state: RunState; open: boolean; log: Log }) {
+  return (
+    <div className="stack-s">
+      <ModuleView m={m} />
+      {m.timer && <RunTimer m={{ id: m.id, type: 'timer', label: m.incubator ? `Incubate · ${m.incubator}` : 'Incubate', seconds: m.seconds, note: m.temperature }} run={run} state={state} open={open} log={log} />}
     </div>
   )
 }

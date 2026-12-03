@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
-import { cloneModule, groupSteps, insertAt, joinStepAbove, keyForDrop, MODULE_INFO, moduleInfo, moduleSummary, newModule, nextDayMarker, normaliseSteps, splitStepAt, type Module, type ModuleType } from '../domain/modules'
+import { CALC_KINDS, cloneModule, groupSteps, insertAt, joinStepAbove, keyForDrop, MODULE_INFO, moduleInfo, PALETTE_GROUPS, type CalcKind, moduleSummary, newModule, nextDayMarker, normaliseSteps, splitStepAt, type Module, type ModuleType } from '../domain/modules'
 import { normaliseFolder, parseTags, versionRow, type ProtocolVersion } from '../domain/protocols'
 import { errorText } from '../lib/useAction'
 import { useStorage } from '../storage/StorageProvider'
 import { ModuleEditor } from './ModuleEditor'
 import { TypeMark } from './ModuleView'
+import { HashScopeProvider } from './HashInput'
+import { ProtocolTimeline } from '../plan/Timeline'
+import { formatMinutes, parseMinutes, stepCost } from '../domain/schedule'
 
 // The drag-and-drop builder for a draft protocol version.
 //
@@ -17,7 +20,7 @@ import { TypeMark } from './ModuleView'
 const SAVE_AFTER_MS = 600
 const DND_TYPE = 'application/x-axolotl-module'
 
-type Drag = { kind: 'new'; type: ModuleType } | { kind: 'move'; index: number }
+type Drag = { kind: 'new'; type: ModuleType; calc?: CalcKind } | { kind: 'move'; index: number }
 
 export function Builder({ version, folders, onlyVersion, onDiscarded }: { version: ProtocolVersion; folders: string[]; onlyVersion: boolean; onDiscarded?: () => void }) {
   const { storage } = useStorage()
@@ -99,9 +102,10 @@ export function Builder({ version, folders, onlyVersion, onDiscarded }: { versio
   const mods = () => latest.current.modules
 
   /** Adds a module before position `at`. It joins a step when given its key, or when dropped inside one. */
-  const add = (type: ModuleType, at = mods().length, key?: string) => {
+  const add = (type: ModuleType, at = mods().length, key?: string, calc?: CalcKind) => {
     const m = newModule(type)
     if (m.type === 'day') Object.assign(m, nextDayMarker(mods()))
+    if (m.type === 'calculator' && calc) m.calc = calc
     const k = type === 'day' ? undefined : (key ?? keyForDrop(mods(), at))
     if (k) m.step = k
     setModules(insertAt(mods(), at, m))
@@ -147,7 +151,7 @@ export function Builder({ version, folders, onlyVersion, onDiscarded }: { versio
     drag.current = d
     e.dataTransfer.effectAllowed = d.kind === 'new' ? 'copy' : 'move'
     e.dataTransfer.setData(DND_TYPE, JSON.stringify(d))
-    e.dataTransfer.setData('text/plain', d.kind === 'new' ? moduleInfo(d.type).label : 'module')
+    e.dataTransfer.setData('text/plain', d.kind === 'new' ? (d.calc ? (CALC_KINDS.find((c) => c.id === d.calc)?.label ?? 'Calculator') : moduleInfo(d.type).label) : 'module')
     if (image) e.dataTransfer.setDragImage(image, 24, 20)
   }
   const endDrag = () => {
@@ -183,34 +187,63 @@ export function Builder({ version, folders, onlyVersion, onDiscarded }: { versio
     }
     const target = at ?? mods().length
     const key = dropKey ?? undefined
-    if (d?.kind === 'new') add(d.type, target, key)
+    if (d?.kind === 'new') add(d.type, target, key, d.calc)
     else if (d?.kind === 'move') move(d.index, target, key)
     endDrag()
   }
 
   const folderId = `folders-${draft.id}`
+  // Every bit of text in the protocol, so #Tube and friends number through all of it.
+  const hashTexts = () =>
+    mods().flatMap((m) => (m.type === 'text' || m.type === 'callout' ? [m.body] : m.type === 'checklist' ? m.items : [m.title ?? '']))
   return (
     <div className="builder">
       <aside className="palette" aria-label="Modules">
-        <div className="eyebrow">Modules · drag or click</div>
-        {MODULE_INFO.map((info) => (
-          <button
-            key={info.type}
-            type="button"
-            className="pal-item"
-            draggable
-            onDragStart={(e) => startDrag(e, { kind: 'new', type: info.type })}
-            onDragEnd={endDrag}
-            onClick={() => add(info.type)}
-            aria-label={`Add ${info.label}`}
-          >
-            <span className="kmark" style={{ background: info.colour }} aria-hidden="true" />
-            <span>
-              <strong>{info.label}</strong>
-              <small>{info.hint}</small>
-            </span>
-          </button>
+        <div className="eyebrow">Elements · drag or click</div>
+        {PALETTE_GROUPS.map((g) => (
+          <PaletteGroup key={g.id} label={g.label} folded={g.folded}>
+            {g.types.map((t) => {
+              const info = moduleInfo(t)
+              return (
+                <button
+                  key={t}
+                  type="button"
+                  className="pal-item"
+                  draggable
+                  onDragStart={(e) => startDrag(e, { kind: 'new', type: t })}
+                  onDragEnd={endDrag}
+                  onClick={() => add(t)}
+                  aria-label={`Add ${info.label}`}
+                >
+                  <span className="kmark" style={{ background: info.colour }} aria-hidden="true" />
+                  <span>
+                    <strong>{info.label}</strong>
+                    <small>{info.hint}</small>
+                  </span>
+                </button>
+              )
+            })}
+          </PaletteGroup>
         ))}
+        <PaletteGroup label="Calculators" folded>
+          {CALC_KINDS.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              className="pal-item"
+              draggable
+              onDragStart={(e) => startDrag(e, { kind: 'new', type: 'calculator', calc: c.id })}
+              onDragEnd={endDrag}
+              onClick={() => add('calculator', undefined, undefined, c.id)}
+              aria-label={`Add ${c.label} calculator`}
+            >
+              <span className="kmark" style={{ background: 'var(--k-calc)' }} aria-hidden="true" />
+              <span>
+                <strong>{c.label}</strong>
+              </span>
+            </button>
+          ))}
+        </PaletteGroup>
       </aside>
 
       <div className="canvas">
@@ -261,7 +294,9 @@ export function Builder({ version, folders, onlyVersion, onDiscarded }: { versio
           </span>
         </div>
         {error && <p className="error" role="alert">{error}</p>}
+        <ProtocolTimeline modules={draft.modules} name={draft.name} />
 
+        <HashScopeProvider value={hashTexts}>
         <div className="mlist" role="list" aria-label="Protocol steps" onDragOver={(e) => drag.current && e.preventDefault()} onDrop={(e) => drop(e, dropAt)}>
           {(() => {
             const groups = groupSteps(draft.modules)
@@ -279,6 +314,7 @@ export function Builder({ version, folders, onlyVersion, onDiscarded }: { versio
                     <div className="sgroup-head">
                       <span className="num step-no">{no}</span>
                       <span className="eyebrow">{multi ? `Step ${no} · ${g.modules.length} modules shown together` : `Step ${no}`}</span>
+                      <StepEstimate modules={g.modules} no={no} onChange={(minutes) => setModules(setStepEstimate(mods(), g.start, g.modules.length, minutes))} />
                       <span className="mcard-tools">
                         {canJoin && (
                           <button type="button" className="linkbtn" onClick={() => setModules(joinStepAbove(mods(), g.start))}>
@@ -362,7 +398,7 @@ export function Builder({ version, folders, onlyVersion, onDiscarded }: { versio
                       </div>
                     )
                   })}
-                  {!isDay && <AddToStep no={no} onAdd={(t) => add(t, end, g.key)} onDragOver={(e) => overStep(e, end, g.key)} onDrop={(e) => {
+                  {!isDay && <AddToStep no={no} onAdd={(t, c) => add(t, end, g.key, c)} onDragOver={(e) => overStep(e, end, g.key)} onDrop={(e) => {
                     e.stopPropagation()
                     drop(e, end)
                   }} />}
@@ -383,13 +419,78 @@ export function Builder({ version, folders, onlyVersion, onDiscarded }: { versio
             {draft.modules.length === 0 ? 'Drag modules here, or click one on the left' : 'Drop here for a new step'}
           </div>
         </div>
+        </HashScopeProvider>
       </div>
     </div>
   )
 }
 
+/** A heading in the palette that opens and closes its list. */
+function PaletteGroup({ label, folded = false, children }: { label: string; folded?: boolean; children: React.ReactNode }) {
+  const [open, setOpen] = useState(!folded)
+  return (
+    <div className={`pal-group${open ? ' open' : ''}`}>
+      <button type="button" className="pal-head" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <span>{label}</span>
+        <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+      </button>
+      {open && <div className="pal-list">{children}</div>}
+    </div>
+  )
+}
+
+/**
+ * The step's own estimate is kept on its first module, so it travels with the
+ * step when it is moved. Joining two steps adds their estimates together.
+ */
+export function setStepEstimate(modules: Module[], start: number, count: number, minutes: number | null): Module[] {
+  return modules.map((m, i) => {
+    if (i < start || i >= start + count) return m
+    const copy = { ...m } as Module
+    delete copy.estimateMinutes
+    if (i === start && minutes !== null) copy.estimateMinutes = minutes
+    return copy
+  })
+}
+
+/** "~ 20 min" on the step's heading: type 20, 1h 30, 1:30 or 2 d. Timers count if they add up to more. */
+function StepEstimate({ modules, no, onChange }: { modules: Module[]; no: number; onChange: (minutes: number | null) => void }) {
+  const manual = modules.reduce<number | null>((sum, m) => (m.estimateMinutes == null ? sum : (sum ?? 0) + m.estimateMinutes), null)
+  const cost = stepCost(modules)
+  const [text, setText] = useState<string | null>(null)
+  const cancelled = useRef(false)
+  const bad = text !== null && text.trim() !== '' && parseMinutes(text) === null
+  const commit = () => {
+    if (cancelled.current) return void ((cancelled.current = false), setText(null))
+    if (text === null) return
+    const v = parseMinutes(text)
+    if (text.trim() === '' || v !== null) onChange(text.trim() === '' ? null : v)
+    setText(null)
+  }
+  const placeholder = cost.active ? formatMinutes(cost.active) : 'Time?'
+  return (
+    <span className="step-est" title="How long this step takes by hand. Type 20, 1h 30, 1:30 or 2 d. Timers in the step count if they are longer.">
+      <span aria-hidden="true">⏱</span>
+      <input
+        className={`input sm num${bad ? ' bad' : ''}`}
+        aria-label={`Time estimate for step ${no}`}
+        value={text ?? (manual !== null ? formatMinutes(manual) : '')}
+        placeholder={placeholder}
+        onFocus={() => setText(manual !== null ? formatMinutes(manual) : '')}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+          if (e.key === 'Escape') ((cancelled.current = true), (e.target as HTMLInputElement).blur())
+        }}
+      />
+      {cost.wait > 0 && <span className="muted small">+ {formatMinutes(cost.wait)} waiting</span>}
+    </span>
+  )
+}
+
 /** "+ Add to step n": a small menu of module types, and a drop zone that joins the step. */
-function AddToStep({ no, onAdd, onDragOver, onDrop }: { no: number; onAdd: (t: ModuleType) => void; onDragOver: (e: DragEvent<HTMLElement>) => void; onDrop: (e: DragEvent<HTMLElement>) => void }) {
+function AddToStep({ no, onAdd, onDragOver, onDrop }: { no: number; onAdd: (t: ModuleType, calc?: CalcKind) => void; onDragOver: (e: DragEvent<HTMLElement>) => void; onDrop: (e: DragEvent<HTMLElement>) => void }) {
   const [menu, setMenu] = useState(false)
   return (
     <div className="addstep" onDragOver={onDragOver} onDrop={onDrop}>
@@ -398,7 +499,7 @@ function AddToStep({ no, onAdd, onDragOver, onDrop }: { no: number; onAdd: (t: M
       </button>
       {menu && (
         <div className="addstep-menu" role="menu" aria-label={`Add to step ${no}`}>
-          {MODULE_INFO.filter((i) => i.type !== 'day').map((info) => (
+          {MODULE_INFO.filter((i) => i.type !== 'day' && i.type !== 'calculator').map((info) => (
             <button
               key={info.type}
               type="button"
@@ -412,6 +513,23 @@ function AddToStep({ no, onAdd, onDragOver, onDrop }: { no: number; onAdd: (t: M
               {info.label}
             </button>
           ))}
+          <select
+            className="input sm"
+            aria-label="Add a calculator"
+            value=""
+            onChange={(e) => {
+              if (!e.target.value) return
+              onAdd('calculator', e.target.value as CalcKind)
+              setMenu(false)
+            }}
+          >
+            <option value="">Calculator…</option>
+            {CALC_KINDS.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.label}
+              </option>
+            ))}
+          </select>
         </div>
       )}
     </div>

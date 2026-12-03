@@ -1038,7 +1038,75 @@ experiment's existing settings.
 
 ---
 
-## Part 18 · Reagents and lots (one migration)
+## Part 18 · Plasmids and primers (one migration)
+
+The update that adds the plasmid and primer repository needs one SQL
+migration. **Run it before you add your first plasmid**, otherwise the new
+records cannot reach Supabase and show up as *Rejected* under Settings →
+Storage → Sync. (They are safe on the Mac in the meantime, and go up once
+the migration has run.)
+
+1. Merge the pull request on github.com (**Merge pull request** →
+   **Confirm merge**) and wait for the deploy to finish (Actions tab, green
+   tick).
+2. Open <https://supabase.com/dashboard>, click your project, then **SQL
+   Editor** in the left sidebar → **+ New query**.
+3. On github.com, open
+   `supabase/migrations/20261202160000_plasmids.sql`, click the **Copy raw
+   file** icon (two overlapping squares, top right of the file), paste it
+   into the Supabase query, and click **Run**. It should say *Success. No
+   rows returned*. Running it twice does no harm.
+4. In the Axolotl app, click **Reload** when the "new version" bar appears.
+
+### 17.1 What you get
+
+**Plasmids & primers** is a new section in the sidebar (and under **More** on
+the phone), with the plasmids in one tab and the primers in the other.
+
+- **A plasmid** has a name, a length, a marker, where it came from, notes,
+  and any number of projects it belongs to. Open one and the map is drawn
+  from whatever it knows: the features you have given it, and the cut sites
+  worked out from the sequence.
+- **A sequence** arrives one of two ways. Either press **Sequence** and
+  paste it in — plain bases, a FASTA entry, or a whole GenBank file, which
+  also brings its features across — or drop the file itself in under **Map
+  or sequence file**, which keeps the file *and* reads it.
+- **A map image or a SnapGene file** goes in the same place. It is kept in
+  the lab book folder under `plasmids/files`, the same way an experiment's
+  blots are, so a 20 MB map never travels to the phone. SnapGene's own
+  `.dna` format is binary, so Axolotl keeps the file but cannot read the
+  features out of it — export it from SnapGene as GenBank (**File** →
+  **Export** → **GenBank**) and drop that in as well if you want them.
+- **Features** are deliberately light: a name, a range, a strand and a
+  colour. A feature whose *To* is lower than its *From* runs over position 1,
+  which is how a feature that crosses the origin is written.
+- **Modification sites** (phosphorylation, glycosylation, acetylation,
+  ubiquitination, myristoylation, disulfide, cleavage) are features too.
+  Pick the kind, pick which coding sequence it sits in, and give the residue
+  number — Axolotl works out which bases that is and ticks it on the map.
+  There is also the option of giving a position in bases instead.
+- **Restriction sites** come from the common bench set (49 enzymes: the
+  usual cloning enzymes, the eight-base rare cutters, and BsaI, BsmBI and
+  BbsI for Golden Gate). Press **Choose enzymes** to change which are
+  shown. Below the list Axolotl gives the fragment sizes you would see on a
+  gel, and which enzymes cut the plasmid exactly once.
+- **Primers** live in the other tab: name, sequence, direction, what they
+  bind, and which plasmids they belong to. The melting temperature is
+  worked out from the sequence (nearest-neighbour, 0.5 µM primer, 50 mM
+  salt — the figure a supplier quotes); type one in to override it. A primer
+  whose sequence is found in a plasmid shows up on that plasmid's page with
+  the position it binds, on either strand, even if it runs over the origin.
+
+### 17.2 In the folder
+
+A new `plasmids` folder appears in your lab book folder: one `.json` per
+plasmid, a `primers` folder beside it, and `files` for the maps and sequence
+files. As everywhere else, the folder is the master — the repository is
+written up on the computer, and the phone reads it.
+
+---
+
+## Part 19 · Reagents and lots (one migration)
 
 The update that adds **Reagents** (in the sidebar, under Cultures) needs one
 SQL migration. **Run it before you record your first lot in a run**: until

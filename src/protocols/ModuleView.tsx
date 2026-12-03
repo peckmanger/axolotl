@@ -3,6 +3,8 @@ import { formatDuration, moduleInfo, wellCounts, type Module } from '../domain/m
 import { Markdown } from './markdown'
 import { PlateGrid } from './PlateGrid'
 import { CalcResultView } from '../calc/CalcModule'
+import { TokenText } from './HashInput'
+import { GelView } from '../gels/GelEditor'
 
 /** Small coloured square marking a module type. */
 export function TypeMark({ type }: { type: Module['type'] }) {
@@ -31,7 +33,7 @@ function ModuleBody({ m }: { m: Module }) {
             .map((it, i) => (
               <li key={i}>
                 <span className="box" aria-hidden="true" />
-                {it}
+                <TokenText text={it} />
               </li>
             ))}
         </ul>
@@ -109,5 +111,27 @@ function ModuleBody({ m }: { m: Module }) {
           <Markdown text={m.body} />
         </div>
       )
+    case 'incubation':
+      return (
+        <div className="incub-view">
+          <span className="num big-num">{formatDuration(m.seconds)}</span>
+          <span className="strong">
+            {m.incubator || 'Incubator'}
+            {m.temperature ? ` · ${m.temperature}` : ''}
+          </span>
+          {m.timer && <span className="tag live">Timer</span>}
+          {m.note && <span className="muted">{m.note}</span>}
+        </div>
+      )
+    case 'imaging':
+      return (
+        <div className="reagent-view">
+          <span className="strong">{m.microscope || 'Microscope not chosen'}</span>
+          {m.settings && <span className="num">{m.settings}</span>}
+          {m.note && <span className="muted">{m.note}</span>}
+        </div>
+      )
+    case 'gel':
+      return <GelView gel={m.gel} title={m.title ? ' ' : undefined} />
   }
 }

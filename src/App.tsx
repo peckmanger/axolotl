@@ -10,8 +10,9 @@ import { APP_NAME } from './shell/Brand'
 import { StorageProvider } from './storage/StorageProvider'
 import type { Storage } from './storage/storage'
 import { TodayPage } from './pages/TodayPage'
-import { LabBookPage } from './pages/Placeholders'
-import { PlanPage } from './plan/PlanPage'
+import { LabBookPage } from './book/LabBookPage'
+import { CalendarPage } from './plan/CalendarPage'
+import { TodosPage } from './plan/TodosPage'
 import { CalcListPage, CalcPage } from './calc/CalcPage'
 import { ExperimentPage, ProjectPage, ProjectsPage } from './projects/ProjectsPages'
 import { ExperimentsPage } from './experiments/ExperimentsPage'
@@ -23,6 +24,7 @@ import { RunPage } from './runs/RunPage'
 import { NotifyRuntime, PushProvider } from './notify/PushContext'
 import { CulturePage, CulturesPage } from './cultures/CulturesPage'
 import { ReagentPage, ReagentsPage } from './reagents/ReagentsPage'
+import { PlasmidPage, PlasmidsPage } from './plasmids/PlasmidsPages'
 
 function SignedIn({ services, userId }: { services: Services; userId: string }) {
   const [storage, setStorage] = useState<Storage | null>(null)
@@ -56,11 +58,15 @@ function SignedIn({ services, userId }: { services: Services; userId: string }) 
               <Route path="notes/:id" element={<NotePage />} />
               <Route path="book" element={<LabBookPage />} />
               <Route path="runs/:id" element={<RunPage />} />
-              <Route path="plan" element={<PlanPage />} />
+              <Route path="calendar" element={<CalendarPage />} />
+              <Route path="todos" element={<TodosPage />} />
+              <Route path="plan" element={<Navigate to="/calendar" replace />} />
               <Route path="cultures" element={<CulturesPage />} />
               <Route path="cultures/:id" element={<CulturePage />} />
               <Route path="reagents" element={<ReagentsPage />} />
               <Route path="reagents/:id" element={<ReagentPage />} />
+              <Route path="plasmids" element={<PlasmidsPage />} />
+              <Route path="plasmids/:id" element={<PlasmidPage />} />
               <Route path="calc" element={<CalcListPage />} />
               <Route path="calc/:id" element={<CalcPage />} />
               <Route path="settings" element={<SettingsPage />} />
