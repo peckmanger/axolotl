@@ -1408,3 +1408,48 @@ details.section > summary::marker { color: var(--signal); }
 }
 .modal .h2 { border: 0; padding: 0; margin: 0; }
 @keyframes popin { from { opacity: 0; transform: translate(-50%, -48%); } }
+/* ------------------------------------------------------------ plasmids and primers
+
+   The repository: a grid of plasmid cards, the circular map, the feature
+   list beside it, and the enzyme picker in the side panel. The map is plain
+   SVG, so it prints and scales; its text sizes are set here rather than on
+   the elements so dark mode and printing both behave. */
+.plasmid-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin-top: 12px; }
+.plasmid-card { border: var(--rule); padding: 12px 14px; display: block; color: inherit; text-decoration: none; background: var(--paper); }
+.plasmid-card:hover { border-color: var(--signal); }
+.plasmid-card strong { font-family: var(--f-display); font-weight: 900; font-size: 16px; letter-spacing: -.01em; }
+.plasmid-card small { color: var(--grey); font-size: 12.5px; }
+.plasmid-head { display: grid; grid-template-columns: minmax(300px, 1.3fr) minmax(200px, 1fr); gap: 20px; align-items: start; margin-top: 8px; }
+.plasmid-image { max-width: 100%; border: var(--hair); margin-top: 8px; }
+
+.pmap { width: 100%; max-width: 460px; height: auto; display: block; overflow: visible; }
+.pmap text { font-family: var(--f-sans); font-size: 10.5px; fill: var(--ink); }
+.pmap-name { font-family: var(--f-display); font-weight: 900; font-size: 15px !important; }
+.pmap-size { font-size: 11px !important; fill: var(--grey) !important; font-variant-numeric: tabular-nums; }
+.pmap-cut text { fill: var(--grey); font-size: 9.5px; font-variant-numeric: tabular-nums; }
+.pmap-label text { font-size: 10.5px; }
+.pmap-feature, .pmap-site { cursor: pointer; }
+.pmap-feature:hover path, .pmap-site:hover line { opacity: .75; }
+.pmap-feature.on path { stroke: var(--ink); stroke-width: 2; }
+.pmap-site.on circle { stroke: var(--ink); stroke-width: 2; }
+
+.feature-list { display: flex; flex-direction: column; margin-top: 8px; }
+.feature-row {
+  display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+  background: transparent; border: 0; border-bottom: var(--hair); padding: 8px 2px; color: inherit; cursor: pointer; font: inherit;
+}
+.feature-row:hover { background: var(--wash); }
+.feature-row.on { box-shadow: inset 3px 0 0 var(--signal); }
+.feature-row strong { font-weight: 700; }
+.feature-row .num { font-variant-numeric: tabular-nums; font-size: 13px; }
+.feature-dot { width: 12px; height: 12px; border-radius: 2px; flex: none; }
+.cut-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.enzyme-list { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow-y: auto; border: var(--hair); padding: 8px; }
+.tbl tr.clickable { cursor: pointer; }
+.tbl tr.clickable:hover td { background: var(--wash); }
+.prewrap { white-space: pre-wrap; }
+
+@media (max-width: 860px) {
+  .plasmid-head { grid-template-columns: minmax(0, 1fr); }
+  .pmap { max-width: 100%; }
+}

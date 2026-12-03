@@ -34,6 +34,8 @@ export const FOLDER_DIRS: Record<Kind, string> = {
   attachments: 'attachments',
   culture_lines: 'cultures',
   culture_log: 'cultures/log',
+  plasmids: 'plasmids',
+  primers: 'plasmids/primers',
   runs: 'lab-book/runs',
   run_entries: 'lab-book/runs',
 }
