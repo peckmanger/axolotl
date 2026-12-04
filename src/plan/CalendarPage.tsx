@@ -259,7 +259,10 @@ function HourGrid({
 
   // Open at the morning (or the first entry, if that is earlier), not at midnight.
   useLayoutEffect(() => {
-    if (scroller.current) scroller.current.scrollTop = Math.max(0, (Math.floor(earliest / 60) - 0.25) * HOUR)
+    // On a phone the week grid scrolls as a whole (see .hg in app.css), so set both.
+    const top = Math.max(0, (Math.floor(earliest / 60) - 0.25) * HOUR)
+    if (scroller.current) scroller.current.scrollTop = top
+    if (scroller.current?.parentElement) scroller.current.parentElement.scrollTop = top
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
 
