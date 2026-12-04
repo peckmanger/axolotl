@@ -88,7 +88,8 @@ describe('calendar and to-dos', () => {
     expect(m.json(`calendar/${files[0]}`).exdates).toEqual([today()])
   })
 
-  it('the day view shows one day, and a to-do due that day sits at the top of it', async () => {
+  it('the day view shows one day; to-dos due that day sit at the top once switched on, never the ticked ones', async () => {
+    localStorage.removeItem('axolotl:calendar-todos')
     const m = await mac()
     const user = userEvent.setup()
     const { unmount } = app(m.storage, '/todos')
@@ -96,6 +97,9 @@ describe('calendar and to-dos', () => {
     await user.click(await screen.findByRole('button', { name: 'Add a to-do to Today' }))
     await user.type(screen.getByLabelText('New to-do for Today'), 'Order FBS{Enter}')
     await screen.findByLabelText('Order FBS')
+    await user.type(screen.getByLabelText('New to-do for Today'), 'Thaw cells{Enter}')
+    await user.click(await screen.findByLabelText('Thaw cells'))
+    await waitFor(() => expect(screen.queryByLabelText('Thaw cells')).not.toBeInTheDocument())
     unmount()
 
     app(m.storage, '/calendar?view=day')
@@ -104,7 +108,12 @@ describe('calendar and to-dos', () => {
       expect(c).toHaveLength(1)
       return c
     })
+    // Off by default.
+    expect(within(cols[0]).queryByText('Order FBS')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('checkbox', { name: 'To-dos' }))
     expect(await within(cols[0]).findByText('Order FBS')).toBeInTheDocument()
+    expect(within(cols[0]).queryByText('Thaw cells')).not.toBeInTheDocument()
+    localStorage.removeItem('axolotl:calendar-todos')
   })
 
   it('a timed entry sits at its hour and is as tall as it is long', async () => {

@@ -12,6 +12,8 @@ import { useCanAuthor, useStorage } from '../storage/StorageProvider'
 import { offersOf, RunSettingsFields } from './RunSettings'
 import { planData } from './ExperimentPlan'
 import { taskRow } from '../domain/tasks'
+import { useWorkingHours } from '../lib/workingHoursStore'
+import { isWorkDay, workDayOnOrAfter } from '../domain/workTime'
 
 // Starting an experiment, on a page of its own rather than in a row at the
 // bottom of a list. Everything you know at the start goes in at the start:
@@ -32,7 +34,9 @@ export function NewExperimentPage() {
   const tree = useMemo(() => projectTree(projects), [projects])
   const [project, setProject] = useState(params.get('project') ?? '')
   const [name, setName] = useState('')
-  const [date, setDate] = useState(params.get('day') ?? today())
+  const hours = useWorkingHours()
+  // A new experiment is planned for the next day you are in the lab.
+  const [date, setDate] = useState(() => params.get('day') ?? workDayOnOrAfter(today(), hours))
   const [template, setTemplate] = useState('')
   const [intro, setIntro] = useState('')
   const [onCalendar, setOnCalendar] = useState(true)
@@ -68,7 +72,8 @@ export function NewExperimentPage() {
       }
       await storage.save('experiments', experimentRow(x))
       if (onCalendar && x.planned_date) {
-        const { events: made, tasks: todo } = planExperiment(x, planData(x, templates).timeline, events, { equipment: planData(x, templates).equipment, remindDaysBefore: x.settings.remindDaysBefore })
+        const plan = planData(x, templates, hours)
+        const { events: made, tasks: todo } = planExperiment(x, plan.timeline, events, { equipment: plan.equipment, remindDaysBefore: x.settings.remindDaysBefore, hours })
         for (const e of made) await storage.save('calendar_events', eventRow(e))
         for (const t of todo) await storage.save('tasks', taskRow(t))
       }
@@ -116,6 +121,7 @@ export function NewExperimentPage() {
                 <div className="field">
                   <label htmlFor="nx-date">Planned date</label>
                   <input id="nx-date" className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+                  {date && !isWorkDay(date, hours) && <p className="hint">That is outside your working days (Settings → Working hours).</p>}
                 </div>
               </div>
               <div className="field">
