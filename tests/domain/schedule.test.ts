@@ -1,7 +1,7 @@
 import { layoutDay, monthGrid, newEvent } from '../../src/domain/calendar'
 import type { Module } from '../../src/domain/modules'
 import { experimentProtocols, toSettings, withProtocols, type Experiment } from '../../src/domain/projects'
-import { clock, experimentTimeline, formatMinutes, nextStart, parseMinutes, protocolTimeline, stepCost } from '../../src/domain/schedule'
+import { clock, experimentTimeline, formatMinutes, keepProtocolStart, lunchBreaks, nextStart, parseMinutes, protocolStart, protocolTimeline, setProtocolStart, stepCost, waitMinutes, workMinutes } from '../../src/domain/schedule'
 import { matchTask, newTask, scheduleGroups } from '../../src/domain/tasks'
 
 // The clock the calendar runs on: estimates, incubations and day markers.
@@ -32,9 +32,9 @@ describe('reading and writing durations', () => {
 })
 
 describe('a step', () => {
-  it('costs its estimate, or its timers when they are longer', () => {
-    expect(stepCost([text('a', 10), timer('t', 30 * 60)]).active).toBe(30)
-    expect(stepCost([text('a', 45), timer('t', 30 * 60)]).active).toBe(45)
+  it('costs its estimate by hand; timers come on top and are not hands-on', () => {
+    expect(stepCost([text('a', 10), timer('t', 30 * 60)])).toMatchObject({ active: 10, timer: 30 })
+    expect(stepCost([timer('t', 5 * 60)])).toMatchObject({ active: 0, timer: 5, known: true })
     expect(stepCost([text('a')]).known).toBe(false)
   })
   it('waits for an incubation after the hands-on part', () => {
@@ -77,6 +77,74 @@ describe('a protocol on the clock', () => {
 
   it('counts steps without an estimate', () => {
     expect(protocolTimeline({ name: 'P', modules: [text('a'), text('b', 5)] }, 0).unknown).toBe(1)
+  })
+})
+
+describe('timers, moved steps and the start time', () => {
+  it('runs the timer after the hands-on part, and the next step after the timer', () => {
+    const t = protocolTimeline({ name: 'P', modules: [text('a', 10), { ...timer('t', 30 * 60), step: 'a' }, text('b', 20)] }, 0)
+    expect(t.items.map((i) => [i.kind, at(i.start), i.minutes])).toEqual([
+      ['step', '0d 10:00', 10],
+      ['timer', '0d 10:10', 30],
+      ['step', '0d 10:40', 20],
+    ])
+    expect(workMinutes(t)).toBe(30)
+    expect(waitMinutes(t)).toBe(30)
+  })
+
+  it('moves a step into the incubation before it, and hands-on time counts the overlap once', () => {
+    const b = { ...text('b', 30), shiftMinutes: -60 } as Module
+    const t = protocolTimeline({ name: 'P', modules: [text('a', 30), { ...incubate('i', 2), step: 'a' }, b, text('c', 15)] }, 0)
+    const steps = t.items.filter((i) => i.kind === 'step')
+    expect(steps.map((i) => [i.label, at(i.start), i.shift])).toEqual([
+      ['a', '0d 10:00', 0],
+      ['b', '0d 11:30', -60],
+      // c still waits for the incubation, which ends at 12:30
+      ['c', '0d 12:30', 0],
+    ])
+    expect(workMinutes(t)).toBe(75)
+  })
+
+  it('never moves a step before the one above it or before the day starts', () => {
+    const b = { ...text('b', 30), shiftMinutes: -500 } as Module
+    const t = protocolTimeline({ name: 'P', modules: [text('a', 30), b] }, 0)
+    expect(at(t.items[1].start)).toBe('0d 10:00')
+    expect(t.items[1].floor).toBe(600)
+  })
+
+  it('starts when the protocol says, and keeps that on the first module', () => {
+    const mods = setProtocolStart([text('a', 30), text('b', 10)], '08:15')
+    expect(protocolStart(mods)).toBe('08:15')
+    expect(at(protocolTimeline({ name: 'P', modules: mods }, 0).start)).toBe('0d 08:15')
+    // The first step moved down: the start time stays at the top.
+    const swapped = keepProtocolStart([mods[1], mods[0]])
+    expect(protocolStart(swapped)).toBe('08:15')
+    expect(swapped[1].dayStart).toBeUndefined()
+    // With a Day 1 marker on top it is that marker's start.
+    expect(setProtocolStart([day('Day 1', 1), text('a')], '07:30')[0]).toMatchObject({ start: '07:30' })
+  })
+
+  it('an experiment without its own start time follows the protocol', () => {
+    const t = experimentTimeline([{ name: 'P', modules: setProtocolStart([text('a', 30)], '08:00') }], 'sequence')
+    expect(at(t.start)).toBe('0d 08:00')
+  })
+})
+
+describe('lunch', () => {
+  it('suggests lunch during an incubation between 11:00 and 14:00', () => {
+    const t = protocolTimeline({ name: 'P', modules: [text('a', 90), { ...incubate('i', 1.5), step: 'a' }, text('b', 120)] }, 0)
+    expect(lunchBreaks(t).map((l) => [l.day, l.start === null ? null : at(l.start), l.minutes, l.during])).toEqual([[0, '0d 11:30', 60, true]])
+  })
+  it('does not need one when the work is done before 11:00', () => {
+    expect(lunchBreaks(protocolTimeline({ name: 'P', modules: [text('a', 45)] }, 0))).toEqual([])
+  })
+  it('says so when there is no 30 min gap', () => {
+    const t = protocolTimeline({ name: 'P', modules: [text('a', 6 * 60)] }, 0)
+    expect(lunchBreaks(t)).toEqual([{ day: 0, start: null, minutes: 0, during: false }])
+  })
+  it('uses a free stretch after the work when there is no incubation', () => {
+    const t = protocolTimeline({ name: 'P', modules: [text('a', 90)] }, 0)
+    expect(lunchBreaks(t).map((l) => [l.start === null ? null : at(l.start), l.during])).toEqual([['0d 11:30', false]])
   })
 })
 
