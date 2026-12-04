@@ -13,8 +13,18 @@ import { addDays } from './calendar'
 import { growthCurve, growthPer48h, PROJECT_WITHIN_HOURS, type CultureLine, type CultureLog } from './cultures'
 import type { CalendarEvent } from './calendar'
 import { dayOf } from './calendar'
+import { DEFAULT_WORKING_HOURS, type WorkingHours } from './workingHours'
+import { minutesOf, workdayFor } from '../../supabase/functions/_shared/schedule.ts'
 
-export type CareKind = 'split' | 'blood' | 'medium'
+/**
+ * A weekend split: all blood and medium taken off, only the remnants left in
+ * the dish, then topped up with fresh blood and medium. The culture starts
+ * again from a very low count, low enough to last until work starts again.
+ * Logged as a split with this in its stage, so no new kind is needed.
+ */
+export const WEEKEND_SPLIT = 'weekend'
+
+export type CareKind = 'split' | 'weekend' | 'blood' | 'medium'
 
 export interface CareItem {
   lineId: string
@@ -24,9 +34,11 @@ export interface CareItem {
   day: string
   /** When it was really due, if that is before today. */
   overdueSince: string | null
+  /** The day off it really falls on, when it has been brought forward to the working day before. */
+  movedFrom: string | null
 }
 
-export const CARE_LABELS: Record<CareKind, string> = { split: 'Split', blood: 'Fresh blood', medium: 'Medium change' }
+export const CARE_LABELS: Record<CareKind, string> = { split: 'Split', weekend: 'Weekend split', blood: 'Fresh blood', medium: 'Medium change' }
 
 /** How far ahead care is planned: the coming week. */
 export const CARE_DAYS = 7
@@ -77,23 +89,122 @@ export function splitDeadline(line: Pick<CultureLine, 'status' | 'max_parasitaem
 
 /** Hours before the deadline that the reminder goes off. */
 export const REMIND_HOURS_BEFORE = 3
-/** Outside these hours the reminder moves to the evening before: 17:00. */
-export const LAB_DAY = { from: 9 * 60, until: 18 * 60, fallback: 17 * 60 }
+
+/** The working day in minutes, and the time a reminder moves to when it would fall outside it: an hour before the end. */
+export function labDay(hours: WorkingHours = DEFAULT_WORKING_HOURS) {
+  const from = minutesOf(hours.start, 9 * 60)
+  const until = Math.max(minutesOf(hours.end, 18 * 60), from)
+  return { from, until, fallback: Math.max(from, until - 60) }
+}
+
+const localDay = (d: Date) => dayOf(d)
+const isWorkDay = (d: Date, hours: WorkingHours) => !hours.days.length || hours.days.includes(d.getDay())
+const at = (d: Date, minutes: number) => {
+  const r = new Date(d)
+  r.setHours(Math.floor(minutes / 60), minutes % 60, 0, 0)
+  return r
+}
 
 /**
  * The time to be reminded to split: three hours before the deadline. A
- * reminder that would fall after 18:00 moves back to 17:00 that day, and one
- * before 09:00 moves to 17:00 the evening before, so it comes while you are
- * still in the lab.
+ * reminder that would fall after the end of the working day moves back to an
+ * hour before the end that day, and one before the start moves to that time
+ * the evening before, so it comes while you are still in the lab. One that
+ * lands on a day off moves to the last working day before it: a culture
+ * peaking on Saturday, Sunday or early on Monday is split on Friday afternoon.
  */
-export function splitReminderAt(deadline: Date): Date {
+export function splitReminderAt(deadline: Date, hours: WorkingHours = DEFAULT_WORKING_HOURS): Date {
+  const { from, until, fallback } = labDay(hours)
   const r = new Date(deadline.getTime() - REMIND_HOURS_BEFORE * 3_600_000)
   const minutes = r.getHours() * 60 + r.getMinutes()
-  if (minutes >= LAB_DAY.from && minutes <= LAB_DAY.until) return r
-  const at = new Date(r)
-  if (minutes < LAB_DAY.from) at.setDate(at.getDate() - 1)
-  at.setHours(Math.floor(LAB_DAY.fallback / 60), LAB_DAY.fallback % 60, 0, 0)
-  return at
+  let out = r
+  if (minutes < from || minutes > until) {
+    out = at(r, fallback)
+    if (minutes < from) out.setDate(out.getDate() - 1)
+  }
+  if (isWorkDay(out, hours)) return out
+  out = at(out, fallback)
+  for (let i = 0; i < 7 && !isWorkDay(out, hours); i++) out.setDate(out.getDate() - 1)
+  return isWorkDay(out, hours) ? out : r
+}
+
+// ------------------------------------------------------------------ weekends
+
+export interface WeekendPlan {
+  /** The last working day before the days off: the day to do it. */
+  day: string
+  /** When work starts again after the days off. */
+  resumeAt: Date
+  /** Whether the line needs a weekend split to last until then. */
+  needed: boolean
+  /** The count to start from so it peaks no sooner than the end of the first working day back, %. Null without a growth rate. */
+  target: number | null
+  /** One sentence on why, for the page. */
+  why: string
+}
+
+/** Two significant figures, rounded down: a target a little low is safe, a little high is not. */
+const floor2 = (x: number) => {
+  if (!(x > 0)) return x
+  const p = 10 ** (Math.floor(Math.log10(x)) - 1)
+  return Math.floor(x / p) * p
+}
+const short = (d: Date) => `${d.toLocaleDateString('en-GB', { weekday: 'short' })} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+
+/**
+ * The coming break in the working week (normally the weekend) and whether
+ * this line will last through it. It will not when it reaches its maximum
+ * before work starts again, even after an ordinary split down to its usual
+ * target on the way. Then it needs a weekend split on the last working day:
+ * everything taken off but the remnants, and a start low enough to peak no
+ * sooner than the end of the first working day back.
+ *
+ * Null when there is no break within a week, or the line is not in culture.
+ */
+export function weekendPlan(line: CultureLine, log: CultureLog[], now: Date, hours: WorkingHours = DEFAULT_WORKING_HOURS): WeekendPlan | null {
+  if (line.status !== 'active' || line.deleted_at || !hours.days.length) return null
+  const { from, until, fallback } = labDay(hours)
+  // The last working day before a day off, from today on.
+  let fri: Date | null = null
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, 12)
+    const next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 12)
+    if (isWorkDay(d, hours) && !isWorkDay(next, hours)) {
+      fri = d
+      break
+    }
+  }
+  if (!fri) return null
+  const back = new Date(fri)
+  do back.setDate(back.getDate() + 1)
+  while (!isWorkDay(back, hours))
+  const resumeAt = at(back, from)
+  const lastsUntil = new Date(resumeAt.getTime() + REMIND_HOURS_BEFORE * 3_600_000)
+  const day = localDay(fri)
+  const splitAt = new Date(Math.max(at(fri, fallback).getTime(), now.getTime()))
+
+  const deadline = splitDeadline(line, log, now)
+  const rate = deadline.state === 'due' ? deadline.rate : growthPer48h(growthCurve(log))
+  const max = line.max_parasitaemia
+  const target = max && rate && rate > 1 ? floor2(Math.min(max / rate ** ((at(back, until).getTime() - splitAt.getTime()) / 3_600_000 / 48), 100)) : null
+  const plan = (needed: boolean, why: string): WeekendPlan => ({ day, resumeAt, needed, target, why })
+
+  if (deadline.state !== 'due') return plan(false, deadline.why)
+  // Ordinary splits down to the usual target until Friday, as the care plan
+  // would do them: when would the culture next reach its maximum?
+  const usual = line.target_parasitaemia
+  const lasts = usual && rate && rate > 1 && max && usual < max ? (48 * Math.log(max / usual)) / Math.log(rate) : null
+  let peak = deadline.at
+  for (let i = 0; i < 7 && lasts !== null && localDay(splitReminderAt(peak, hours)) < day; i++) peak = new Date(Math.max(splitReminderAt(peak, hours).getTime(), now.getTime()) + lasts * 3_600_000)
+  if (localDay(splitReminderAt(peak, hours)) < day) return plan(false, 'It needs an ordinary split first. Set its usual target count in Details to see whether it then lasts the weekend.')
+  if (peak >= lastsUntil)
+    return plan(false, `Lasts until ${short(resumeAt)} without a weekend split.`)
+  if (lasts !== null && splitAt.getTime() + lasts * 3_600_000 >= lastsUntil.getTime())
+    return plan(false, `An ordinary split on ${short(splitAt).slice(0, 3)} down to ${usual} % lasts until ${short(resumeAt)}.`)
+  return plan(
+    true,
+    `It would reach its maximum of ${max} % around ${short(peak)}, before work starts again ${short(resumeAt)}.${target ? ` Start it from about ${target} % so it peaks no sooner than ${short(at(back, until))}.` : ''}`,
+  )
 }
 
 // ------------------------------------------------------------------ the week
@@ -105,10 +216,20 @@ export function splitReminderAt(deadline: Date): Date {
  * cultureDue(). Anything overdue lands on today. The split comes from the
  * deadline above, on the day its reminder falls, when there is one.
  */
-export function carePlan(line: CultureLine, log: CultureLog[], today: string, now: Date, days = CARE_DAYS): CareItem[] {
+export function carePlan(line: CultureLine, log: CultureLog[], today: string, now: Date, days = CARE_DAYS, hours: WorkingHours = DEFAULT_WORKING_HOURS): CareItem[] {
   if (line.status !== 'active' || line.deleted_at) return []
   const out: CareItem[] = []
-  const item = (kind: CareKind, day: string, due: string): CareItem => ({ lineId: line.id, lineName: line.name, kind, day, overdueSince: due < today ? due : null })
+  const item = (kind: CareKind, day: string, due: string): CareItem => ({
+    lineId: line.id,
+    lineName: line.name,
+    kind,
+    day,
+    overdueSince: due < today ? due : null,
+    movedFrom: due > day ? due : null,
+  })
+  // The working day for a job due on `due`: the one before a day off,
+  // unless it was done that day, when it waits for the next working day.
+  const on = (due: string, last: string | null) => workdayFor(due, today, hours.days, last)
 
   let lastBlood = lastDayOf(log, GIVES_BLOOD) ?? line.thawed_on
   let lastMedium = lastDayOf(log, GIVES_MEDIUM) ?? line.thawed_on
@@ -117,25 +238,37 @@ export function carePlan(line: CultureLine, log: CultureLog[], today: string, no
   const mediumEvery = every(line.medium_every_days)
   const deadline = splitDeadline(line, log, now)
   // The split goes on the day of its reminder, not of the deadline: a culture
-  // that peaks at 05:00 on Friday is split on Thursday afternoon.
-  let splitDay = deadline.state === 'due' ? dayOf(deadline.reachedAlready ? deadline.at : splitReminderAt(deadline.at)) : null
+  // that peaks at 05:00 on Friday is split on Thursday afternoon, and one
+  // that peaks on the weekend is split on Friday.
+  let splitDay = deadline.state === 'due' ? dayOf(deadline.reachedAlready ? deadline.at : splitReminderAt(deadline.at, hours)) : null
+  const splitDue = deadline.state === 'due' ? dayOf(deadline.at) : null
+  // When the line will not last through the weekend, Friday's job is a
+  // weekend split, which also counts as its blood and medium.
+  const weekend = weekendPlan(line, log, now, hours)
   const end = addDays(today, days - 1)
 
   for (let d = today; d <= end; d = addDays(d, 1)) {
+    if (weekend?.needed && weekend.day === d) {
+      out.push(item('weekend', d, splitDay && splitDay < d ? splitDay : d))
+      lastBlood = lastMedium = d
+      splitDay = null
+      continue
+    }
     if (splitDay && splitDay <= d) {
-      out.push(item('split', d, splitDay))
+      // Overdue from the day it was meant to be done; brought forward from the day it peaks.
+      out.push({ ...item('split', d, splitDay), movedFrom: splitDue && splitDue > d && !isWorkDay(new Date(`${splitDue}T12:00:00`), hours) ? splitDue : null })
       lastBlood = lastMedium = d
       splitDay = null
       continue
     }
     const bloodDue = lastBlood && bloodEvery ? addDays(lastBlood, bloodEvery) : null
-    if (bloodDue && bloodDue <= d) {
+    if (bloodDue && on(bloodDue, lastBlood) <= d) {
       out.push(item('blood', d, bloodDue))
       lastBlood = lastMedium = d
       continue
     }
     const mediumDue = lastMedium && mediumEvery ? addDays(lastMedium, mediumEvery) : null
-    if (mediumDue && mediumDue <= d) {
+    if (mediumDue && on(mediumDue, lastMedium) <= d) {
       out.push(item('medium', d, mediumDue))
       lastMedium = d
     }
@@ -144,11 +277,11 @@ export function carePlan(line: CultureLine, log: CultureLog[], today: string, no
 }
 
 /** Every active line's care for the coming week, by day then name. */
-export function careWeek(lines: CultureLine[], logs: CultureLog[], today: string, now: Date, days = CARE_DAYS): CareItem[] {
+export function careWeek(lines: CultureLine[], logs: CultureLog[], today: string, now: Date, days = CARE_DAYS, hours: WorkingHours = DEFAULT_WORKING_HOURS): CareItem[] {
   const byLine = new Map<string, CultureLog[]>()
   for (const e of logs) if (!e.deleted_at) byLine.set(e.line_id, [...(byLine.get(e.line_id) ?? []), e])
-  const all = lines.flatMap((l) => carePlan(l, (byLine.get(l.id) ?? []).sort((a, b) => a.at.localeCompare(b.at)), today, now, days))
-  const order: CareKind[] = ['split', 'blood', 'medium']
+  const all = lines.flatMap((l) => carePlan(l, (byLine.get(l.id) ?? []).sort((a, b) => a.at.localeCompare(b.at)), today, now, days, hours))
+  const order: CareKind[] = ['weekend', 'split', 'blood', 'medium']
   return all.sort((a, b) => a.day.localeCompare(b.day) || a.lineName.localeCompare(b.lineName) || order.indexOf(a.kind) - order.indexOf(b.kind))
 }
 
@@ -175,11 +308,28 @@ const when = (d: Date) => `${d.toLocaleDateString('en-GB', { weekday: 'short', d
  * The time is rounded down to the quarter hour, so a count logged a minute
  * later does not move the entry back and forth.
  */
-export function splitReminderEvent(line: CultureLine, log: CultureLog[], now: Date): CalendarEvent | null {
+export function splitReminderEvent(line: CultureLine, log: CultureLog[], now: Date, hours: WorkingHours = DEFAULT_WORKING_HOURS): CalendarEvent | null {
   const deadline = splitDeadline(line, log, now)
   if (deadline.state !== 'due') return null
-  const at = splitReminderAt(deadline.at)
+  const at = splitReminderAt(deadline.at, hours)
   at.setMinutes(at.getMinutes() - (at.getMinutes() % 15), 0, 0)
+  // On the day before the weekend, the reminder is for the weekend split.
+  const weekend = weekendPlan(line, log, now, hours)
+  if (weekend?.needed && weekend.day === dayOf(at))
+    return {
+      id: splitEventId(line.id),
+      project_id: line.project_id,
+      experiment_ref: null,
+      kind: 'culture',
+      title: `Weekend split ${line.name}`,
+      day: dayOf(at),
+      time: hhmm(at),
+      minutes: 30,
+      rrule: null,
+      exdates: [],
+      notes: `${weekend.why} Take off all blood and medium, leave the remnants in the dish, and top up with fresh blood and medium.`,
+      deleted_at: null,
+    }
   return {
     id: splitEventId(line.id),
     project_id: line.project_id,
