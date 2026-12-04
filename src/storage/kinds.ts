@@ -5,7 +5,7 @@
 // edit calendar entries and write notes, and logs runs. Runs and run entries flow up from
 // the phone, and the Mac writes them into the folder.
 
-export const KINDS = ['projects', 'experiments', 'protocol_versions', 'runs', 'run_entries', 'calendar_events', 'tasks', 'notes', 'attachments', 'culture_lines', 'culture_log', 'plasmids', 'primers', 'reagents', 'reagent_lots'] as const
+export const KINDS = ['projects', 'experiments', 'protocol_versions', 'runs', 'run_entries', 'calendar_events', 'tasks', 'notes', 'attachments', 'culture_lines', 'culture_log', 'plasmids', 'primers', 'reagents', 'reagent_lots', 'user_settings'] as const
 export type Kind = (typeof KINDS)[number]
 
 export interface KindRule {
@@ -39,6 +39,9 @@ export const RULES: Record<Kind, KindRule> = {
   // file only ever lives in the folder, so the phone reads it and no more.
   plasmids: { write: 'upsert', phoneWritable: false, folderAuthored: true },
   primers: { write: 'upsert', phoneWritable: false, folderAuthored: true },
+  // Settings that belong to you rather than to one device (working hours), so
+  // the phone and the computer plan with the same ones. Either may change them.
+  user_settings: { write: 'upsert', phoneWritable: true, folderAuthored: true },
 }
 
 /** Columns the server owns. They are never sent up. */

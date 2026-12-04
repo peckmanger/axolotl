@@ -13,6 +13,7 @@
 // step, in planExperiment (calendar.ts).
 
 import { groupSteps, stepKey, type Module } from './modules'
+import type { WorkingHours } from './workingHours'
 
 export const DEFAULT_START = '10:00'
 /** After this, a protocol that follows another waits for the next morning. */
@@ -270,27 +271,30 @@ export type Layout = 'sequence' | 'parallel'
  * before it is done (the next morning if that is after 18:00); in parallel
  * they all start together.
  */
-export function experimentTimeline(protocols: ProtocolInput[], layout: Layout = 'sequence', startTime: string | null = null): Timeline {
-  const start = toMinutes(startTime) ?? toMinutes(DEFAULT_START)!
+export function experimentTimeline(protocols: ProtocolInput[], layout: Layout = 'sequence', startTime: string | null = null, hours?: Pick<WorkingHours, 'start' | 'end'>): Timeline {
+  // The working day from Settings, when the caller has it; else 10:00 to 18:00.
+  const dayStart = toMinutes(hours?.start) !== null ? hours!.start : DEFAULT_START
+  const late = toMinutes(hours?.end) !== null ? hours!.end : LATE
+  const start = toMinutes(startTime) ?? toMinutes(dayStart)!
   const out: Timeline = { items: [], days: [], start, end: start, unknown: 0 }
   let at = start
   protocols.forEach((p, i) => {
-    const t = protocolTimeline(p, layout === 'parallel' ? start : at, i, startTime ?? DEFAULT_START)
+    const t = protocolTimeline(p, layout === 'parallel' ? start : at, i, startTime ?? dayStart)
     out.items.push(...t.items.map((x) => ({ ...x, day: x.day + out.days.length })))
     out.days.push(...t.days)
     out.unknown += t.unknown
     out.end = Math.max(out.end, t.end)
-    if (layout === 'sequence') at = nextStart(t.end)
+    if (layout === 'sequence') at = nextStart(t.end, dayStart, late)
   })
   out.start = out.days.length ? Math.min(...out.days.map((d) => d.start)) : start
   return out
 }
 
 /** Where the next protocol in a sequence starts: straight on, unless it is late or before the morning. */
-export function nextStart(end: number, defaultStart = DEFAULT_START): number {
+export function nextStart(end: number, defaultStart = DEFAULT_START, late = LATE): number {
   const t = end - dayIndex(end) * DAY
   const morning = toMinutes(defaultStart)!
-  if (t >= toMinutes(LATE)!) return (dayIndex(end) + 1) * DAY + morning
+  if (t >= (toMinutes(late) ?? toMinutes(LATE)!)) return (dayIndex(end) + 1) * DAY + morning
   if (t < morning) return dayIndex(end) * DAY + morning
   return end
 }
