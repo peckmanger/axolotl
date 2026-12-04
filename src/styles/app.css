@@ -191,6 +191,12 @@ a { color: inherit; }
   background: var(--paper); font-weight: 600; font-size: 16px;
 }
 .input:focus { outline: none; box-shadow: inset 0 -4px 0 var(--signal); }
+/* iOS Safari gives date and time fields their own minimum width, wider than a
+   phone's column, and centres the value; this keeps them inside their box. */
+input.input[type='date'], input.input[type='time'], input.input[type='datetime-local'], input.input[type='month'] {
+  -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; display: block;
+}
+.input::-webkit-date-and-time-value { text-align: left; min-height: 1.4em; }
 .input.code {
   font-family: var(--f-display); font-weight: 900; font-size: 34px; letter-spacing: .25em;
   text-align: center; font-variant-numeric: tabular-nums; min-height: 64px;
@@ -702,7 +708,7 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
   /* The bar is dark in both themes: --ink is the text colour and flips with
      the theme, which turned the bar white at night. */
   .tabbar {
-    display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+    display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 23;
     background: var(--invert-bg); color: var(--invert-fg);
     padding: 0 2px env(safe-area-inset-bottom);
   }
@@ -715,16 +721,23 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
   .tabbar a.active { color: var(--signal); box-shadow: inset 0 3px 0 var(--signal); }
   .tabbar em { position: absolute; top: 8px; right: 50%; margin-right: -18px; color: var(--signal); font-style: normal; font-weight: 900; }
 
-  /* More: everything that is not on the bar, so nothing is unreachable. */
-  .sheet-scrim { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 11; }
-  .sheet {
-    position: fixed; left: 0; right: 0; z-index: 12; background: var(--paper); border-top: var(--rule);
+  /* More: everything that is not on the bar, so nothing is unreachable. It
+     rises from the bar and stays as tall as its list (scrolling past the
+     tabs only if it must); the bar itself stays lit so More can close it.
+     Own class names: .sheet is the run outline's full-height panel. */
+  .more-scrim { position: fixed; inset: 0; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); background: rgba(0,0,0,.45); z-index: 21; }
+  .more-sheet {
+    position: fixed; left: 0; right: 0; z-index: 22; background: var(--paper); border-top: var(--rule);
     bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); display: flex; flex-direction: column;
+    max-height: calc(100dvh - var(--tabbar-h) - env(safe-area-inset-bottom) - env(safe-area-inset-top) - 24px);
+    overflow-y: auto; overscroll-behavior: contain; animation: more-up .16s ease-out;
   }
-  .sheet a { display: flex; align-items: center; gap: 12px; padding: 14px 18px; text-decoration: none; font-weight: 600; border-bottom: var(--hair); }
-  .sheet a:last-child { border-bottom: 0; }
-  .sheet svg { width: 22px; height: 22px; flex: none; }
-  .sheet em { color: var(--signal); font-style: normal; font-weight: 900; }
+  @keyframes more-up { from { transform: translateY(12px); opacity: 0; } }
+  .more-sheet a { display: flex; align-items: center; gap: 12px; padding: 14px 18px; text-decoration: none; font-weight: 600; border-bottom: var(--hair); color: inherit; flex: none; }
+  .more-sheet a.active { color: var(--signal); }
+  .more-sheet a:last-child { border-bottom: 0; }
+  .more-sheet svg { width: 22px; height: 22px; flex: none; }
+  .more-sheet em { color: var(--signal); font-style: normal; font-weight: 900; }
 }
 
 /* ------------------------------------------------------------------ plan */
@@ -928,6 +941,7 @@ details.section > summary::marker { color: var(--signal); }
   .culture-log-kind { width: 76px; }
 }
 
+.growth { margin: 0; min-width: 0; }
 .growth svg { width: 100%; height: auto; display: block; border: var(--hair); background: var(--paper); }
 .growth-grid { stroke: var(--ink); stroke-width: .5; opacity: .18; }
 .growth-target { stroke: var(--ok); stroke-width: 1.2; stroke-dasharray: 2 4; }
@@ -949,6 +963,17 @@ details.section > summary::marker { color: var(--signal); }
 .settings-nav a.tree-item.on { color: var(--paper); }
 .settings-nav .warn-dot { font-style: normal; color: var(--signal); font-weight: 900; }
 .settings-nav a.tree-item.on .warn-dot { color: var(--signal); }
+/* The phone's Settings: a list of parts, each opening as its own page. */
+.settings-list { display: flex; flex-direction: column; border: var(--rule); }
+.settings-list-item { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: var(--hair); color: inherit; text-decoration: none; min-height: 60px; }
+.settings-list-item:last-child { border-bottom: 0; }
+.settings-list-item:active { background: var(--wash); }
+.settings-list-item .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.settings-list-item strong { font-family: var(--f-display); font-weight: 900; font-size: 16px; }
+.settings-list-item small { color: var(--grey); font-size: 13px; }
+.settings-list-item .warn-dot { font-style: normal; color: var(--signal); }
+.settings-list-go { font-size: 22px; font-weight: 800; color: var(--grey); }
+.settings-back { align-self: start; font-weight: 800; font-size: 14px; color: inherit; text-decoration: none; padding: 4px 0; }
 .settings-body { display: flex; flex-direction: column; gap: 28px; min-width: 0; max-width: 820px; }
 
 /* ------------------------------------------------------------ experiment calculations */
@@ -978,8 +1003,7 @@ details.section > summary::marker { color: var(--signal); }
 
 @media (max-width: 899px) {
   .settings { grid-template-columns: minmax(0, 1fr); }
-  .settings-nav { position: static; flex-direction: row; overflow-x: auto; }
-  .settings-nav a.tree-item { flex: none; border-bottom: 0; border-right: var(--hair); }
+  .settings { gap: 16px; }
   .xcalc-pair { grid-template-columns: minmax(0, 1fr); }
 }
 
@@ -1235,7 +1259,14 @@ details.section > summary::marker { color: var(--signal); }
   .sidepanel-head { padding: 12px 8px 0 16px; }
   .sidepanel-head .h2 { font-size: 17px; }
   .sidepanel-body { padding: 16px 16px calc(32px + env(safe-area-inset-bottom)); }
-  .sidepanel-body .row-fields { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+  /* Panels on the phone: two equal columns, whatever the row holds, and every
+     label on one line so the boxes beside each other line up. */
+  .sidepanel-body .row-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: start; }
+  .sidepanel-body .field { min-width: 0; }
+  .sidepanel-body .row-fields .field > label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sidepanel-body .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
+  .sidepanel-body .choices button { width: 100%; padding-left: 6px; padding-right: 6px; }
+  .growth figcaption { gap: 6px 14px; }
   .sidepanel-body > .stack > .actions:last-child, .sidepanel-body > .actions:last-child {
     position: sticky; bottom: calc(-32px - env(safe-area-inset-bottom)); background: var(--paper);
     margin: 0 -16px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: var(--rule);
@@ -1335,6 +1366,21 @@ details.section > summary::marker { color: var(--signal); }
 .ev-group { border: 0; border-top: var(--hair); margin: 0; padding: 12px 0 0; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .ev-group legend { font-family: var(--f-display); font-weight: 900; text-transform: uppercase; font-size: 11.5px; letter-spacing: .06em; color: var(--grey); padding: 0 8px 0 0; }
 .ev-actions { display: flex; gap: 8px; align-items: center; padding-top: 4px; border-top: var(--rule); padding-top: 14px; }
+@media (max-width: 899px) {
+  /* The entry editor on the phone: kinds as an even grid, start and length
+     side by side, and Save stuck to the bottom within thumb reach. */
+  .ev-form { gap: 14px; }
+  .ev-kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ev-kinds button { justify-content: flex-start; padding: 8px; min-height: 38px; }
+  .ev-form .grid2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+  .ev-form .seg.days button { padding: 10px 0; }
+  .ev-actions {
+    position: sticky; bottom: calc(-32px - env(safe-area-inset-bottom)); background: var(--paper); z-index: 2;
+    margin: 0 -16px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  }
+  .ev-actions .btn { flex: 1; }
+  .ev-actions .btn.danger { flex: none; }
+}
 
 /* To-dos, Scheduled style. */
 .todo-counts { display: flex; gap: 18px; padding: 0 0 12px; font-size: 13px; color: var(--soft); }
@@ -1391,8 +1437,16 @@ details.section > summary::marker { color: var(--signal); }
 @media (max-width: 860px) {
   .hg { --gut: 40px; }
   .hg-scroll { max-height: 62vh; }
-  .hg:not(.one) .hg-head, .hg:not(.one) .hg-body { grid-template-columns: var(--gut) repeat(var(--cols), minmax(64px, 1fr)); }
-  .hg:not(.one) { overflow-x: auto; }
+  /* Week on a phone: one scroller for both directions, so the day row and the
+     hour grid move together; the day row sticks to the top, the hours to the left. */
+  .hg:not(.one) { display: block; overflow: auto; max-height: 62vh; overscroll-behavior: contain; }
+  .hg:not(.one) .hg-head, .hg:not(.one) .hg-body {
+    grid-template-columns: var(--gut) repeat(var(--cols), minmax(64px, 1fr));
+    width: max(100%, calc(var(--gut) + var(--cols) * 64px));
+  }
+  .hg:not(.one) .hg-scroll { overflow: visible; max-height: none; }
+  .hg:not(.one) .hg-head { position: sticky; top: 0; z-index: 4; background: var(--paper); }
+  .hg:not(.one) .hg-gutter { position: sticky; left: 0; z-index: 3; background: var(--paper); box-shadow: inset -1px 0 0 var(--checks); }
   .hg-hint { display: none; }
   .cal-mcell { min-height: 64px; padding: 2px; }
   .cal-mitem { font-size: 10px; padding: 1px 3px; }

@@ -92,8 +92,11 @@ export function NavIcon({ name }: { name: IconName }) {
     case 'plasmids':
       return (
         <svg {...box} aria-hidden="true">
+          {/* A plasmid map: the backbone ring with two features drawn as
+              thick arcs along it (the old spokes read as a wheel or a sun). */}
           <circle cx="12" cy="12" r="7.5" />
-          <path d="M12 4.5v3M19.5 12h-3M8.4 6.3l1.6 2.6M15.6 17.7 14 15.1" />
+          <path d="M12 4.5A7.5 7.5 0 0 1 18.5 8.25" strokeWidth="4" strokeLinecap="butt" />
+          <path d="M15.75 18.5A7.5 7.5 0 0 1 8.25 18.5" strokeWidth="4" strokeLinecap="butt" />
         </svg>
       )
     case 'settings':

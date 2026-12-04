@@ -19,8 +19,50 @@ function download(text: string, name: string, mime: string) {
   setTimeout(() => URL.revokeObjectURL(url), 4000)
 }
 
+/**
+ * Phones and tablets: iOS (Safari and the installed app alike) will not print
+ * a hidden frame; it prints the app page behind it, or nothing. So there the
+ * page goes into the app's own document, in a shadow root so its styles stay
+ * its own, everything else is hidden for printing, and the window prints.
+ */
+const printsFrames = () => !(PLATFORM.os === 'ios' || PLATFORM.os === 'android')
+
+function printInPlace(html: string) {
+  if (typeof window.print !== 'function') return false
+  const parsed = new DOMParser().parseFromString(html, 'text/html')
+  const css = [...parsed.querySelectorAll('style')].map((s) => s.textContent ?? '').join('\n')
+  const host = document.createElement('div')
+  host.className = 'print-host'
+  const root = host.attachShadow({ mode: 'open' })
+  // `body` rules of the page apply to the shadow root's wrapper instead.
+  root.innerHTML = `<style>${css.replace(/\bbody\b/g, '.print-body')}</style><div class="print-body">${parsed.body.innerHTML}</div>`
+  // @page only works in the document itself, and so does hiding the app.
+  const page = document.createElement('style')
+  page.textContent = `${css.match(/@page\s*{[^}]*}/)?.[0] ?? ''}
+    @media screen { .print-host { display: none; } }
+    @media print { body > *:not(.print-host) { display: none !important; } html, body { background: #fff !important; } }`
+  document.head.appendChild(page)
+  document.body.appendChild(host)
+  let done = false
+  const clean = () => {
+    if (done) return
+    done = true
+    host.remove()
+    page.remove()
+    window.removeEventListener('afterprint', clean)
+  }
+  window.addEventListener('afterprint', clean)
+  // iOS returns from print() at once; afterprint fires when the sheet closes.
+  setTimeout(() => {
+    window.print()
+    setTimeout(clean, 120_000)
+  }, 50)
+  return true
+}
+
 /** Lays the page out in a hidden frame and opens the print dialogue on it. */
 function printHtml(html: string) {
+  if (!printsFrames()) return printInPlace(html)
   const frame = document.createElement('iframe')
   frame.setAttribute('aria-hidden', 'true')
   frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'
@@ -59,7 +101,9 @@ export function ExportPanel({ doc, onClose }: { doc: ExportDoc; onClose: () => v
             ? 'Headings, tables and tick boxes, for anything that reads Markdown.'
             : format === 'text'
               ? 'No markup at all, with the tables spaced out by hand. This is the one to paste into eLabFTW.'
-              : 'Opens your print dialogue. Choose "Save as PDF" as the destination for an A4 file.'}
+              : PLATFORM.os === 'ios'
+                ? 'Opens the print sheet. To keep a PDF, tap Share (or pinch out on the preview) and choose Save to Files.'
+                : 'Opens your print dialogue. Choose "Save as PDF" as the destination for an A4 file.'}
         </p>
         <div className="actions">
           {format === 'pdf' ? (
