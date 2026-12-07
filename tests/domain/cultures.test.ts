@@ -1,4 +1,4 @@
-import { cultureDue, growthCurve, growthPer48h, logOf, newLine, newLog, projected, splitPlan, statusOf, toLine, toLog } from '../../src/domain/cultures'
+import { cultureDue, growthCurve, growthPer48h, growthTrack, logOf, newLine, newLog, projected, splitPlan, statusOf, toLine, toLog } from '../../src/domain/cultures'
 import { addDays, alertText, daysBetween, digestDue, eveningDigest, localClock, minutesOf, morningDigest, readPrefs, DEFAULT_PREFS } from '../../supabase/functions/_shared/schedule'
 
 const AT = (day: string, time = '09:00') => `${day}T${time}:00.000Z`
@@ -211,5 +211,62 @@ describe('what a device is sent', () => {
     expect(eveningDigest(prefs, '2026-12-01', runs)!.title).toBe('A run is still open')
     expect(eveningDigest({ ...prefs, overnight: false }, '2026-12-01', runs)).toBeNull()
     expect(eveningDigest(prefs, '2026-12-01', runs.slice(1))).toBeNull()
+  })
+})
+
+describe('the growth track the chart draws', () => {
+  const t = (d: number, h: number) => new Date(2026, 11, d, h)
+  const logs = [
+    newLog('L', 'count', { parasitaemia: 1 }, t(1, 9)),
+    newLog('L', 'count', { parasitaemia: 2 }, t(3, 9)),
+    newLog('L', 'split', { split_factor: 4, parasitaemia: 0.5, stage: 'weekend' }, t(3, 12)),
+  ]
+
+  it('drops at a split from where the count had grown to, down to the count aimed for', () => {
+    const track = growthTrack(logs, t(4, 9), 4)
+    expect(track.map((p) => p.kind)).toEqual(['count', 'count', 'split-from', 'split-to', 'now', 'ahead'])
+    expect(track[2].value).toBeCloseTo(2 * 2 ** (3 / 48), 6)
+    expect(track[3]).toEqual(expect.objectContaining({ value: 0.5, weekend: true, estimated: true }))
+    // Carries on from 0.5 % at the measured rate: doubling every 48 h.
+    expect(track[4].value).toBeCloseTo(0.5 * 2 ** (21 / 48), 6)
+    // Two days on at most, short of the 4 % maximum.
+    expect(Date.parse(track[5].at) - t(4, 9).getTime()).toBeCloseTo(48 * 3_600_000, -3)
+  })
+
+  it('works out the count after from the dilution when none is stored', () => {
+    const plain = logs.map((e) => (e.kind === 'split' ? { ...e, parasitaemia: null, stage: null } : e))
+    const track = growthTrack(plain, t(3, 13))
+    expect(track[3].value).toBeCloseTo(track[2].value / 4, 6)
+    expect(track[3].weekend).toBe(false)
+  })
+
+  it('stops at the last entry when the count is too old to carry forward', () => {
+    expect(growthTrack(logs, t(9, 9)).map((p) => p.kind)).toEqual(['count', 'count', 'split-from', 'split-to'])
+  })
+})
+
+describe('culture care on the weekend', () => {
+  const line = { status: 'active', thawed_on: '2026-11-30', blood_every_days: 4, medium_every_days: 2, blood_expires_on: null, medium_expires_on: null }
+  const split = [{ kind: 'split', at: '2026-12-02T10:00:00Z' }]
+
+  it('asks on Friday for blood due on Sunday', () => {
+    const due = cultureDue(line, split, '2026-12-04')
+    expect(due.bloodDue).toBe('2026-12-06')
+    expect(due.alerts).toEqual([{ kind: 'blood_due', day: '2026-12-06', level: 'due', early: true }])
+    expect(alertText(due.alerts[0])).toBe('blood due Sunday, give it today')
+  })
+
+  it('is not early on Thursday, and every day counts when you work every day', () => {
+    expect(cultureDue(line, split, '2026-12-03').alerts.filter((a) => a.kind === 'blood_due')).toEqual([])
+    expect(cultureDue(line, split, '2026-12-04', [0, 1, 2, 3, 4, 5, 6]).alerts.map((a) => a.kind)).toEqual(['medium_due'])
+  })
+})
+
+describe('a weekend job just done on Friday', () => {
+  it('waits for Monday instead of asking again on Friday', () => {
+    const line = { status: 'active', thawed_on: '2026-11-30', blood_every_days: 4, medium_every_days: 2, blood_expires_on: null, medium_expires_on: null }
+    const due = cultureDue(line, [{ kind: 'split', at: '2026-12-04T15:00:00Z' }], '2026-12-04')
+    expect(due.mediumDue).toBe('2026-12-06')
+    expect(due.alerts).toEqual([])
   })
 })

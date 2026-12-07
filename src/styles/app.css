@@ -1497,6 +1497,21 @@ details.section > summary::marker { color: var(--signal); }
 .care-dot.care-split { background: var(--signal); }
 .care-dot.care-blood { background: #c8102e; }
 .care-dot.care-medium { background: #00a9cc; }
+.care-dot.care-weekend { background: var(--ink); box-shadow: 0 0 0 2px var(--paper), 0 0 0 3px var(--signal); }
+.care-moved { color: var(--grey); }
+
+/* Growth chart: splits, the estimate and the maximum (culture scheduling, 4 Dec). */
+.growth-line.estimated { stroke: var(--signal); stroke-width: 1.6; stroke-dasharray: 5 4; opacity: .75; }
+.growth-dot.estimated { fill: var(--paper); stroke: var(--signal); stroke-width: 1.6; }
+.growth-split { fill: var(--grey); opacity: .22; }
+.growth-split.weekend { opacity: .4; }
+.growth-now { stroke: var(--ink); stroke-width: 1; stroke-dasharray: 1 3; opacity: .5; }
+.growth-max { stroke: #c8102e; stroke-width: 1.2; stroke-dasharray: 6 3; opacity: .8; }
+.growth-key.estimated::before { background: repeating-linear-gradient(90deg, var(--signal) 0 5px, transparent 5px 9px); }
+.growth-key.split::before { width: 8px; height: 12px; vertical-align: -1px; background: var(--grey); opacity: .4; }
+.growth-key.max::before { background: #c8102e; }
+.weekend-card { border: var(--hair); border-left: 3px solid var(--signal); padding: 10px 12px; margin: 8px 0; }
+.weekend-card p { margin: 4px 0; }
 .care-fine { font-size: 13px; flex-wrap: wrap; }
 .care-fine a { color: inherit; }
 .care-day-head { font-family: var(--f-display); font-weight: 800; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--grey); padding: 14px 0 2px; }

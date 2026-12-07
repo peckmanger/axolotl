@@ -6,6 +6,7 @@ import { alertText, daysIn, logOf, logRow, newLog, statusOf, type CultureLine, t
 import { useAction } from '../lib/useAction'
 import { useCanWrite, useStorage } from '../storage/StorageProvider'
 import { useCultures } from './useCultures'
+import { useWorkingHours } from '../lib/workingHoursStore'
 
 // Culture care as the day's work. Today lists every line in culture and
 // spells out what each one needs; the calendar page lists the coming week.
@@ -16,6 +17,11 @@ import { useCultures } from './useCultures'
 const niceDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
 const clock = (d: Date) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 
+/** Brought forward from a day off: say from when. */
+function Moved({ day }: { day: string }) {
+  return <span className="care-moved"> · due {new Date(`${day}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'short' })}, brought forward</span>
+}
+
 /** One line of care, with the button that logs it. A split opens the line, where the dilution is worked out. */
 export function CareRow({ item, line, showName = true }: { item: CareItem; line: CultureLine; showName?: boolean }) {
   const { storage } = useStorage()
@@ -24,7 +30,7 @@ export function CareRow({ item, line, showName = true }: { item: CareItem; line:
   const done = () =>
     run(async () => {
       const lot = item.kind === 'blood' ? line.blood_lot : item.kind === 'medium' ? line.medium_lot : null
-      await storage.save('culture_log', logRow(newLog(line.id, item.kind, { lot })))
+      await storage.save('culture_log', logRow(newLog(line.id, item.kind === 'weekend' ? 'split' : item.kind, { lot })))
     })
   const label = CARE_LABELS[item.kind]
   return (
@@ -42,10 +48,11 @@ export function CareRow({ item, line, showName = true }: { item: CareItem; line:
           <span className="strong">{label}</span>
         )}
         {item.overdueSince && <span className="late"> · due since {niceDay(item.overdueSince)}</span>}
+        {item.movedFrom && <Moved day={item.movedFrom} />}
       </span>
       {canWrite &&
-        (item.kind === 'split' ? (
-          <Link className="btn sm" to={`/cultures/${line.id}?log=split`}>
+        (item.kind === 'split' || item.kind === 'weekend' ? (
+          <Link className="btn sm" to={`/cultures/${line.id}?log=${item.kind}`}>
             Log split
           </Link>
         ) : (
@@ -60,17 +67,18 @@ export function CareRow({ item, line, showName = true }: { item: CareItem; line:
 export function useCareWeek(days?: number) {
   const { lines, logs } = useCultures()
   const day = localToday()
-  const items = useMemo(() => careWeek(lines, logs, day, new Date(), days), [lines, logs, day, days])
-  return { lines, logs, items, day }
+  const hours = useWorkingHours()
+  const items = useMemo(() => careWeek(lines, logs, day, new Date(), days, hours), [lines, logs, day, days, hours])
+  return { lines, logs, items, day, hours }
 }
 
 /** The "Cultures" part of Today: every line in culture, and what each one needs today, spelled out. */
 export function TodayCultures() {
-  const { lines, logs, items, day } = useCareWeek(1)
+  const { lines, logs, items, day, hours } = useCareWeek(1)
   const active = lines.filter((l) => l.status === 'active').sort((a, b) => a.name.localeCompare(b.name))
   if (!active.length) return null
   const now = new Date()
-  const needs = (l: CultureLine) => items.some((i) => i.lineId === l.id) || expiries(l, logs, day).length > 0 || splitToday(l, logs, now, day) !== null
+  const needs = (l: CultureLine) => items.some((i) => i.lineId === l.id) || expiries(l, logs, day, hours.days).length > 0 || splitToday(l, logs, now, day) !== null
   const needy = active.filter(needs)
   const fine = active.filter((l) => !needs(l))
   return (
@@ -97,7 +105,7 @@ export function TodayCultures() {
                 <CareRow key={`${i.kind}-${i.day}`} item={i} line={l} showName={false} />
               ))}
             {split && !items.some((i) => i.lineId === l.id && i.kind === 'split') && <div className="row hint">{split}</div>}
-            {expiries(l, logs, day).map((a) => (
+            {expiries(l, logs, day, hours.days).map((a) => (
               <div className="row" key={a.kind}>
                 <span className={`tag ${a.level === 'expired' ? 'warn' : 'idle'}`}>{alertText(a)}</span>
               </div>
@@ -122,7 +130,7 @@ export function TodayCultures() {
   )
 }
 
-const expiries = (l: CultureLine, logs: CultureLog[], day: string) => statusOf(l, logs, day).alerts.filter((a) => a.kind === 'blood_expiry' || a.kind === 'medium_expiry')
+const expiries = (l: CultureLine, logs: CultureLog[], day: string, workDays?: number[]) => statusOf(l, logs, day, workDays).alerts.filter((a) => a.kind === 'blood_expiry' || a.kind === 'medium_expiry')
 
 /** A note when the split deadline falls later today: the split item itself says what to do. */
 function splitToday(l: CultureLine, logs: CultureLog[], now: Date, day: string): string | null {
@@ -176,6 +184,7 @@ export function PlannedRow({ item, line }: { item: CareItem; line: CultureLine }
       <span className={`care-dot care-${item.kind}`} aria-hidden="true" />
       <span className="grow">
         <Link to={`/cultures/${line.id}`}>{line.name}</Link> · {CARE_LABELS[item.kind]}
+        {item.movedFrom && <Moved day={item.movedFrom} />}
       </span>
     </div>
   )

@@ -45,6 +45,38 @@ export function minutesOf(hhmm: unknown, fallback: number): number {
   return h < 24 && min < 60 ? h * 60 + min : fallback
 }
 
+// ------------------------------------------------------------------ working days
+
+/** Monday to Friday, as JS getDay() numbers. What is assumed until the person sets their own. */
+export const DEFAULT_WORK_DAYS = [1, 2, 3, 4, 5]
+
+/** The day of the week of a 'YYYY-MM-DD', 0 = Sunday. */
+export function weekday(day: string): number {
+  return new Date(`${day}T12:00:00Z`).getUTCDay()
+}
+
+/**
+ * The day to do a job that falls due on `due`: that day if it is a working
+ * day, otherwise the last working day before it, so a job due on Saturday or
+ * Sunday is done on Friday. Once that working day has passed (you are looking
+ * at it on the weekend itself), the job stays on the day it is due. And if
+ * it was last done on that working day or later (the Friday's split gave it
+ * fresh medium already), it waits for the first working day after instead.
+ */
+export function workdayFor(due: string, today: string, workDays: number[] = DEFAULT_WORK_DAYS, lastDone: string | null = null): string {
+  if (!workDays.length || workDays.includes(weekday(due))) return due
+  let d = due
+  for (let i = 0; i < 7 && !workDays.includes(weekday(d)); i++) d = addDays(d, -1)
+  if (!workDays.includes(weekday(d))) return due
+  if (d < today && due >= today) return due
+  if (lastDone && d <= lastDone) {
+    let next = due
+    for (let i = 0; i < 7 && !workDays.includes(weekday(next)); i++) next = addDays(next, 1)
+    return next
+  }
+  return d
+}
+
 // ------------------------------------------------------------------ cultures
 
 export type CultureLogKind = 'count' | 'split' | 'blood' | 'medium' | 'note'
@@ -73,6 +105,8 @@ export interface CultureAlert {
   day: string
   /** due today / overdue; expiring within EXPIRY_WARN_DAYS / already expired. */
   level: 'due' | 'overdue' | 'soon' | 'expired'
+  /** Due on a day off (the weekend), so it is done today, the last working day before. */
+  early?: boolean
 }
 
 export const EXPIRY_WARN_DAYS = 3
@@ -99,39 +133,49 @@ export interface CultureDue {
  * When the next blood and medium change are due, and what needs attention
  * today. A split counts as fresh blood and medium; fresh blood counts as a
  * medium change. With no log entry yet, the schedule runs from the thaw day.
+ * Anything due on a day off is asked for on the last working day before it:
+ * blood due on Sunday shows as due on Friday.
  */
-export function cultureDue(line: CultureDueLine, logs: CultureDueLog[], today: string): CultureDue {
+export function cultureDue(line: CultureDueLine, logs: CultureDueLog[], today: string, workDays: number[] = DEFAULT_WORK_DAYS): CultureDue {
   const day = line.thawed_on ? daysBetween(line.thawed_on, today) : null
   if (line.status !== 'active') return { day, bloodDue: null, mediumDue: null, alerts: [] }
   const from = (kinds: Set<string>) => lastDay(logs, kinds) ?? line.thawed_on
   const next = (start: string | null, every: number | null) => (start && every && every > 0 ? addDays(start, Math.round(every)) : null)
-  const bloodDue = next(from(GIVES_BLOOD), line.blood_every_days)
-  const mediumDue = next(from(GIVES_MEDIUM), line.medium_every_days)
+  const bloodFrom = from(GIVES_BLOOD)
+  const mediumFrom = from(GIVES_MEDIUM)
+  const bloodDue = next(bloodFrom, line.blood_every_days)
+  const mediumDue = next(mediumFrom, line.medium_every_days)
 
   const alerts: CultureAlert[] = []
-  const due = (kind: CultureAlertKind, d: string | null) => {
-    if (d && d <= today) alerts.push({ kind, day: d, level: d < today ? 'overdue' : 'due' })
+  const planned = (d: string | null, last: string | null) => (d ? workdayFor(d, today, workDays, last) : null)
+  const due = (kind: CultureAlertKind, d: string | null, last: string | null) => {
+    const on = planned(d, last)
+    if (d && on && on <= today) alerts.push({ kind, day: d, level: d < today ? 'overdue' : 'due', ...(d > today ? { early: true } : {}) })
   }
   const expiry = (kind: CultureAlertKind, d: string | null) => {
     if (!d) return
     if (d < today) alerts.push({ kind, day: d, level: 'expired' })
     else if (daysBetween(today, d) <= EXPIRY_WARN_DAYS) alerts.push({ kind, day: d, level: 'soon' })
   }
-  due('blood_due', bloodDue)
+  due('blood_due', bloodDue, bloodFrom)
   // Fresh blood brings fresh medium, so when blood is due there is no
   // separate medium job: doing the blood settles both.
-  if (!(bloodDue && bloodDue <= today)) due('medium_due', mediumDue)
+  const bloodOn = planned(bloodDue, bloodFrom)
+  if (!(bloodOn && bloodOn <= today)) due('medium_due', mediumDue, mediumFrom)
   expiry('blood_expiry', line.blood_expires_on)
   expiry('medium_expiry', line.medium_expires_on)
   return { day, bloodDue, mediumDue, alerts }
 }
 
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+const dayName = (day: string) => DAY_NAMES[weekday(day)]
+
 export function alertText(a: CultureAlert): string {
   switch (a.kind) {
     case 'blood_due':
-      return a.level === 'overdue' ? `blood overdue since ${a.day}` : 'blood due today'
+      return a.level === 'overdue' ? `blood overdue since ${a.day}` : a.early ? `blood due ${dayName(a.day)}, give it today` : 'blood due today'
     case 'medium_due':
-      return a.level === 'overdue' ? `medium change overdue since ${a.day}` : 'medium change due today'
+      return a.level === 'overdue' ? `medium change overdue since ${a.day}` : a.early ? `medium change due ${dayName(a.day)}, do it today` : 'medium change due today'
     case 'blood_expiry':
       return a.level === 'expired' ? `blood expired ${a.day}` : `blood expires ${a.day}`
     case 'medium_expiry':

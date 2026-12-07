@@ -157,7 +157,7 @@ export function newLog(lineId: string, kind: LogKind, fields: Partial<CultureLog
 /** One line's log, oldest first, without retired entries. */
 export const logOf = (lineId: string, logs: CultureLog[]) => logs.filter((l) => l.line_id === lineId && !l.deleted_at).sort((a, b) => a.at.localeCompare(b.at))
 
-export const statusOf = (line: CultureLine, logs: CultureLog[], today: string): CultureDue => cultureDue(line, logOf(line.id, logs), today)
+export const statusOf = (line: CultureLine, logs: CultureLog[], today: string, workDays?: number[]): CultureDue => cultureDue(line, logOf(line.id, logs), today, workDays)
 
 export const daysIn = (line: CultureLine, today: string) => (line.thawed_on ? daysBetween(line.thawed_on, today) : null)
 
@@ -194,6 +194,76 @@ export function growthPer48h(curve: GrowthPoint[]): number | null {
 
 /** Past this, carrying a count forward is guesswork, so the last count is shown as it was. */
 export const PROJECT_WITHIN_HOURS = 72
+
+export interface TrackPoint {
+  at: string
+  /** %, as counted or as estimated. */
+  value: number
+  /**
+   * count: read off a smear. split-from / split-to: just before and just
+   * after a split, the drop the chart draws. now: where it is estimated to be
+   * now. ahead: where it is heading, up to its maximum or two days on.
+   */
+  kind: 'count' | 'split-from' | 'split-to' | 'now' | 'ahead'
+  /** Worked out rather than counted. */
+  estimated: boolean
+  /** A split-from / split-to of a weekend split. */
+  weekend?: boolean
+}
+
+/** How far ahead the chart carries the estimate, at most. */
+const AHEAD_HOURS = 48
+
+/**
+ * The culture's course as the chart draws it: every count, and at every
+ * split a drop from where the count had grown to (estimated at the rate
+ * measured so far) down to the count the split aimed for. After the last
+ * entry the estimate carries on to now and on towards the maximum, the same
+ * sum as projected(), so the line and the number on the page agree.
+ */
+export function growthTrack(log: CultureLog[], now: Date, max?: number | null): TrackPoint[] {
+  const out: TrackPoint[] = []
+  const counts: CultureLog[] = []
+  let last: { at: string; value: number } | null = null
+  const grow = (from: { at: string; value: number }, to: number, rate: number | null) => {
+    const h = (to - Date.parse(from.at)) / 3_600_000
+    return rate && h > 0 && h <= PROJECT_WITHIN_HOURS ? Math.min(from.value * rate ** (h / 48), 100) : from.value
+  }
+  const rateSoFar = () => growthPer48h(growthCurve([...log.filter((e) => e.kind === 'split' && counts.length && e.at <= counts[counts.length - 1].at), ...counts].sort((a, b) => a.at.localeCompare(b.at))))
+  for (const e of log) {
+    if (e.deleted_at) continue
+    if (e.kind === 'count' && e.parasitaemia !== null) {
+      counts.push(e)
+      last = { at: e.at, value: e.parasitaemia }
+      out.push({ at: e.at, value: e.parasitaemia, kind: 'count', estimated: false })
+    } else if (e.kind === 'split' && last && (e.parasitaemia || (e.split_factor && e.split_factor > 1))) {
+      const before = grow(last, Date.parse(e.at), rateSoFar())
+      const after = e.parasitaemia && e.parasitaemia < before ? e.parasitaemia : before / (e.split_factor && e.split_factor > 1 ? e.split_factor : 1)
+      const weekend = e.stage === 'weekend'
+      out.push({ at: e.at, value: before, kind: 'split-from', estimated: true, weekend }, { at: e.at, value: after, kind: 'split-to', estimated: true, weekend })
+      last = { at: e.at, value: after }
+    }
+  }
+  if (!last) return out
+  const rate = growthPer48h(growthCurve(log))
+  const lastCount = counts[counts.length - 1]
+  const fresh = lastCount && (now.getTime() - Date.parse(lastCount.at)) / 3_600_000 <= PROJECT_WITHIN_HOURS
+  if (!rate || !fresh) return out
+  const t = now.getTime()
+  if (t - Date.parse(last.at) > 3_600_000) {
+    last = { at: now.toISOString(), value: grow(last, t, rate) }
+    out.push({ ...last, kind: 'now', estimated: true })
+  }
+  if (rate > 1) {
+    let hours = AHEAD_HOURS
+    if (max && max > last.value) hours = Math.min(hours, (48 * Math.log(max / last.value)) / Math.log(rate))
+    if (hours > 0.5 && last.value < 100) {
+      const at = Date.parse(last.at) + hours * 3_600_000
+      out.push({ at: new Date(at).toISOString(), value: Math.min(last.value * rate ** (hours / 48), 100), kind: 'ahead', estimated: true })
+    }
+  }
+  return out
+}
 
 /**
  * Where the culture probably is now: the last count, carried forward at the

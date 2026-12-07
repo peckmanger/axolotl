@@ -74,7 +74,11 @@ const store: PushStore = {
     const since = new Date(Date.now() - 120 * 86_400_000).toISOString()
     const logs = await admin.from('culture_log').select('line_id, kind, at, deleted_at').eq('owner', owner).in('line_id', ids).in('kind', ['blood', 'medium', 'split']).gte('at', since).is('deleted_at', null)
     if (logs.error) throw logs.error
-    return { lines: lines.data ?? [], logs: logs.data ?? [] }
+    // Their working days, so blood due on a day off is asked for the working day before.
+    const hours = await admin.from('user_settings').select('value').eq('owner', owner).eq('key', 'working_hours').is('deleted_at', null).maybeSingle()
+    const days = (hours.data?.value as { days?: unknown } | null)?.days
+    const workDays = Array.isArray(days) ? days.filter((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6) : undefined
+    return { lines: lines.data ?? [], logs: logs.data ?? [], workDays }
   },
   async openRuns(owner) {
     const { data, error } = await admin.from('runs').select('status, started_at, deleted_at, name:protocol_snapshot->>name').eq('owner', owner).in('status', ['running', 'paused']).is('deleted_at', null)
