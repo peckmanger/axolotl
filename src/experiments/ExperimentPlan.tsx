@@ -7,6 +7,8 @@ import { isOpen } from '../domain/runs'
 import { experimentTimeline, type Layout, type Timeline } from '../domain/schedule'
 import { taskRow, toTask } from '../domain/tasks'
 import { useAction } from '../lib/useAction'
+import { useWorkingHours } from '../lib/workingHoursStore'
+import type { WorkingHours } from '../domain/workingHours'
 import { TimelineView } from '../plan/Timeline'
 import { useEvents } from '../plan/usePlan'
 import { startRun } from '../runs/startRun'
@@ -30,7 +32,7 @@ export interface ExperimentPlanData {
 }
 
 /** What the experiment's protocols add up to. The locked version when there is one, else the draft. */
-export function planData(x: Experiment, templates: Template[]): ExperimentPlanData {
+export function planData(x: Experiment, templates: Template[], hours?: WorkingHours): ExperimentPlanData {
   const protocols = experimentProtocols(x).map((templateId) => ({ templateId, template: templates.find((t) => t.templateId === templateId) ?? null }))
   const known = protocols.filter((p) => p.template)
   const versions = known.map((p) => p.template!.runnable ?? p.template!.latest)
@@ -39,6 +41,7 @@ export function planData(x: Experiment, templates: Template[]): ExperimentPlanDa
     versions.map((v) => ({ name: v.name, modules: v.modules })),
     layout,
     x.settings.startTime ?? null,
+    hours,
   )
   const equipment =
     x.settings.bookEquipment === false
@@ -49,7 +52,8 @@ export function planData(x: Experiment, templates: Template[]): ExperimentPlanDa
 
 export function useExperimentPlan(x: Experiment): ExperimentPlanData {
   const templates = useTemplateList()
-  return useMemo(() => planData(x, templates), [x, templates])
+  const hours = useWorkingHours()
+  return useMemo(() => planData(x, templates, hours), [x, templates, hours])
 }
 
 /** The protocols list: add, reorder, remove, run. */
@@ -71,6 +75,7 @@ export function ExperimentProtocols({ x, canAuthor }: { x: Experiment; canAuthor
   }
   const choices = templates.filter((t) => !t.archived && !ids.includes(t.templateId))
   const layout = x.settings.layout ?? 'sequence'
+  const hours = useWorkingHours()
 
   return (
     <section className="section" aria-labelledby="s-protocols">
@@ -197,7 +202,7 @@ export function ExperimentProtocols({ x, canAuthor }: { x: Experiment; canAuthor
       {ids.length > 1 && (
         <p className="hint">
           {layout === 'sequence'
-            ? 'Each protocol starts when the one above it ends (the next morning if that is after 18:00). Reorder with the arrows.'
+            ? `Each protocol starts when the one above it ends (the next morning if that is after ${hours.end}, the end of your working day). Reorder with the arrows.`
             : 'All protocols start together on the planned day.'}
         </p>
       )}
@@ -216,13 +221,14 @@ export function ExperimentTimeline({ x, canAuthor }: { x: Experiment; canAuthor:
   const events = useEvents()
   const tasks = useRecords('tasks').map((r) => toTask(r.data))
   const plan = useExperimentPlan(x)
+  const hours = useWorkingHours()
   const mine = events.filter((e) => e.experiment_ref === x.id && !e.deleted_at)
   const madeTasks = tasks.filter((t) => t.experiment_ref === x.id && /^(Book |Get ready for )/.test(t.title))
 
   const put = () =>
     run(async () => {
       const now = new Date().toISOString()
-      const p = planExperiment(x, plan.timeline, events, { tasks, equipment: plan.equipment, remindDaysBefore: x.settings.remindDaysBefore })
+      const p = planExperiment(x, plan.timeline, events, { tasks, equipment: plan.equipment, remindDaysBefore: x.settings.remindDaysBefore, hours })
       for (const old of p.replaces) await storage.save('calendar_events', eventRow({ ...old, deleted_at: now }))
       for (const old of p.retire) await storage.save('tasks', taskRow({ ...old, deleted_at: now }))
       for (const e of p.events) await storage.save('calendar_events', eventRow(e))
@@ -255,12 +261,13 @@ export function ExperimentTimeline({ x, canAuthor }: { x: Experiment; canAuthor:
               className="input num"
               type="time"
               value={x.settings.startTime ?? ''}
-              placeholder="10:00"
+              placeholder={hours.start}
               onChange={(e) => {
                 const { startTime: _drop, ...rest } = x.settings
                 void run(() => storage.save('experiments', experimentRow({ ...x, settings: e.target.value ? { ...rest, startTime: e.target.value } : rest })))
               }}
             />
+            {!x.settings.startTime && <p className="hint">Empty: {hours.start}, when your working day starts.</p>}
           </div>
         </div>
       )}

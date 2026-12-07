@@ -64,12 +64,13 @@ function atClock(base: Date, days: number, hhmm: string): Date {
  * (with when the next one starts), or the end of the protocol.
  *
  * The next day starts at a #Time written in its first step (or one written
- * the day before as "+1d 09:00"), else 10:00, on
+ * the day before as "+1d 09:00"), else the start of the working day
+ * (10:00 unless Settings → Working hours says otherwise), on
  * the day the markers say (Day 1 → Day 3 is two days later). An incubation in
  * the day's last step can push that later: 24 h at 37 °C started at 15:00
  * means carrying on at 15:00 tomorrow.
  */
-export function pauseAfter(modules: Module[], i: number, now: Date = new Date()): Pause | null {
+export function pauseAfter(modules: Module[], i: number, now: Date = new Date(), defaultStart: string = DEFAULT_START): Pause | null {
   const steps = flowSteps(modules)
   const cur = steps[i]
   if (!cur) return null
@@ -84,7 +85,7 @@ export function pauseAfter(modules: Module[], i: number, now: Date = new Date())
     .flatMap((s) => s.modules.flatMap(textOf).flatMap(timeTokens))
     .filter((t) => t.dayOffset > 0 && (t.dayOffset === gap || cur.dayNo === null || next.dayNo === null))
   const written = next.modules.flatMap(textOf).flatMap(timeTokens).find((t) => t.dayOffset === 0) ?? ahead[ahead.length - 1]
-  const planned = atClock(now, gap, written?.hhmm ?? DEFAULT_START)
+  const planned = atClock(now, gap, written?.hhmm ?? defaultStart)
   const afterWait = roundUp(new Date(now.getTime() + wait * 1000))
   const useWait = wait > 0 && afterWait > planned
   return {
