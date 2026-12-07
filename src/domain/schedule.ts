@@ -83,8 +83,10 @@ interface IncubationLike {
 const incubation = (m: { type: string }): IncubationLike | null => (m.type === 'incubation' ? (m as unknown as IncubationLike) : null)
 
 export interface StepCost {
-  /** Hands-on time: the estimate, or the timers if they add up to more. */
+  /** Hands-on time: what was written as the step's estimate. Timers are not in it. */
   active: number
+  /** Timers in the step: on the clock after the hands-on part, but nobody is busy. */
+  timer: number
   /** Waiting after it: incubations. */
   wait: number
   /** What the waiting is, for the timeline ("37 °C · Incubator 2"). */
@@ -98,6 +100,12 @@ export const moduleEstimate = (m: Module): number | null => {
   return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null
 }
 
+/** How far the step is moved from its natural start (see Base.shiftMinutes). */
+export const stepShift = (modules: Module[]): number => {
+  const v = (modules[0] as { shiftMinutes?: unknown } | undefined)?.shiftMinutes
+  return typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : 0
+}
+
 export function stepCost(modules: Module[]): StepCost {
   let manual = 0
   let hasManual = false
@@ -107,7 +115,7 @@ export function stepCost(modules: Module[]): StepCost {
   for (const m of modules) {
     const e = moduleEstimate(m)
     if (e !== null) (manual += e), (hasManual = true)
-    if (m.type === 'timer') timers += m.seconds / 60
+    if (m.type === 'timer') timers += Math.max(0, Number(m.seconds) || 0) / 60
     const inc = incubation(m)
     if (inc) {
       wait += Math.max(0, Number(inc.seconds) || 0) / 60
@@ -116,11 +124,47 @@ export function stepCost(modules: Module[]): StepCost {
     }
   }
   return {
-    active: Math.round(Math.max(manual, timers)),
+    active: Math.round(manual),
+    timer: Math.round(timers),
     wait: Math.round(wait),
     waitLabel: waits.join(', '),
     known: hasManual || timers > 0 || wait > 0,
   }
+}
+
+/** The protocol's own start for its first day, set in the builder ("Starts at"). */
+export function protocolStart(modules: Module[]): string | null {
+  const first = modules[0]
+  if (!first) return null
+  if (first.type === 'day') return toMinutes(first.start) !== null ? first.start!.padStart(5, '0') : null
+  const v = (first as { dayStart?: unknown }).dayStart
+  return typeof v === 'string' && toMinutes(v) !== null ? v.padStart(5, '0') : null
+}
+
+/**
+ * Sets (or clears, with null) when the protocol's first day starts: on the
+ * first day marker when the protocol opens with one, else on its first module.
+ * Any stray copy further down (a moved step took it along) is dropped.
+ */
+export function setProtocolStart(modules: Module[], hhmm: string | null): Module[] {
+  return modules.map((m, i) => {
+    const copy = { ...m } as Module
+    delete copy.dayStart
+    if (i !== 0) return copy
+    if (copy.type === 'day') {
+      if (hhmm) copy.start = hhmm
+      else delete copy.start
+    } else if (hhmm) copy.dayStart = hhmm
+    return copy
+  })
+}
+
+/** Keeps the protocol start on the first module after steps were moved around. */
+export function keepProtocolStart(modules: Module[]): Module[] {
+  const stray = modules.findIndex((m, i) => i > 0 && (m as { dayStart?: unknown }).dayStart !== undefined)
+  if (stray < 0) return modules
+  const hhmm = protocolStart(modules) ?? (modules[stray].dayStart as string)
+  return setProtocolStart(modules, hhmm)
 }
 
 /** A `{{Time 09:00}}` (or `#Time 09:00`) at the start of a day sets that day's start. */
@@ -136,7 +180,8 @@ export function timeToken(modules: Module[]): string | null {
 // ------------------------------------------------------------------ timeline
 
 export interface TimelineItem {
-  kind: 'step' | 'wait'
+  /** Hands-on work, a running timer, or an incubation. */
+  kind: 'step' | 'timer' | 'wait'
   /** Step number within its protocol, counting from 1. */
   step: number
   stepKey: string
@@ -148,6 +193,11 @@ export interface TimelineItem {
   protocol: number
   /** Index into Timeline.days. */
   day: number
+  /** Where the step would start if it had not been moved, and how far it was (steps only). */
+  natural?: number
+  shift?: number
+  /** Earliest the step may be moved to: the start of the step before it, or of its day. */
+  floor?: number
 }
 
 export interface TimelineDay {
@@ -199,17 +249,21 @@ export function protocolTimeline(p: ProtocolInput, at: number, index = 0, defaul
 
   const items: TimelineItem[] = []
   const days: TimelineDay[] = []
+  // `cursor` is when everything so far is done (the next step's natural
+  // start); `lastStart` stops a moved step from jumping ahead of the one before.
   let cursor = at
+  let lastStart = at
   let step = 0
   let unknown = 0
 
   const openDay = (label: string, dayNo: number, startTime: number | null, first: boolean) => {
     const earliest = (baseDay + dayNo - baseNo) * DAY + (startTime ?? fallback)
     cursor = Math.max(first ? at : cursor, earliest)
+    lastStart = cursor
     days.push({ protocol: index, protocolName: p.name, label, dayNo, start: cursor, workEnd: cursor, end: cursor })
   }
 
-  if (!firstIsMarker) openDay('', implicit, toMinutes(timeToken(firstStepModules(groups, 0))), true)
+  if (!firstIsMarker) openDay('', implicit, toMinutes(protocolStart(p.modules) ?? timeToken(firstStepModules(groups, 0))), true)
 
   groups.forEach((g, gi) => {
     const first = g.modules[0]
@@ -223,19 +277,35 @@ export function protocolTimeline(p: ProtocolInput, at: number, index = 0, defaul
     if (!cost.known) unknown++
     const d = days.length - 1
     const label = stepLabel(g.modules)
-    items.push({ kind: 'step', step, stepKey: stepKey(first), label, start: cursor, minutes: cost.active, known: cost.known, protocol: index, day: d })
-    cursor += cost.active
-    days[d].workEnd = cursor
-    if (cost.wait) {
-      items.push({ kind: 'wait', step, stepKey: stepKey(first), label: cost.waitLabel, start: cursor, minutes: cost.wait, known: true, protocol: index, day: d })
-      cursor += cost.wait
+    const key = stepKey(first)
+    const floor = Math.max(days[d].start, lastStart)
+    const natural = cursor
+    const start = Math.max(floor, natural + stepShift(g.modules))
+    const base = { step, stepKey: key, protocol: index, day: d }
+    items.push({ ...base, kind: 'step', label, start, minutes: cost.active, known: cost.known, natural, shift: start - natural, floor })
+    let t = start + cost.active
+    if (cost.timer) {
+      items.push({ ...base, kind: 'timer', label: timerLabel(g.modules), start: t, minutes: cost.timer, known: true })
+      t += cost.timer
     }
-    days[d].end = cursor
+    days[d].workEnd = Math.max(days[d].workEnd, t)
+    if (cost.wait) {
+      items.push({ ...base, kind: 'wait', label: cost.waitLabel, start: t, minutes: cost.wait, known: true })
+      t += cost.wait
+    }
+    lastStart = start
+    cursor = Math.max(cursor, t)
+    days[d].end = Math.max(days[d].end, t)
   })
 
   // A day that only waits (or is empty) still ends where its clock ends.
   for (const d of days) d.end = Math.max(d.end, d.workEnd)
   return { items, days, start: days[0]?.start ?? at, end: cursor, unknown }
+}
+
+function timerLabel(modules: Module[]): string {
+  const names = modules.flatMap((m) => (m.type === 'timer' ? [m.label?.trim() || 'Timer'] : []))
+  return names.join(', ') || 'Timer'
 }
 
 function stepLabel(modules: Module[]): string {
@@ -275,7 +345,9 @@ export function experimentTimeline(protocols: ProtocolInput[], layout: Layout = 
   // The working day from Settings, when the caller has it; else 10:00 to 18:00.
   const dayStart = toMinutes(hours?.start) !== null ? hours!.start : DEFAULT_START
   const late = toMinutes(hours?.end) !== null ? hours!.end : LATE
-  const start = toMinutes(startTime) ?? toMinutes(dayStart)!
+  // Without a start time of its own, the experiment starts when its first
+  // protocol says (its "Starts at", else the working day's start), so begin at midnight.
+  const start = toMinutes(startTime) ?? 0
   const out: Timeline = { items: [], days: [], start, end: start, unknown: 0 }
   let at = start
   protocols.forEach((p, i) => {
@@ -299,5 +371,95 @@ export function nextStart(end: number, defaultStart = DEFAULT_START, late = LATE
   return end
 }
 
-/** Total hands-on time, all protocols and days. */
-export const workMinutes = (t: Timeline) => t.items.filter((i) => i.kind === 'step').reduce((s, i) => s + i.minutes, 0)
+/** Merges [start, end) intervals and adds up how long they cover. */
+function covered(spans: [number, number][]): number {
+  const sorted = spans.filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0])
+  let total = 0
+  let from = -Infinity
+  let to = -Infinity
+  for (const [a, b] of sorted) {
+    if (a > to) {
+      if (to > from) total += to - from
+      ;[from, to] = [a, b]
+    } else to = Math.max(to, b)
+  }
+  if (to > from) total += to - from
+  return total
+}
+
+/**
+ * Total hands-on time, all protocols and days. Timers and incubations are not
+ * in it, and two steps worked side by side count once for the time they share.
+ */
+export const workMinutes = (t: Timeline) => covered(t.items.filter((i) => i.kind === 'step').map((i) => [i.start, i.start + i.minutes]))
+
+/** Time spent on timers and incubations while nothing is being done by hand. */
+export const waitMinutes = (t: Timeline) => {
+  const all = covered(t.items.map((i) => [i.start, i.start + i.minutes]))
+  return Math.max(0, all - workMinutes(t))
+}
+
+// ------------------------------------------------------------------ lunch
+
+export const LUNCH_FROM = '11:00'
+export const LUNCH_TO = '14:00'
+export const LUNCH_MIN = 30
+const LUNCH_MAX = 60
+
+export interface Lunch {
+  /** Day index (0 = the first day). */
+  day: number
+  /** The suggested break, or null when there is no 30 min gap for one. */
+  start: number | null
+  minutes: number
+  /** True when the break sits in a timer or an incubation, rather than after the work. */
+  during: boolean
+}
+
+/**
+ * A lunch break for every day whose hands-on work reaches into 11:00–14:00:
+ * the best gap of at least 30 minutes in that window with nothing to do by
+ * hand. A gap during a timer or incubation is preferred; the first one wins
+ * among equals. Days that are done before 11:00 or start after 14:00 need none.
+ */
+export function lunchBreaks(t: Timeline, from = LUNCH_FROM, to = LUNCH_TO, min = LUNCH_MIN): Lunch[] {
+  const lo = toMinutes(from) ?? 660
+  const hi = toMinutes(to) ?? 840
+  const out: Lunch[] = []
+  const dayNos = [...new Set(t.items.filter((i) => i.kind === 'step').map((i) => dayIndex(i.start)))].sort((a, b) => a - b)
+  for (const d of dayNos) {
+    const midnight = d * DAY
+    const steps = t.items.filter((i) => i.kind === 'step' && i.minutes > 0 && dayIndex(i.start) === d).map((i) => [i.start - midnight, i.start - midnight + i.minutes] as [number, number])
+    const waits = t.items.filter((i) => i.kind !== 'step' && i.minutes > 0 && i.start < midnight + DAY && i.start + i.minutes > midnight).map((i) => [i.start - midnight, i.start - midnight + i.minutes] as [number, number])
+    if (!steps.length) continue
+    const first = Math.min(...steps.map((s) => s[0]))
+    const last = Math.max(...steps.map((s) => s[1]))
+    if (last <= lo || first >= hi) continue
+    // Free stretches of the window: everything not covered by hands-on work.
+    const gaps: [number, number][] = []
+    let at = lo
+    for (const [a, b] of [...steps].sort((x, y) => x[0] - y[0])) {
+      if (b <= at) continue
+      if (a > at) gaps.push([at, Math.min(a, hi)])
+      at = Math.max(at, b)
+      if (at >= hi) break
+    }
+    if (at < hi) gaps.push([at, hi])
+    let best: Lunch | null = null
+    let bestScore = -1
+    for (const [a, b] of gaps) {
+      if (b - a < min) continue
+      // Prefer the part of the gap that is spent waiting anyway.
+      const inWait = waits.map(([x, y]) => [Math.max(a, x), Math.min(b, y)] as [number, number]).filter(([x, y]) => y - x >= min)
+      const pick = inWait.sort((x, y) => y[1] - y[0] - (x[1] - x[0]))[0]
+      const [s, e] = pick ?? [a, b]
+      const score = (pick ? 10_000 : 0) + Math.min(e - s, LUNCH_MAX)
+      if (score > bestScore) {
+        bestScore = score
+        best = { day: d, start: midnight + s, minutes: Math.min(e - s, LUNCH_MAX), during: !!pick }
+      }
+    }
+    out.push(best ?? { day: d, start: null, minutes: 0, during: false })
+  }
+  return out
+}
