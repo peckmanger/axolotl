@@ -167,3 +167,21 @@ describe('one experiment, whole', () => {
     expect(md).toContain('Nothing written yet.')
   })
 })
+
+describe('Markdown table cells', () => {
+  const table = (cells: string[]) =>
+    toMarkdown({ title: 'T', meta: [], blocks: [{ kind: 'table', columns: ['A', 'B'], rows: [cells] }] })
+
+  it('escapes backslashes before pipes, so a trailing backslash cannot split the row', () => {
+    const md = table(['C:\\data\\', 'x|y'])
+    expect(md).toContain('| C:\\\\data\\\\ | x\\|y |')
+  })
+
+  it('keeps a backslash already in front of a pipe as text', () => {
+    expect(table(['a\\|b', ''])).toContain('| a\\\\\\|b |  |')
+  })
+
+  it('folds line breaks, Windows ones included, into spaces', () => {
+    expect(table(['one\r\ntwo', 'three\nfour'])).toContain('| one two | three four |')
+  })
+})
