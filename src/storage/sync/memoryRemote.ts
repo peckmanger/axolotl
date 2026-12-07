@@ -1,3 +1,4 @@
+import { signedChangeRefusal } from '../../domain/signing'
 import type { Kind, Row } from '../kinds'
 import { RemoteError, type RemoteStore, type ServerRow, type SyncPosition } from './remote'
 
@@ -38,6 +39,10 @@ export class MemoryRemote implements RemoteStore {
       }
     }
     if (kind === 'run_entries') throw new RemoteError('run entries are append-only', false)
+    if (old && kind === 'experiments') {
+      const refused = signedChangeRefusal(old, row)
+      if (refused) throw new RemoteError(refused, false)
+    }
     const now = this.tick()
     const saved: ServerRow = { ...old, ...row, created_at: old?.created_at ?? now, updated_at: now }
     t.set(row.id, saved)
@@ -63,6 +68,26 @@ export class MemoryRemote implements RemoteStore {
     // The server only lets a project, an experiment or a protocol version go for good.
     if (kind !== 'projects' && kind !== 'experiments' && kind !== 'protocol_versions') throw new RemoteError(`${kind} cannot be deleted`, false)
     this.table(kind).delete(id)
+  }
+
+  /** Kinds the Postgres schema lets the owner delete (see the offload migration). */
+  static readonly DELETABLE: Kind[] = ['projects', 'experiments', 'protocol_versions', 'runs', 'run_entries', 'tasks', 'calendar_events', 'notes', 'culture_lines', 'culture_log', 'attachments']
+
+  async purgeMany(kind: Kind, ids: string[]): Promise<void> {
+    this.check()
+    if (!MemoryRemote.DELETABLE.includes(kind)) throw new RemoteError(`${kind} cannot be deleted`, false)
+    if (kind === 'runs' || kind === 'run_entries') {
+      for (const id of ids) {
+        const run = kind === 'runs' ? this.table('runs').get(id) : this.table('runs').get(String(this.table('run_entries').get(id)?.run_id))
+        if (run && run.status !== 'finished' && run.status !== 'abandoned') throw new RemoteError('only a closed run can leave the cloud', false)
+      }
+    }
+    for (const id of ids) this.table(kind).delete(id)
+  }
+
+  async listIds(kind: Kind): Promise<string[]> {
+    this.check()
+    return [...this.table(kind).keys()].sort()
   }
 
   async changesSince(kind: Kind, after: SyncPosition | null, limit: number): Promise<ServerRow[]> {

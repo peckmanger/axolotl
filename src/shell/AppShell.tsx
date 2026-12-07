@@ -17,6 +17,8 @@ import { Renumber } from '../projects/Renumber'
 import { CultureReminders } from '../cultures/CultureReminders'
 import { ScrollTop } from './ScrollTop'
 import { NavIcon, type IconName } from './NavIcons'
+import { phoneEntries, sidebarEntries, useNavPrefs } from './navPrefs'
+import { WorkingHoursSync } from '../lib/workingHoursStore'
 
 export const NAV: { to: string; label: string; short: string; icon: IconName; phone?: boolean }[] = [
   { to: '/', label: 'Today', short: 'Today', icon: 'today', phone: true },
@@ -99,13 +101,14 @@ function PhoneBar() {
   const { storage, folder } = useStorage()
   const [more, setMore] = useState(false)
   const needsFolder = storage.role === 'master' && folder.state !== 'ready'
-  const rest = NAV.filter((n) => !n.phone)
+  // What is on the bar and what is under More are yours to choose (Settings → Sidebar).
+  const { bar, more: rest } = phoneEntries(NAV, useNavPrefs())
   return (
     <>
       {more && (
         <>
-          <div className="sheet-scrim" onClick={() => setMore(false)} aria-hidden="true" />
-          <div className="sheet" role="dialog" aria-label="More">
+          <div className="more-scrim" onClick={() => setMore(false)} aria-hidden="true" />
+          <div className="more-sheet" role="dialog" aria-label="More">
             {rest.map((n) => (
               <NavLink key={n.to} to={n.to} onClick={() => setMore(false)}>
                 <NavIcon name={n.icon} />
@@ -120,7 +123,7 @@ function PhoneBar() {
         </>
       )}
       <nav className="tabbar" aria-label="Main navigation">
-        {NAV.filter((n) => n.phone).map((n) => (
+        {bar.map((n) => (
           <NavLink key={n.to} to={n.to} end={n.to === '/'} aria-label={n.label} title={n.label}>
             <NavIcon name={n.icon} />
             <small>{n.short}</small>
@@ -138,6 +141,7 @@ function PhoneBar() {
 
 export function AppShell() {
   const { storage, folder } = useStorage()
+  const nav = sidebarEntries(NAV, useNavPrefs())
   const [update, setUpdate] = useState(false)
   useEffect(() => onUpdate(setUpdate), [])
   // Things that stick to the top of the page (the calculator's result, the
@@ -158,7 +162,7 @@ export function AppShell() {
           {APP_NAME}
         </div>
         <nav className="nav">
-          {NAV.map((n) => (
+          {nav.map((n) => (
             <NavLink key={n.to} to={n.to} end={n.to === '/'}>
               {n.label}
             </NavLink>
@@ -204,6 +208,7 @@ export function AppShell() {
       </div>
       <PhoneBar />
       <ContextMenu />
+      <WorkingHoursSync />
     </div>
   )
 }

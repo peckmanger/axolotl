@@ -18,6 +18,10 @@ export interface RemoteStore {
   changesSince(kind: Kind, after: SyncPosition | null, limit: number): Promise<ServerRow[]>
   /** Removes a row for good. Only a deliberate purge uses this. */
   purge(kind: Kind, id: string): Promise<void>
+  /** Removes rows from the cloud only, because the Mac folder keeps them (offloading). */
+  purgeMany(kind: Kind, ids: string[]): Promise<void>
+  /** Every id the server holds for this kind. The phone uses it to drop what the cloud gave up. */
+  listIds(kind: Kind): Promise<string[]>
 }
 
 export class RemoteError extends Error {
@@ -57,6 +61,25 @@ export function createSupabaseRemote(supabase: SupabaseClient): RemoteStore {
     async purge(kind, id) {
       const { error, status } = await supabase.from(kind).delete().eq('id', id)
       if (error) throw toRemoteError(error, status)
+    },
+
+    async purgeMany(kind, ids) {
+      for (let i = 0; i < ids.length; i += 100) {
+        const { error, status } = await supabase.from(kind).delete().in('id', ids.slice(i, i + 100))
+        if (error) throw toRemoteError(error, status)
+      }
+    },
+
+    async listIds(kind) {
+      const out: string[] = []
+      const PAGE = 1000
+      for (let from = 0; ; from += PAGE) {
+        const { data, error, status } = await supabase.from(kind).select('id').order('id').range(from, from + PAGE - 1)
+        if (error) throw toRemoteError(error, status)
+        const rows = (data ?? []) as { id: string }[]
+        out.push(...rows.map((r) => r.id))
+        if (rows.length < PAGE) return out
+      }
     },
 
     async insert(kind, row) {

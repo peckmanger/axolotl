@@ -1,5 +1,5 @@
 import type { LocalCache, LocalRecord } from '../cache'
-import { KINDS, type Kind } from '../kinds'
+import { CLOUD_KINDS, KINDS, inCloud, type Kind } from '../kinds'
 import { RemoteError, type RemoteStore, type SyncPosition } from './remote'
 
 export interface SyncStatus {
@@ -111,9 +111,35 @@ export class SyncEngine {
     }
   }
 
+  /**
+   * The phone's side of offloading: drops what the cloud no longer holds
+   * (offloaded or purged on the Mac), and anything that never goes to the
+   * cloud at all. A record with a change still queued is kept. Returns how
+   * many records were dropped. Network trouble just means "not this time".
+   */
+  async reconcile(): Promise<number> {
+    let dropped = 0
+    try {
+      for (const kind of KINDS) {
+        const local = await this.cache.list(kind, { includeDeleted: true })
+        if (!local.length) continue
+        const held = inCloud(kind) ? new Set(await this.remote.listIds(kind)) : new Set<string>()
+        for (const r of local) {
+          if (r.dirty || held.has(r.id)) continue
+          if (inCloud(kind) && !r.serverUpdatedAt) continue
+          await this.cache.purge(kind, r.id)
+          dropped++
+        }
+      }
+    } catch (e) {
+      if (!(e instanceof RemoteError) || !e.retryable) throw e
+    }
+    return dropped
+  }
+
   private async pull(): Promise<LocalRecord[]> {
     const changed: LocalRecord[] = []
-    for (const kind of this.opts.kinds ?? KINDS) {
+    for (const kind of this.opts.kinds ?? CLOUD_KINDS) {
       const key = `cursor:${kind}`
       const saved = (await this.cache.getMeta<string>(key)) ?? null
       // First page starts a little before the saved cursor; later pages use the exact keyset.

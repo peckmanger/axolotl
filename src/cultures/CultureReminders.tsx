@@ -3,6 +3,7 @@ import { eventRow, toEvent } from '../domain/calendar'
 import { sameReminder, splitEventId, splitReminderEvent } from '../domain/cultureCare'
 import { logOf, toLine, toLog } from '../domain/cultures'
 import { useCanWrite, useRecords, useStorage } from '../storage/StorageProvider'
+import { useWorkingHours } from '../lib/workingHoursStore'
 
 // Keeps each culture's split reminder on the calendar in step with its
 // counts: set three hours before it reaches its maximum, moved when a count
@@ -23,6 +24,7 @@ export function CultureReminders() {
   const eventRecords = useRecords('calendar_events', { includeDeleted: true })
   const writing = useRef(new Set<string>())
   const tick = useTick(RECHECK_MS)
+  const hours = useWorkingHours()
 
   const lines = useMemo(() => lineRecords.map((r) => toLine(r.data)), [lineRecords])
   const logs = useMemo(() => logRecords.map((r) => toLog(r.data)).filter((l) => !l.deleted_at), [logRecords])
@@ -35,7 +37,7 @@ export function CultureReminders() {
       const id = splitEventId(line.id)
       if (writing.current.has(id)) continue
       const have = events.get(id)
-      const want = line.deleted_at ? null : splitReminderEvent(line, logOf(line.id, logs), now)
+      const want = line.deleted_at ? null : splitReminderEvent(line, logOf(line.id, logs), now, hours)
       let next = null
       if (want && !(have && sameReminder(have, want))) next = want
       else if (!want && have && !have.deleted_at) next = { ...have, deleted_at: now.toISOString() }
@@ -46,7 +48,7 @@ export function CultureReminders() {
         .catch(() => undefined)
         .finally(() => writing.current.delete(id))
     }
-  }, [canWrite, lines, logs, eventRecords, storage, tick])
+  }, [canWrite, lines, logs, eventRecords, storage, tick, hours])
 
   return null
 }

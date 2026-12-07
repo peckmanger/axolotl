@@ -8,7 +8,9 @@ import { NotificationSettings } from '../notify/NotificationSettings'
 import { PushServerSetup } from '../notify/PushServerSetup'
 import { EditorSettings } from './EditorSettings'
 import { EnzymeSettings } from './EnzymeSettings'
+import { NavSettings } from './NavSettings'
 import { SequenceArchive } from './SequenceArchive'
+import { WorkingHoursSettings } from './WorkingHoursSettings'
 
 // The parts of Settings, in the order the side list shows them. A new part is
 // one entry here: an id (it is the address, /settings/<id>), a name, one line
@@ -23,6 +25,8 @@ export interface SettingsSection {
 
 export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'appearance', label: 'Appearance', blurb: 'Theme and how numbers are written', render: () => <Appearance /> },
+  { id: 'sidebar', label: 'Sidebar', blurb: 'Which places show, their order, the phone bar', render: () => <NavSettings /> },
+  { id: 'hours', label: 'Working hours', blurb: 'When you are in the lab, for planning', render: () => <WorkingHoursSettings /> },
   { id: 'storage', label: 'Storage', blurb: 'The lab book folder and sync', render: () => <StorageSettings /> },
   {
     id: 'notifications',

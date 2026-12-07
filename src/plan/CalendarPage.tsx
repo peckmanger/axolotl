@@ -28,10 +28,24 @@ import { Tabs } from '../shell/SidePanel'
 import { useCanWrite, useStorage } from '../storage/StorageProvider'
 import { EventEditor } from './EventEditor'
 import { useEvents, useTasks } from './usePlan'
+import { useWorkingHours } from '../lib/workingHoursStore'
+import { endMinutes, isWorkDay, startMinutes } from '../domain/workTime'
+import type { WorkingHours } from '../domain/workingHours'
 
 // The calendar: a month to see what is coming, and a week or a day as an hour
 // grid, where an entry sits at its time and is as tall as it is long. To-dos
-// due that day sit in the strip above the hours, with the all-day entries.
+// are off unless you switch them on (per device); then the open ones due that
+// day sit in the strip above the hours, with the all-day entries. Ticked-off
+// to-dos are never shown here. Outside your working hours the grid is shaded.
+
+const TODOS_KEY = 'axolotl:calendar-todos'
+const readShowTodos = () => {
+  try {
+    return localStorage.getItem(TODOS_KEY) === '1'
+  } catch {
+    return false
+  }
+}
 
 type View = 'month' | 'week' | 'day'
 const VIEWS: { id: View; label: string }[] = [
@@ -42,8 +56,6 @@ const VIEWS: { id: View; label: string }[] = [
 
 /** Pixels per hour in the week and day grids. */
 const HOUR = 48
-/** Where the grid is scrolled to when it opens, unless something starts earlier. */
-const MORNING = 7
 
 const niceDay = (day: string) => dateOf(day).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
 const niceLongDay = (day: string) => dateOf(day).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
@@ -68,8 +80,19 @@ export function CalendarPage() {
   }
   const [editing, setEditing] = useState<CalendarEvent | null>(null)
   const events = useEvents().filter((e) => !e.deleted_at)
-  const tasks = useTasks().filter((t) => !t.deleted_at)
+  const [showTodos, setShowTodosState] = useState(readShowTodos)
+  const setShowTodos = (on: boolean) => {
+    setShowTodosState(on)
+    try {
+      localStorage.setItem(TODOS_KEY, on ? '1' : '0')
+    } catch {
+      // private window: for this visit only
+    }
+  }
+  const allTasks = useTasks()
+  const tasks = showTodos ? allTasks.filter((t) => !t.deleted_at && !t.done) : []
   const projects = useProjects().live
+  const hours = useWorkingHours()
 
   const save = (e: CalendarEvent) =>
     run(async () => {
@@ -98,7 +121,7 @@ export function CalendarPage() {
         actions={
           canWrite ? (
             <span className="actions tight" style={{ paddingTop: 0 }}>
-              <button className="btn primary" onClick={() => create(day, view === 'month' ? null : '10:00')}>
+              <button className="btn primary" onClick={() => create(day, view === 'month' ? null : hours.start)}>
                 New entry
               </button>
             </span>
@@ -119,6 +142,9 @@ export function CalendarPage() {
           <button className="btn sm" onClick={() => go({ day: today() })}>
             Today
           </button>
+          <label className="checkline cal-todos">
+            <input type="checkbox" checked={showTodos} onChange={(e) => setShowTodos(e.target.checked)} /> To-dos
+          </label>
         </div>
 
         {view === 'month' ? (
@@ -129,6 +155,7 @@ export function CalendarPage() {
             events={events}
             tasks={tasks}
             projects={projects}
+            hours={hours}
             canAuthor={canWrite}
             busy={busy}
             onOpen={open}
@@ -139,7 +166,7 @@ export function CalendarPage() {
           />
         )}
         <p className="hint" style={{ paddingTop: 12 }}>
-          To-dos live under <Link to="/todos">To-dos</Link>; the ones due on a day also show at the top of it here.
+          To-dos live under <Link to="/todos">To-dos</Link>. Tick “To-dos” above to see the open ones on the days they are due.
         </p>
       </div>
 
@@ -231,6 +258,7 @@ function HourGrid({
   events,
   tasks,
   projects,
+  hours,
   canAuthor,
   busy,
   onOpen,
@@ -243,6 +271,7 @@ function HourGrid({
   events: CalendarEvent[]
   tasks: Task[]
   projects: ProjectLite[]
+  hours: WorkingHours
   canAuthor: boolean
   busy: boolean
   onOpen: (e: CalendarEvent) => void
@@ -254,12 +283,15 @@ function HourGrid({
   const scroller = useRef<HTMLDivElement>(null)
   const now = today()
   const perDay = days.map((d) => ({ day: d, list: eventsOn(events, d) }))
-  const earliest = Math.min(MORNING * 60, ...perDay.flatMap((x) => layoutDay(x.list).map((p) => p.start)))
+  const earliest = Math.min(Math.max(0, startMinutes(hours) - 60), ...perDay.flatMap((x) => layoutDay(x.list).map((p) => p.start)))
   const key = days.join()
 
-  // Open at the morning (or the first entry, if that is earlier), not at midnight.
+  // Open an hour before your working day starts (or at the first entry, if that is earlier), not at midnight.
   useLayoutEffect(() => {
-    if (scroller.current) scroller.current.scrollTop = Math.max(0, (Math.floor(earliest / 60) - 0.25) * HOUR)
+    // On a phone the week grid scrolls as a whole (see .hg in app.css), so set both.
+    const top = Math.max(0, (Math.floor(earliest / 60) - 0.25) * HOUR)
+    if (scroller.current) scroller.current.scrollTop = top
+    if (scroller.current?.parentElement) scroller.current.parentElement.scrollTop = top
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
 
@@ -322,6 +354,15 @@ function HourGrid({
                 onCreate(day, clock(m))
               }}
             >
+              {/* Outside working hours, shaded; a day off is shaded all day. Clicks go through. */}
+              {isWorkDay(day, hours) ? (
+                <>
+                  <div className="hg-off" style={{ top: 0, height: (startMinutes(hours) / 60) * HOUR }} aria-hidden="true" />
+                  <div className="hg-off" style={{ top: (endMinutes(hours) / 60) * HOUR, bottom: 0 }} aria-hidden="true" />
+                </>
+              ) : (
+                <div className="hg-off" style={{ top: 0, bottom: 0 }} aria-hidden="true" />
+              )}
               {layoutDay(list).map((p) => (
                 <div
                   key={p.event.id}

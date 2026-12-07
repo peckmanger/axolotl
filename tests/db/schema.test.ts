@@ -71,26 +71,35 @@ describe('row level security', () => {
     const res = await q(`select table_name, privilege_type from information_schema.role_table_grants
       where grantee in ('anon', 'authenticated') and table_schema = 'public'
         and privilege_type not in ('SELECT', 'INSERT', 'UPDATE')`)
-    // Five deliberate deletes, all RLS-scoped to your own rows at aal2:
+    // Deliberate deletes only, all RLS-scoped to your own rows at aal2:
     // replacing your own recovery codes, purging a project created in error
     // together with its experiments, deleting an archived protocol for good,
-    // and removing a device from the list of devices that get notifications,
-    // which is not a record of work. Nothing else, and never on runs or run
-    // entries, which are the lab book.
+    // removing a device from the notification list, and taking quiet records
+    // out of the cloud once the Mac folder holds them (offloading). Runs and
+    // their entries can only leave once the run is closed (tested below).
     expect(new Set(res.rows.map((r) => `${r.table_name}:${r.privilege_type}`))).toEqual(
-      new Set(['mfa_recovery_codes:DELETE', 'projects:DELETE', 'experiments:DELETE', 'protocol_versions:DELETE', 'devices:DELETE']),
+      new Set([
+        'mfa_recovery_codes:DELETE',
+        'projects:DELETE',
+        'experiments:DELETE',
+        'protocol_versions:DELETE',
+        'devices:DELETE',
+        ...['tasks', 'calendar_events', 'notes', 'culture_lines', 'culture_log', 'attachments', 'runs', 'run_entries'].map((t) => `${t}:DELETE`),
+      ]),
     )
   })
 
-  it('notes are private, need two factors, and cannot be hard-deleted', async () => {
+  it('notes are private, need two factors, and only their owner can take one out of the cloud', async () => {
     const mine = crypto.randomUUID()
     await as(db, A2, () => q(`insert into notes (id, title, tags) values ($1, 'Gel ran short', '{gel}')`, [mine]))
     expect((await as(db, B2, () => q('select title from notes'))).rows).toEqual([])
     await expect(as(db, { user: USER_A, aal: 'aal1' }, () => q(`insert into notes (id, title) values ($1, 'x')`, [crypto.randomUUID()]))).rejects.toThrow(/row-level security/)
-    await expect(as(db, A2, () => q(`delete from notes where id = $1`, [mine]))).rejects.toThrow(/permission denied/)
     // Retiring one is an update, which is how every other kind is deleted too.
     const retired = await as(db, A2, () => q(`update notes set deleted_at = now() where id = $1`, [mine]))
     expect(retired.affectedRows).toBe(1)
+    // Offloading removes the row from the cloud; nobody else can.
+    expect((await as(db, B2, () => q(`delete from notes where id = $1`, [mine]))).affectedRows).toBe(0)
+    expect((await as(db, A2, () => q(`delete from notes where id = $1`, [mine]))).affectedRows).toBe(1)
   })
 
   it('an attachment record is private and its kind is checked', async () => {
@@ -102,7 +111,9 @@ describe('row level security', () => {
     await expect(
       as(db, A2, () => q(`insert into attachments (id, experiment_ref, file_name, kind) values ($1, $2, 'x.png', 'executable')`, [crypto.randomUUID(), crypto.randomUUID()])),
     ).rejects.toThrow(/check constraint|violates/)
-    await expect(as(db, A2, () => q(`delete from attachments where id = $1`, [id]))).rejects.toThrow(/permission denied/)
+    // Attachments no longer sync: the Mac removes the old cloud rows, only its own.
+    expect((await as(db, B2, () => q(`delete from attachments where id = $1`, [id]))).affectedRows).toBe(0)
+    expect((await as(db, A2, () => q(`delete from attachments where id = $1`, [id]))).affectedRows).toBe(1)
   })
 
   it('a project can be purged, but only your own, and only at aal2', async () => {
@@ -124,12 +135,20 @@ describe('row level security', () => {
     expect((await q('select id from projects where id = $1', [mine])).rows).toEqual([])
   })
 
-  it('runs and run entries can never be deleted through the API', async () => {
+  it('a run, and its entries, can only leave the cloud once the run is closed', async () => {
     const version = await lockedVersion()
     const runId = uuid()
     await as(db, A2, () => q(`insert into runs (id, protocol_version_id, protocol_snapshot, started_at) values ($1, $2, '{}', now())`, [runId, version]))
-    await expect(as(db, A2, () => q(`delete from runs where id = $1`, [runId]))).rejects.toThrow(/permission denied/)
-    await expect(as(db, A2, () => q(`delete from run_entries where run_id = $1`, [runId]))).rejects.toThrow(/permission denied/)
+    await as(db, A2, () => q(`insert into run_entries (id, run_id, kind, recorded_at) values ($1, $2, 'note', now())`, [uuid(), runId]))
+    // Open: nothing goes.
+    expect((await as(db, A2, () => q(`delete from run_entries where run_id = $1`, [runId]))).affectedRows).toBe(0)
+    expect((await as(db, A2, () => q(`delete from runs where id = $1`, [runId]))).affectedRows).toBe(0)
+    await as(db, A2, () => q(`update runs set status = 'finished', finished_at = now() where id = $1`, [runId]))
+    // Someone else's: nothing goes.
+    expect((await as(db, B2, () => q(`delete from runs where id = $1`, [runId]))).affectedRows).toBe(0)
+    // Closed and your own: the folder keeps it, the cloud can let it go.
+    expect((await as(db, A2, () => q(`delete from run_entries where run_id = $1`, [runId]))).affectedRows).toBe(1)
+    expect((await as(db, A2, () => q(`delete from runs where id = $1`, [runId]))).affectedRows).toBe(1)
   })
 
   it('the keep-alive can ask the clock and nothing else', async () => {
@@ -212,9 +231,9 @@ describe('sync columns', () => {
     expect(second.getTime()).toBeGreaterThanOrEqual(first.getTime())
   })
 
-  it('rows are soft-deleted; hard delete is not allowed', async () => {
+  it('rows are soft-deleted; only their owner can remove one from the cloud', async () => {
     const id = await insertTask()
-    await expect(as(db, A2, () => q('delete from tasks where id = $1', [id]))).rejects.toThrow(/permission denied/)
+    expect((await as(db, B2, () => q('delete from tasks where id = $1', [id]))).affectedRows).toBe(0)
     await as(db, A2, () => q('update tasks set deleted_at = now() where id = $1', [id]))
     expect((await as(db, A2, () => q('select deleted_at from tasks'))).rows[0].deleted_at).not.toBeNull()
   })
@@ -269,7 +288,6 @@ describe('immutable records', () => {
     await expect(as(db, A2, () => q(`update runs set started_at = now() - interval '1 day' where id = $1`, [run]))).rejects.toThrow(/immutable/)
     await as(db, A2, () => q(`update runs set status = 'finished', finished_at = now() where id = $1`, [run]))
     await expect(as(db, A2, () => q(`update runs set status = 'running' where id = $1`, [run]))).rejects.toThrow(/closed/)
-    await expect(as(db, A2, () => q('delete from runs where id = $1', [run]))).rejects.toThrow(/permission denied/)
   })
 
   it('a run must start from a locked version', async () => {
@@ -286,7 +304,8 @@ describe('immutable records', () => {
     await as(db, A2, () => q(`insert into runs (id, protocol_snapshot, started_at) values ($1, '{}', now())`, [run]))
     await as(db, A2, () => q(`insert into run_entries (id, run_id, kind, body, recorded_at) values ($1, $2, 'deviation', '{"text":"spun 6 min"}', now())`, [entry, run]))
     await expect(as(db, A2, () => q(`update run_entries set body = '{}' where id = $1`, [entry]))).rejects.toThrow(/permission denied/)
-    await expect(as(db, A2, () => q('delete from run_entries where id = $1', [entry]))).rejects.toThrow(/permission denied/)
+    // The run is still open, so its entries stay put.
+    expect((await as(db, A2, () => q('delete from run_entries where id = $1', [entry]))).affectedRows).toBe(0)
     await expect(
       as(db, B2, () => q(`insert into run_entries (id, run_id, kind, recorded_at) values ($1, $2, 'note', now())`, [uuid(), run])),
     ).resolves.toBeDefined() // B can only write rows they own…

@@ -45,6 +45,7 @@ export function Attachments({ experiment }: { experiment: Experiment }) {
   const { busy, error, run } = useAction()
   const [said, setSaid] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
+  const signedAt = experiment.signed_at ?? null
 
   const addFiles = (files: FileList | null) => {
     if (!files?.length) return
@@ -107,13 +108,28 @@ export function Attachments({ experiment }: { experiment: Experiment }) {
           {said}
         </p>
       )}
-      {!canWrite && (
-        <p className="hint">{reason ?? `Files live in the lab book folder on the ${COMPUTER}. Here you can see what there is, and how it is marked up.`}</p>
-      )}
-      {attachments.length === 0 ? (
-        <div className="row muted">Nothing attached yet.</div>
+      {storage.role === 'viewer' ? (
+        <p className="hint">Images and documents stay on your {COMPUTER}, in the lab book folder. They are not stored in the cloud, so the phone does not list them.</p>
       ) : (
-        attachments.map((a) => <AttachmentCard key={a.id} a={a} canEdit={canWrite} onSave={(next) => void save(next)} onRemove={() => remove(a)} />)
+        <>
+          {!canWrite && <p className="hint">{reason ?? `Files live in the lab book folder on the ${COMPUTER}.`}</p>}
+          {signedAt && (
+            <p className="hint">
+              Signed: the files attached before signing, and their marks, are fixed. A file added since is labelled as added after signing.
+            </p>
+          )}
+          {attachments.length === 0 ? (
+            <div className="row muted">Nothing attached yet.</div>
+          ) : (
+            attachments.map((a) => {
+              const late = !!signedAt && a.added_at > signedAt
+              const fixed = !!signedAt && !late
+              return (
+                <AttachmentCard key={a.id} a={a} canEdit={canWrite && !fixed} late={late} onSave={(next) => void save(next)} onRemove={() => remove(a)} />
+              )
+            })
+          )}
+        </>
       )}
       {canWrite && (
         <p className="hint">
@@ -125,7 +141,7 @@ export function Attachments({ experiment }: { experiment: Experiment }) {
   )
 }
 
-function AttachmentCard({ a, canEdit, onSave, onRemove }: { a: Attachment; canEdit: boolean; onSave: (a: Attachment) => void; onRemove: () => void }) {
+function AttachmentCard({ a, canEdit, late, onSave, onRemove }: { a: Attachment; canEdit: boolean; late?: boolean; onSave: (a: Attachment) => void; onRemove: () => void }) {
   const url = useAttachmentUrl(a)
   const [open, setOpen] = useState(false)
   const marks = (next: Mark[]) => onSave({ ...a, marks: next })
@@ -138,6 +154,7 @@ function AttachmentCard({ a, canEdit, onSave, onRemove }: { a: Attachment; canEd
           <span className="muted small">
             {ATTACHMENT_KINDS.find((k) => k.id === a.kind)?.label} · {Math.max(1, Math.round(a.bytes / 1024))} KB · was {a.original_name}
             {a.marks.length ? ` · ${a.marks.length} mark${a.marks.length === 1 ? '' : 's'}` : ''}
+            {late ? ` · added after signing, ${new Date(a.added_at).toLocaleString()}` : ''}
           </span>
         </span>
         <button type="button" className="btn" aria-expanded={open} onClick={() => setOpen((o) => !o)}>

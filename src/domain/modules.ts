@@ -27,6 +27,14 @@ interface Base {
    * Read by the timeline in schedule.ts.
    */
   estimateMinutes?: number
+  /**
+   * Minutes this step is moved from where it would start on its own (right
+   * after everything before it). Negative overlaps it with the step before,
+   * e.g. working during an incubation. Kept on the step's first module.
+   */
+  shiftMinutes?: number
+  /** "09:00": when the protocol's first day starts. Only read on the first module. */
+  dayStart?: string
 }
 
 export interface TextModule extends Base { type: 'text'; body: string }

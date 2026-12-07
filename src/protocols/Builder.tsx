@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent } from 'react'
 import { CALC_KINDS, cloneModule, groupSteps, insertAt, joinStepAbove, keyForDrop, MODULE_INFO, moduleInfo, PALETTE_GROUPS, type CalcKind, moduleSummary, newModule, nextDayMarker, normaliseSteps, splitStepAt, type Module, type ModuleType } from '../domain/modules'
 import { normaliseFolder, parseTags, versionRow, type ProtocolVersion } from '../domain/protocols'
 import { errorText } from '../lib/useAction'
@@ -6,8 +6,8 @@ import { useStorage } from '../storage/StorageProvider'
 import { ModuleEditor } from './ModuleEditor'
 import { TypeMark } from './ModuleView'
 import { HashScopeProvider } from './HashInput'
-import { ProtocolTimeline } from '../plan/Timeline'
-import { formatMinutes, parseMinutes, stepCost } from '../domain/schedule'
+import { ProtocolTimeline, type TimelineEdit } from '../plan/Timeline'
+import { formatMinutes, keepProtocolStart, parseMinutes, setProtocolStart, stepCost, type TimelineItem } from '../domain/schedule'
 
 // The drag-and-drop builder for a draft protocol version.
 //
@@ -98,7 +98,7 @@ export function Builder({ version, folders, onlyVersion, onDiscarded }: { versio
     clearTimeout(timer.current)
     timer.current = setTimeout(() => void flush(), SAVE_AFTER_MS)
   }
-  const setModules = (modules: Module[]) => update({ ...latest.current, modules: normaliseSteps(modules) })
+  const setModules = (modules: Module[]) => update({ ...latest.current, modules: keepProtocolStart(normaliseSteps(modules)) })
   const mods = () => latest.current.modules
 
   /** Adds a module before position `at`. It joins a step when given its key, or when dropped inside one. */
@@ -115,6 +115,8 @@ export function Builder({ version, folders, onlyVersion, onDiscarded }: { versio
   const remove = (id: string) => setModules(mods().filter((x) => x.id !== id))
   const duplicate = (i: number) => {
     const c = cloneModule(mods()[i])
+    delete c.dayStart
+    delete c.shiftMinutes
     setModules(insertAt(mods(), i + 1, c))
     setOpen((s) => new Set(s).add(c.id))
   }
@@ -192,13 +194,78 @@ export function Builder({ version, folders, onlyVersion, onDiscarded }: { versio
     endDrag()
   }
 
+  // ---------------------------------------------------------- timeline edits
+
+  /** Replaces the modules of the step with this key. */
+  const editStep = (key: string, fn: (step: Module[]) => Module[]) => {
+    const g = groupSteps(mods()).find((x) => x.key === key && x.modules[0].type !== 'day')
+    if (!g) return
+    const list = [...mods()]
+    list.splice(g.start, g.modules.length, ...fn(g.modules))
+    setModules(list)
+  }
+  /** Sets the last timer or incubation in a step so the step's total of that kind comes to `minutes`. */
+  const setLength = (step: Module[], type: 'timer' | 'incubation', minutes: number) => {
+    const idx = step.map((m, k) => (m.type === type ? k : -1)).filter((k) => k >= 0)
+    if (!idx.length) return step
+    const last = idx[idx.length - 1]
+    const others = idx.slice(0, -1).reduce((sum, k) => sum + (Number((step[k] as { seconds?: number }).seconds) || 0), 0)
+    return step.map((m, k) => (k === last ? ({ ...m, seconds: Math.max(60, minutes * 60 - others) } as Module) : m))
+  }
+  const timelineEdit: TimelineEdit = {
+    onMove: (item: TimelineItem, shift: number) =>
+      editStep(item.stepKey, (step) =>
+        step.map((m, k) => {
+          if (k !== 0) return m
+          const copy = { ...m } as Module
+          if (shift) copy.shiftMinutes = shift
+          else delete copy.shiftMinutes
+          return copy
+        }),
+      ),
+    onResize: (item: TimelineItem, minutes: number) =>
+      editStep(item.stepKey, (step) =>
+        item.kind === 'step' ? setStepEstimate(step, 0, step.length, minutes) : setLength(step, item.kind === 'timer' ? 'timer' : 'incubation', minutes),
+      ),
+    onDayStart: (day: number, hhmm: string | null) => {
+      if (day === 0) return setModules(setProtocolStart(mods(), hhmm))
+      // Later days start at their day marker: the n-th day after the first.
+      const markers = mods().map((m, i) => (m.type === 'day' ? i : -1)).filter((i) => i >= 0)
+      const at = markers[mods()[0]?.type === 'day' ? day : day - 1]
+      if (at === undefined) return
+      setModules(mods().map((m, i) => (i === at && m.type === 'day' ? ({ ...m, ...(hhmm ? { start: hhmm } : {}) } as Module) : m)))
+    },
+    onOpen: (item: TimelineItem) => {
+      const g = groupSteps(mods()).find((x) => x.key === item.stepKey && x.modules[0].type !== 'day')
+      if (!g) return
+      const target = g.modules.find((m) => (item.kind === 'timer' ? m.type === 'timer' : item.kind === 'wait' ? m.type === 'incubation' : true)) ?? g.modules[0]
+      setOpen((s) => new Set(s).add(target.id))
+      requestAnimationFrame(() => document.getElementById(`card-${target.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }))
+    },
+    onReset: () =>
+      setModules(
+        mods().map((m) => {
+          if (m.shiftMinutes === undefined) return m
+          const copy = { ...m } as Module
+          delete copy.shiftMinutes
+          return copy
+        }),
+      ),
+  }
+
+  // The element list sticks below the header while the protocol scrolls; it
+  // is only ever as tall as the part of the window it is in, so its own
+  // scrolling reaches the last element without scrolling the page first.
+  const paletteRef = useRef<HTMLElement>(null)
+  useFitToWindow(paletteRef)
+
   const folderId = `folders-${draft.id}`
   // Every bit of text in the protocol, so #Tube and friends number through all of it.
   const hashTexts = () =>
     mods().flatMap((m) => (m.type === 'text' || m.type === 'callout' ? [m.body] : m.type === 'checklist' ? m.items : [m.title ?? '']))
   return (
     <div className="builder">
-      <aside className="palette" aria-label="Modules">
+      <aside className="palette" aria-label="Modules" ref={paletteRef}>
         <div className="eyebrow">Elements · drag or click</div>
         {PALETTE_GROUPS.map((g) => (
           <PaletteGroup key={g.id} label={g.label} folded={g.folded}>
@@ -294,7 +361,7 @@ export function Builder({ version, folders, onlyVersion, onDiscarded }: { versio
           </span>
         </div>
         {error && <p className="error" role="alert">{error}</p>}
-        <ProtocolTimeline modules={draft.modules} name={draft.name} />
+        <ProtocolTimeline modules={draft.modules} name={draft.name} edit={timelineEdit} />
 
         <HashScopeProvider value={hashTexts}>
         <div className="mlist" role="list" aria-label="Protocol steps" onDragOver={(e) => drag.current && e.preventDefault()} onDrop={(e) => drop(e, dropAt)}>
@@ -425,6 +492,35 @@ export function Builder({ version, folders, onlyVersion, onDiscarded }: { versio
   )
 }
 
+/** Keeps an element's max-height to the part of the window below its top, as the page scrolls. */
+function useFitToWindow(ref: React.RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    let frame = 0
+    const fit = () => {
+      frame = 0
+      if (getComputedStyle(el).position !== 'sticky') return void el.style.removeProperty('max-height')
+      const top = Math.max(0, el.getBoundingClientRect().top)
+      el.style.maxHeight = `${Math.max(160, window.innerHeight - top)}px`
+    }
+    const later = () => {
+      if (!frame) frame = requestAnimationFrame(fit)
+    }
+    fit()
+    window.addEventListener('scroll', later, { passive: true })
+    window.addEventListener('resize', later)
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(later)
+    ro?.observe(document.body)
+    return () => {
+      window.removeEventListener('scroll', later)
+      window.removeEventListener('resize', later)
+      ro?.disconnect()
+      cancelAnimationFrame(frame)
+    }
+  }, [ref])
+}
+
 /** A heading in the palette that opens and closes its list. */
 function PaletteGroup({ label, folded = false, children }: { label: string; folded?: boolean; children: React.ReactNode }) {
   const [open, setOpen] = useState(!folded)
@@ -467,9 +563,9 @@ function StepEstimate({ modules, no, onChange }: { modules: Module[]; no: number
     if (text.trim() === '' || v !== null) onChange(text.trim() === '' ? null : v)
     setText(null)
   }
-  const placeholder = cost.active ? formatMinutes(cost.active) : 'Time?'
+  const placeholder = 'Time?'
   return (
-    <span className="step-est" title="How long this step takes by hand. Type 20, 1h 30, 1:30 or 2 d. Timers in the step count if they are longer.">
+    <span className="step-est" title="How long this step takes by hand. Type 20, 1h 30, 1:30 or 2 d. Timers and incubations come on top and are not hands-on time.">
       <span aria-hidden="true">⏱</span>
       <input
         className={`input sm num${bad ? ' bad' : ''}`}
@@ -484,7 +580,8 @@ function StepEstimate({ modules, no, onChange }: { modules: Module[]; no: number
           if (e.key === 'Escape') ((cancelled.current = true), (e.target as HTMLInputElement).blur())
         }}
       />
-      {cost.wait > 0 && <span className="muted small">+ {formatMinutes(cost.wait)} waiting</span>}
+      {cost.timer > 0 && <span className="muted small">+ {formatMinutes(cost.timer)} timer</span>}
+      {cost.wait > 0 && <span className="muted small">+ {formatMinutes(cost.wait)} incubation</span>}
     </span>
   )
 }

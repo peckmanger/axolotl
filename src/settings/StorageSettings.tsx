@@ -1,6 +1,7 @@
 import { COMPUTER, PLATFORM } from '../lib/platform'
 import { useEffect, useState } from 'react'
 import { useStorage } from '../storage/StorageProvider'
+import { OFFLOAD_AFTER_DAYS } from '../storage/offload'
 import type { FolderStatus } from '../storage/folder/folderStore'
 import type { OutboxItem } from '../storage/cache'
 
@@ -195,6 +196,48 @@ export function StorageSettings() {
           </button>
         </div>
       </section>
+      <CloudSection busy={busy} act={act} />
     </>
+  )
+}
+
+/** What the cloud holds, and what the Mac has taken out of it (see storage/offload.ts). */
+function CloudSection({ busy, act }: { busy: boolean; act: (fn: () => Promise<unknown>) => () => Promise<void> }) {
+  const { storage, sync } = useStorage()
+  const [counts, setCounts] = useState<{ projects: number; items: number } | null>(null)
+  const mac = storage.role === 'master' && storage.folder.ready
+  useEffect(() => {
+    if (mac) void storage.offloader.counts().then(setCounts)
+  }, [storage, mac, sync])
+  return (
+    <section className="section" aria-labelledby="s-cloud">
+      <h2 className="h2" id="s-cloud">
+        Cloud storage
+      </h2>
+      <p className="hint">
+        The cloud only holds what the phone needs day to day. Images and documents attached to experiments never leave your lab book folder. Anything untouched for{' '}
+        {OFFLOAD_AFTER_DAYS} days (a quiet project with its experiments and runs, to-dos done long ago, past calendar entries, ended cultures) is taken out of the cloud
+        once the folder is checked to hold it, and comes back as soon as you change it. Open runs, open to-dos, upcoming entries and live cultures always stay.
+      </p>
+      {mac && (
+        <>
+          <dl className="kv">
+            <dt>Offloaded</dt>
+            <dd>{counts ? `${counts.projects} project${counts.projects === 1 ? '' : 's'} · ${counts.items} record${counts.items === 1 ? '' : 's'} kept only in the folder` : '…'}</dd>
+            {storage.lastOffload && storage.lastOffload.skipped > 0 && (
+              <>
+                <dt>Kept in the cloud</dt>
+                <dd>{storage.lastOffload.skipped} item(s) whose folder copy could not be checked. Tried again later.</dd>
+              </>
+            )}
+          </dl>
+          <div className="actions">
+            <button className="btn" disabled={busy} onClick={act(async () => (await storage.offloadNow(), setCounts(await storage.offloader.counts())))}>
+              Tidy the cloud now
+            </button>
+          </div>
+        </>
+      )}
+    </section>
   )
 }

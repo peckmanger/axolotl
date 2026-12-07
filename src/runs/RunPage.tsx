@@ -19,6 +19,7 @@ import { CalcResultView, OpenCalculator } from '../calc/CalcModule'
 import type { Row } from '../storage/kinds'
 import { useRuns } from './useRuns'
 import { RunReagent } from '../reagents/ReagentStep'
+import { useWorkingHours } from '../lib/workingHoursStore'
 
 const row = (x: object) => x as Row
 
@@ -60,6 +61,7 @@ export function RunPage() {
 }
 
 function RunScreen({ run, state, entries }: { run: Run; state: RunState; entries: Entry[] }) {
+  const hours = useWorkingHours()
   const { storage } = useStorage()
   const { canAuthor } = useCanAuthor()
   const { busy, error, run: act } = useAction()
@@ -113,7 +115,7 @@ function RunScreen({ run, state, entries }: { run: Run; state: RunState; entries
     void act(async () => {
       for (const t of state.timers.filter((t) => !t.stoppedAt)) await storage.save('run_entries', row(newEntry(run, 'timer', t.stepId, timerStop(t.id))))
       await storage.save('runs', row(closeRun(run, status)))
-      if (canAuthor && experiment && status === 'finished' && !hasNext) await storage.save('experiments', experimentRow({ ...experiment, status: 'done' }))
+      if (canAuthor && experiment && !experiment.signed_at && status === 'finished' && !hasNext) await storage.save('experiments', experimentRow({ ...experiment, status: 'done' }))
       navigate(hasNext && experiment ? `/experiments/${experiment.id}` : '/book')
     })
   }
@@ -319,7 +321,7 @@ function RunScreen({ run, state, entries }: { run: Run; state: RunState; entries
               ? `After ${formatDuration(pause.waitSeconds)} of incubation.`
               : pause.reason === 'time'
                 ? `${pause.nextLabel ?? 'The next day'} starts at the time the protocol gives.`
-                : `${pause.nextLabel ?? 'The next day'} starts at 10:00 unless you change it.`}
+                : `${pause.nextLabel ?? 'The next day'} starts at ${hours.start}, when your working day begins.`}
           </p>
         </Splash>
       )}
@@ -346,7 +348,7 @@ function RunScreen({ run, state, entries }: { run: Run; state: RunState; entries
               disabled={busy}
               onClick={() =>
                 void log('step_done', step.key).then(() => {
-                  const p = open ? pauseAfter(v.modules, i) : null
+                  const p = open ? pauseAfter(v.modules, i, new Date(), hours.start) : null
                   if (p) setPause(p)
                   else if (!last) go(i + 1)
                 })

@@ -87,7 +87,7 @@ describe('attachments', () => {
     )
   })
 
-  it('the phone shows what exists but cannot add one', async () => {
+  it('attachments never reach the cloud; the phone says they are on the desktop', async () => {
     const remote = new MemoryRemote()
     const mac = await withStorage(true, remote)
     const user = userEvent.setup()
@@ -101,8 +101,10 @@ describe('attachments', () => {
     await phone.sync()
     app(phone.storage)
 
-    expect(await screen.findByText('0001-0000-0002-20261201-001-blot-raw.png')).toBeInTheDocument()
+    // Nothing about the file was sent: not the image, not its record.
+    expect(remote.tables.get('attachments')?.size ?? 0).toBe(0)
+    expect(await screen.findByText(/Images and documents stay on your/)).toBeInTheDocument()
+    expect(screen.queryByText('0001-0000-0002-20261201-001-blot-raw.png')).toBeNull()
     expect(screen.queryByLabelText('Add files')).toBeNull()
-    expect(screen.getAllByText(/Edit this on your/).length).toBeGreaterThan(0)
   })
 })

@@ -115,10 +115,11 @@ describe('cultures', () => {
     await expect(as(db, B2, () => q(`insert into culture_log (id, line_id, at, kind) values ($1, $2, now(), 'note')`, [uuid(), mine]))).rejects.toThrow()
   })
 
-  it('is retired with deleted_at, not deleted', async () => {
+  it('is retired with deleted_at; only its owner can take it out of the cloud (offloading)', async () => {
     const id = await addLine()
-    await expect(as(db, A2, () => q('delete from culture_lines where id = $1', [id]))).rejects.toThrow(/permission denied/)
     await as(db, A2, () => q(`update culture_lines set deleted_at = now() where id = $1`, [id]))
+    expect((await as(db, B2, () => q('delete from culture_lines where id = $1', [id]))).affectedRows).toBe(0)
+    expect((await as(db, A2, () => q('delete from culture_lines where id = $1', [id]))).affectedRows).toBe(1)
   })
 
   it('only knows the three states a line can be in', async () => {

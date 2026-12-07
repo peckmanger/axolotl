@@ -54,6 +54,15 @@ export class PgliteRemote implements RemoteStore {
     await this.run(() => this.db.query(`delete from ${kind} where id = $1`, [id]))
   }
 
+  async purgeMany(kind: Kind, ids: string[]): Promise<void> {
+    await this.run(() => this.db.query(`delete from ${kind} where id = any($1::uuid[])`, [ids]))
+  }
+
+  async listIds(kind: Kind): Promise<string[]> {
+    const res = await this.run(() => this.db.query<{ id: string }>(`select id::text as id from ${kind} order by id`))
+    return res.rows.map((r) => r.id)
+  }
+
   async changesSince(kind: Kind, after: SyncPosition | null, limit: number): Promise<ServerRow[]> {
     const where = !after
       ? 'true'

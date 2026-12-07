@@ -4,6 +4,7 @@ import { today } from '../domain/calendar'
 import { daysIn, logOf, projected, statusOf, type CultureLine } from '../domain/cultures'
 import { experimentRow, setExperimentCulture, type Experiment } from '../domain/projects'
 import { useAction } from '../lib/useAction'
+import { useWorkingHours } from '../lib/workingHoursStore'
 import { useStorage } from '../storage/StorageProvider'
 import { useCultures } from './useCultures'
 
@@ -19,6 +20,7 @@ export function ExperimentCultures({ experiment, canAuthor }: { experiment: Expe
   const linked = ids.map((id) => lines.find((l) => l.id === id)).filter((l): l is CultureLine => !!l)
   const offer = lines.filter((l) => l.status === 'active' && !ids.includes(l.id)).sort((a, b) => a.name.localeCompare(b.name))
   const day = today()
+  const workDays = useWorkingHours().days
   const link = (lineId: string, on: boolean) =>
     run(() => storage.save('experiments', experimentRow({ ...experiment, settings: setExperimentCulture(experiment.settings, lineId, on) })))
   if (!linked.length && !canAuthor) return null
@@ -31,7 +33,7 @@ export function ExperimentCultures({ experiment, canAuthor }: { experiment: Expe
       {linked.length === 0 && <div className="row muted">No cultures linked.</div>}
       {linked.map((l) => {
         const now = l.status === 'active' ? projected(logOf(l.id, logs), new Date()) : null
-        const needs = l.status === 'active' ? statusOf(l, logs, day).alerts.length : 0
+        const needs = l.status === 'active' ? statusOf(l, logs, day, workDays).alerts.length : 0
         return (
           <div className="row" key={l.id}>
             <Link to={`/cultures/${l.id}`} className="strong grow">

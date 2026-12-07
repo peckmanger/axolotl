@@ -2,7 +2,10 @@ import { COMPUTER } from '../lib/platform'
 import type { LocalCache, LocalRecord } from './cache'
 import { FolderMirror, type HeldDeletes, type ImportReport } from './folderMirror'
 import { FolderUnavailableError, type FolderStatus, type FolderStore } from './folder/folderStore'
-import { RULES, type Kind, type Row } from './kinds'
+import { inCloud, RULES, type Kind, type Row } from './kinds'
+import { Offloader, type OffloadReport } from './offload'
+import { stableStringify } from './stable'
+import { SignedRecordError, signedChangeRefusal } from '../domain/signing'
 import { SyncEngine, type SyncStatus } from './sync/syncEngine'
 import type { RemoteStore } from './sync/remote'
 
@@ -25,6 +28,8 @@ export class ReadOnlyOnThisDeviceError extends Error {
 export class Storage {
   readonly sync: SyncEngine
   readonly mirror: FolderMirror
+  readonly offloader: Offloader
+  lastOffload: OffloadReport | null = null
   lastImport: ImportReport | null = null
   lastConflicts: string[] = []
   private heldListeners = new Set<(h: HeldDeletes | null) => void>()
@@ -33,14 +38,27 @@ export class Storage {
     readonly cache: LocalCache,
     readonly folder: FolderStore,
     remote: RemoteStore,
+    private opts: { now?: () => number; afterDays?: number } = {},
   ) {
-    this.mirror = new FolderMirror(folder, cache, { onHeld: (h) => this.heldListeners.forEach((l) => l(h)) })
+    this.mirror = new FolderMirror(folder, cache, {
+      onHeld: (h) => this.heldListeners.forEach((l) => l(h)),
+      isOffloaded: (kind, id, hash) => this.offloader.isOffloadedCopy(kind, id, hash),
+      guard: (kind, current, next) => (kind === 'experiments' ? signedChangeRefusal(current, next) : null),
+    })
     this.sync = new SyncEngine(cache, remote, {
       onPulled: async (records) => {
         if (this.folder.ready) this.lastConflicts = await this.mirror.exportToFolder(records)
+        // The Mac offloaded a project: drop what went with it right away.
+        if (this.role === 'viewer' && records.some((r) => r.kind === 'projects')) this.reconcileDue = 0
       },
     })
+    this.offloader = new Offloader(cache, folder, this.mirror, remote, opts)
   }
+
+  private reconcileDue = 0
+  /** How often the Mac looks for things to take out of the cloud, and the phone for things that went. */
+  static readonly OFFLOAD_EVERY_MS = 6 * 3_600_000
+  static readonly RECONCILE_EVERY_MS = 15 * 60_000
 
   get role(): DeviceRole {
     return this.folder.status.state === 'unsupported' ? 'viewer' : 'master'
@@ -54,21 +72,81 @@ export class Storage {
     return status
   }
 
-  /** Folder → cache, then push/pull, then server changes → folder. */
+  private now() {
+    return this.opts.now?.() ?? Date.now()
+  }
+
+  /**
+   * Folder → cache, then push/pull, then server changes → folder. On the Mac
+   * that is followed now and then by offloading; on the phone by dropping
+   * what the cloud no longer holds.
+   */
   async syncNow() {
-    if (this.role === 'master' && this.folder.ready) {
+    const mac = this.role === 'master' && this.folder.ready
+    if (mac) {
       try {
         this.lastImport = await this.mirror.importFromFolder()
+        await this.offloader.restoreRuns()
+        await this.offloader.reviveTouched()
       } catch (e) {
         if (!(e instanceof FolderUnavailableError)) throw e
       }
     }
-    return this.sync.sync()
+    const result = await this.sync.sync()
+    if (result.offline) return result
+    if (mac) {
+      const last = (await this.cache.getMeta<number>('offload:last')) ?? 0
+      if (this.now() - last >= Storage.OFFLOAD_EVERY_MS) {
+        await this.offloadNow().catch(() => undefined) // tried again next time
+      }
+    } else if (this.role === 'viewer' && this.now() >= this.reconcileDue) {
+      this.reconcileDue = this.now() + Storage.RECONCILE_EVERY_MS
+      await this.sync.reconcile()
+    }
+    return result
+  }
+
+  /**
+   * Takes out of the cloud what has gone quiet (see offload.ts), then sends
+   * the project rows that now say so. Mac with a folder only.
+   */
+  async offloadNow(): Promise<OffloadReport | null> {
+    if (this.role !== 'master' || !this.folder.ready) return null
+    await this.cleanUpCloudAttachments()
+    this.lastOffload = await this.offloader.offload()
+    await this.cache.setMeta('offload:last', this.now())
+    if (this.lastOffload.projects) await this.sync.sync()
+    return this.lastOffload
+  }
+
+  /**
+   * Attachments used to sync their records. They no longer do: once the
+   * folder holds each one, the cloud's copies are removed, once.
+   */
+  private async cleanUpCloudAttachments() {
+    if (await this.cache.getMeta('cloud:attachments-cleared')) return
+    const ids = await this.sync.remote.listIds('attachments')
+    const safe: string[] = []
+    for (const id of ids) {
+      const rec = await this.cache.get('attachments', id)
+      if (!rec) continue
+      if (rec.deleted || (await this.folder.readText(this.mirror.pathFor('attachments', id)).catch(() => null)) !== null) safe.push(id)
+    }
+    if (safe.length) await this.sync.remote.purgeMany('attachments', safe)
+    if (safe.length === ids.length) await this.cache.setMeta('cloud:attachments-cleared', true)
+  }
+
+  /** Puts an offloaded project, and everything that went with it, back in the cloud. */
+  async bringBack(projectId: string) {
+    if (this.role !== 'master' || !this.folder.ready) throw new FolderUnavailableError(this.folder.status)
+    await this.offloader.bringBack(projectId)
+    void this.syncNow()
   }
 
   /** After the user connects or reconnects a folder. */
   async onFolderConnected() {
     if (!this.folder.ready) return
+    this.offloader.reset()
     this.lastImport = await this.mirror.importFromFolder()
     this.lastConflicts = await this.mirror.exportAll()
     await this.sync.sync()
@@ -90,6 +168,21 @@ export class Storage {
   async save(kind: Kind, row: Row): Promise<LocalRecord> {
     const rule = RULES[kind]
     if (this.role === 'viewer' && !rule.phoneWritable) throw new ReadOnlyOnThisDeviceError(kind)
+    const existing = await this.cache.get(kind, row.id)
+    if (kind === 'experiments') {
+      const refused = signedChangeRefusal(existing?.data, row)
+      if (refused) throw new SignedRecordError(refused)
+    }
+    // A file attached before the experiment was signed is part of what was signed.
+    if (kind === 'attachments' && existing) {
+      const signedAt = (await this.cache.get('experiments', String(existing.data.experiment_ref)))?.data.signed_at
+      if (signedAt && String(existing.data.added_at) <= String(signedAt) && stableStringify(existing.data) !== stableStringify(row)) {
+        throw new SignedRecordError('This file was attached before the experiment was signed, so it and its marks stay as they are.')
+      }
+    }
+    // Any edit to an offloaded project is a sign it is in use again: it comes
+    // back to the cloud, with everything that went with it (see offload.ts).
+    if (kind === 'projects' && existing?.data.offloaded_at && row.offloaded_at !== null) row = { ...row, offloaded_at: null }
     if (this.role === 'master' && rule.folderAuthored) {
       if (!this.folder.ready) throw new FolderUnavailableError(this.folder.status)
       const rec = await this.cache.write(kind, row)
@@ -112,8 +205,13 @@ export class Storage {
    */
   async purge(kind: Kind, ids: string[]): Promise<void> {
     if (this.role === 'viewer') throw new ReadOnlyOnThisDeviceError(kind)
+    if (kind === 'experiments') {
+      for (const id of ids) {
+        if ((await this.cache.get(kind, id))?.data.signed_at) throw new SignedRecordError('A signed experiment cannot be removed for good.')
+      }
+    }
     for (const id of ids) {
-      await this.sync.remote.purge(kind, id)
+      if (inCloud(kind)) await this.sync.remote.purge(kind, id)
       if (this.folder.ready) await this.mirror.removeLocal(kind, id)
       await this.cache.purge(kind, id)
     }

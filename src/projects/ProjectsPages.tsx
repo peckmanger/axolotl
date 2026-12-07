@@ -42,6 +42,8 @@ import { newNote, noteRow, noteTitle } from '../domain/notes'
 import { ExperimentCalcs } from '../experiments/ExperimentCalcs'
 import { ExperimentProtocols, ExperimentTimeline } from '../experiments/ExperimentPlan'
 import { ExperimentCultures } from '../cultures/ExperimentCultures'
+import { SignatureSection } from '../experiments/Signature'
+import { OFFLOAD_AFTER_DAYS, OFFLOADED_MESSAGE } from '../storage/offload'
 
 const fmtDate = (d: string | null) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '')
 
@@ -166,9 +168,15 @@ export function ProjectsPage() {
                   {depth > 0 && <span className="branch" aria-hidden="true">└</span>}
                   <Chip colour={p.colour} label={showCode(p.code)} />
                   <span className="grow strong">{p.name}</span>
+                  {p.offloaded_at && (
+                    <span className="tag idle" title={storage.role === 'viewer' ? OFFLOADED_MESSAGE : 'Out of the cloud: only on this computer until something in it changes'}>
+                      {storage.role === 'viewer' ? 'Offloaded' : 'Desktop only'}
+                    </span>
+                  )}
                   <span className={`tag ${STATUS_TAG[p.status]}`}>{p.status}</span>
                   <span className="end muted num nowrap">
-                    {n} exp{p.due_date ? ` · due ${fmtDate(p.due_date)}` : ''}
+                    {p.offloaded_at && storage.role === 'viewer' ? '' : `${n} exp`}
+                    {p.due_date ? ` · due ${fmtDate(p.due_date)}` : ''}
                   </span>
                 </Link>
               )
@@ -257,6 +265,7 @@ export function ProjectPage() {
       />
       <div className="page wide">
         {error && <p className="error" role="alert">{error}</p>}
+        {project.offloaded_at && <OffloadedNotice project={project} />}
         {tab === 'overview' ? (
           <Overview project={project} children={children} experiments={all} templates={templates} tasks={tasks.filter((t) => t.project_id && tree.has(t.project_id))} runs={runs.filter((r) => all.some((e) => e.id === r.run.experiment_ref))} projects={live} onNewSub={() => setPanel('sub')} onSaveNotes={(notes) => save({ notes })} />
         ) : (
@@ -331,7 +340,9 @@ function Overview({
   const { canAuthor } = useCanAuthor()
   const { run } = useAction()
   const navigate = useNavigate()
+  const openTab = useOpenTab()
   const [todo, setTodo] = useState('')
+  const [todoDue, setTodoDue] = useState('')
   const t0 = today()
   const upcoming = experiments.filter((e) => e.status === 'planned' || e.status === 'running').sort((a, b) => (a.planned_date ?? '9999').localeCompare(b.planned_date ?? '9999') || compareCodes(a.code, b.code))
   const next = upcoming.find((e) => e.status === 'running') ?? upcoming[0]
@@ -345,10 +356,19 @@ function Overview({
   const addTodo = (e: FormEvent) => {
     e.preventDefault()
     if (!todo.trim()) return
-    const t = newTask(todo, project.id)
+    const t = newTask(todo, project.id, todoDue || null)
     setTodo('')
+    setTodoDue('')
     void run(() => storage.save('tasks', taskRow(t)))
   }
+  // The same to-dos the To-do page shows for this project (sub-projects
+  // included): open ones, plus anything ticked off in the last day so a
+  // mis-tick can be undone.
+  const TODO_ROWS = 8
+  const todoList = sortTasks(tasks).filter((t) => !t.done || (t.done_at && Date.now() - Date.parse(t.done_at) < 86400000))
+  const openTodos = tasks.filter((t) => !t.done)
+  const lateTodos = openTodos.filter((t) => t.due && t.due < t0).length
+  const subOf = (t: Task) => (t.project_id && t.project_id !== project.id ? projects.find((p) => p.id === t.project_id) : undefined)
 
   return (
     <div className="bento">
@@ -412,19 +432,43 @@ function Overview({
         {experiments.length > 8 && <p className="hint">+ {experiments.length - 8} more under Experiments</p>}
       </section>
 
-      <section className="tile t-todo">
-        <div className="eyebrow">To-dos</div>
-        {sortTasks(tasks)
-          .filter((t) => !t.done || (t.done_at && Date.now() - Date.parse(t.done_at) < 86400000))
-          .map((t) => (
-            <label key={t.id} className={`check todo${t.done ? ' done' : ''}`}>
-              <input type="checkbox" checked={t.done} onChange={() => void run(() => storage.save('tasks', taskRow(toggleTask(t))))} />
-              <span className="grow">{t.title}</span>
-              {t.due && <span className="muted num">{fmtDate(t.due)}</span>}
-            </label>
-          ))}
-        <form onSubmit={addTodo} className="todo-add">
+      <section className="tile t-todo" aria-label="To-dos">
+        <div className="t-todo-head">
+          <div className="eyebrow">To-dos</div>
+          <span className="muted small num">
+            {openTodos.length} open{lateTodos ? <b className="late"> · {lateTodos} overdue</b> : null}
+          </span>
+          <button className="btn sm" onClick={() => openTab(`/todos?project=${encodeURIComponent(project.id)}`, 'To-dos')} title="Opens the To-do page in a new tab, filtered to this project">
+            Open in To-dos ↗
+          </button>
+        </div>
+        {todoList.length === 0 && <p className="muted">Nothing to do yet.</p>}
+        <div className="t-todo-list">
+          {todoList.slice(0, TODO_ROWS).map((t) => {
+            const sub = subOf(t)
+            return (
+              <label key={t.id} className={`check todo${t.done ? ' done' : ''}`}>
+                <input type="checkbox" checked={t.done} onChange={() => void run(() => storage.save('tasks', taskRow(toggleTask(t))))} />
+                <span className="grow">
+                  {t.title}
+                  {sub && <span className="muted small"> · {showCode(sub.code)}</span>}
+                </span>
+                {t.due && <span className={`num small ${!t.done && t.due < t0 ? 'late' : 'muted'}`}>{fmtDate(t.due)}</span>}
+              </label>
+            )
+          })}
+        </div>
+        {todoList.length > TODO_ROWS && (
+          <button className="linkbtn" onClick={() => openTab(`/todos?project=${encodeURIComponent(project.id)}`, 'To-dos')}>
+            + {todoList.length - TODO_ROWS} more in To-dos
+          </button>
+        )}
+        <form onSubmit={addTodo} className="t-todo-add">
           <input className="input sm" placeholder="Add a to-do and press Enter" aria-label="New to-do" value={todo} onChange={(e) => setTodo(e.target.value)} />
+          <input className="input sm num" type="date" aria-label="Due date" title="Due date (optional)" value={todoDue} onChange={(e) => setTodoDue(e.target.value)} />
+          <button className="btn sm" disabled={!todo.trim()}>
+            Add
+          </button>
         </form>
       </section>
 
@@ -556,6 +600,7 @@ function ProjectNotes({ project, experiments, onSaveNotes }: { project: Project;
 /** All experiments of a project and its sub-projects. */
 function ExperimentsList({ project, projects, experiments, templates }: { project: Project; projects: Project[]; experiments: Experiment[]; templates: ReturnType<typeof useTemplates> }) {
   const { canAuthor } = useCanAuthor()
+  const { storage } = useStorage()
   const openTab = useOpenTab()
   const tree = projectTree(projects).filter(({ project: p }) => subtreeIds(projects, project.id).has(p.id))
 
@@ -571,7 +616,7 @@ function ExperimentsList({ project, projects, experiments, templates }: { projec
                 <Chip colour={p.colour} label={showCode(p.code)} /> <span className="strong">{p.name}</span>
               </div>
             )}
-            {list.length === 0 && <div className="row muted">No experiments yet.</div>}
+            {list.length === 0 && <div className="row muted">{p.offloaded_at && storage.role === 'viewer' ? OFFLOADED_MESSAGE : 'No experiments yet.'}</div>}
             {list.map((x) => {
               const t = templates.find((t) => t.templateId === x.protocol_template_id)
               return (
@@ -603,6 +648,31 @@ function ExperimentsList({ project, projects, experiments, templates }: { projec
   )
 }
 
+/**
+ * A project the Mac took out of the cloud (see storage/offload.ts). The phone
+ * says where its experiments went; the Mac says why, and can bring it back.
+ */
+function OffloadedNotice({ project }: { project: Project }) {
+  const { storage } = useStorage()
+  const { busy, error, run } = useAction()
+  if (storage.role === 'viewer') return <p className="notice" role="status">{OFFLOADED_MESSAGE}.</p>
+  const since = project.offloaded_at ? fmtDate(project.offloaded_at.slice(0, 10)) : ''
+  return (
+    <div className="notice" role="status">
+      <p style={{ margin: 0 }}>
+        Out of the cloud since {since}: nothing in this project changed for {OFFLOAD_AFTER_DAYS} days, so its experiments, runs, notes and to-dos are kept only in your
+        lab book folder, and the phone shows it as offloaded. Editing anything in it brings it all back.
+      </p>
+      {error && <p className="error" role="alert">{error}</p>}
+      <div className="actions">
+        <button className="btn sm" onClick={() => void run(() => storage.bringBack(project.id))} disabled={busy || !storage.folder.ready}>
+          Bring back to phone
+        </button>
+      </div>
+    </div>
+  )
+}
+
 // ------------------------------------------------------------------ experiment
 
 export function ExperimentPage() {
@@ -629,6 +699,9 @@ export function ExperimentPage() {
       </>
     )
   const template = templates.find((t) => t.templateId === x.protocol_template_id)
+  // Signed: nothing on the page edits the record any more; corrections are added in the signature section.
+  const signed = !!x.signed_at
+  const edit = canAuthor && !signed
   const save = (patch: Partial<Experiment>) => run(() => storage.save('experiments', experimentRow({ ...x, ...patch })))
   const remove = () => {
     if (!confirm(`Delete experiment ${showCode(x.code)} “${x.name}”? Its code is not reused.`)) return
@@ -646,17 +719,18 @@ export function ExperimentPage() {
         actions={
           <span className="actions tight" style={{ paddingTop: 0 }}>
             {project && <Chip colour={project.colour} label={showCode(x.code)} />}
+            {signed && <span className="tag ok">Signed</span>}
             <PinButton kind="experiment" id={x.id} />
           </span>
         }
       />
       <div className="page">
         {error && <p className="error" role="alert">{error}</p>}
-        <ExperimentProtocols x={x} canAuthor={canAuthor} />
-        <ExperimentTimeline x={x} canAuthor={canAuthor} />
+        <ExperimentProtocols x={x} canAuthor={edit} />
+        <ExperimentTimeline x={x} canAuthor={edit} />
         <section className="section">
           <h2 className="h2">Details</h2>
-          {canAuthor ? (
+          {edit ? (
             <div className="stack" style={{ paddingTop: 14 }}>
               <div className="field">
                 <label htmlFor="x-name">Name</label>
@@ -704,7 +778,7 @@ export function ExperimentPage() {
         </section>
         <section className="section">
             <h2 className="h2">Setting it up</h2>
-            {canAuthor ? (
+            {edit ? (
               <RunSettingsFields
                 settings={x.settings}
                 offers={offersOf(template ? (template.runnable ?? template.latest).modules : [])}
@@ -721,11 +795,12 @@ export function ExperimentPage() {
               </dl>
             )}
         </section>
-        <ExperimentCalcs experiment={x} modules={template ? (template.runnable ?? template.latest).modules : []} canAuthor={canAuthor} />
-        <ExperimentCultures experiment={x} canAuthor={canAuthor} />
+        <ExperimentCalcs experiment={x} modules={template ? (template.runnable ?? template.latest).modules : []} canAuthor={edit} />
+        <ExperimentCultures experiment={x} canAuthor={edit} />
         <GelSourcesProvider value={{ samples: x.settings.samples ?? [], attachments: attachments.filter((a) => a.kind === 'gel' || a.kind === 'blot' || a.kind === 'image').map((a) => ({ id: a.id, name: a.caption || a.original_name || a.file_name })) }}>
-          <Results experiment={x} canAuthor={canAuthor} />
+          <Results experiment={x} canAuthor={edit} />
         </GelSourcesProvider>
+        <SignatureSection x={x} canAuthor={canAuthor} openRuns={runs.filter((r) => isOpen(r.run)).length} />
         <Attachments experiment={x} />
         <ExperimentNotes experiment={x} />
         <section className="section">
