@@ -106,8 +106,8 @@ function PhoneBar() {
     <>
       {more && (
         <>
-          <div className="sheet-scrim" onClick={() => setMore(false)} aria-hidden="true" />
-          <div className="sheet" role="dialog" aria-label="More">
+          <div className="more-scrim" onClick={() => setMore(false)} aria-hidden="true" />
+          <div className="more-sheet" role="dialog" aria-label="More">
             {rest.map((n) => (
               <NavLink key={n.to} to={n.to} onClick={() => setMore(false)}>
                 <NavIcon name={n.icon} />
