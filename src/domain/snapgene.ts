@@ -99,10 +99,27 @@ export function elements(xml: string, name: string): { open: string; inner: stri
   return out
 }
 
+/**
+ * The text of a fragment, with the markup taken out. Written as a scan rather
+ * than a replace: one pass of a regex over `<<b>script>` leaves `<script`
+ * behind, which is the kind of half-cleaned string that goes on to bite
+ * whoever renders it.
+ */
+export function textOf(fragment: string): string {
+  let out = ''
+  let inside = 0
+  for (const ch of fragment) {
+    if (ch === '<') inside++
+    else if (ch === '>') inside = Math.max(0, inside - 1)
+    else if (!inside) out += ch
+  }
+  return out
+}
+
 /** The text inside the first `<name>` element, with its entities resolved. */
 export const tagText = (xml: string, name: string): string | null => {
   const first = elements(xml, name)[0]
-  const value = first ? unescapeXml(first.inner.replace(/<[^>]*>/g, '')).trim() : ''
+  const value = first ? unescapeXml(textOf(first.inner)).trim() : ''
   return value || null
 }
 

@@ -1,4 +1,4 @@
-import { attributes, elements, featuresFromXml, isSnapGene, packets, parseSnapGene, primersFromXml, tagText, unescapeXml } from '../../src/domain/snapgene'
+import { attributes, elements, featuresFromXml, isSnapGene, packets, parseSnapGene, primersFromXml, tagText, textOf, unescapeXml } from '../../src/domain/snapgene'
 import { readSequenceFile } from '../../src/domain/genbank'
 
 // Reading a SnapGene .dna file. The format is binary, so the fixture is built
@@ -63,6 +63,13 @@ describe('the small XML reader', () => {
     expect(found).toHaveLength(2)
     expect(found[1].inner).toBe('inner')
     expect(tagText('<Notes><CustomMapLabel>pX</CustomMapLabel></Notes>', 'CustomMapLabel')).toBe('pX')
+  })
+
+  it('takes markup out whole, leaving no half-stripped tag behind', () => {
+    expect(textOf('a <b>bold</b> label')).toBe('a bold label')
+    // One pass of a regex over this leaves "<script" in the result.
+    expect(textOf('<<b>script>alert(1)')).toBe('alert(1)')
+    expect(tagText('<Notes><CustomMapLabel>p<i>X</i></CustomMapLabel></Notes>', 'CustomMapLabel')).toBe('pX')
   })
 })
 
