@@ -1,6 +1,6 @@
 import { showCode } from '../domain/codes'
 import { useEffect, useRef, useState } from 'react'
-import { NavLink, Outlet } from 'react-router-dom'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { applyUpdate, onUpdate } from '../lib/update'
 import { useStorage } from '../storage/StorageProvider'
 import { APP_NAME, Mark } from './Brand'
@@ -17,7 +17,7 @@ import { Renumber } from '../projects/Renumber'
 import { CultureReminders } from '../cultures/CultureReminders'
 import { ScrollTop } from './ScrollTop'
 import { NavIcon, type IconName } from './NavIcons'
-import { phoneEntries, sidebarEntries, useNavPrefs } from './navPrefs'
+import { desktopEntries, phoneEntries, useNavPrefs } from './navPrefs'
 import { WorkingHoursSync } from '../lib/workingHoursStore'
 
 export const NAV: { to: string; label: string; short: string; icon: IconName; phone?: boolean }[] = [
@@ -139,9 +139,61 @@ function PhoneBar() {
   )
 }
 
+/**
+ * The sidebar's More: everything you keep out of the main list (Settings →
+ * Sidebar). Opens to the right of the sidebar when the pointer rests on it,
+ * or on a click or Enter, and closes when the pointer leaves, on Escape, or
+ * once you pick a place.
+ */
+function SideMore({ items }: { items: typeof NAV }) {
+  const [open, setOpen] = useState(false)
+  const [top, setTop] = useState(0)
+  const btn = useRef<HTMLButtonElement>(null)
+  const closing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const { pathname } = useLocation()
+  const here = items.some((n) => (n.to === '/' ? pathname === '/' : pathname === n.to || pathname.startsWith(`${n.to}/`)))
+  const show = () => {
+    clearTimeout(closing.current)
+    const r = btn.current?.getBoundingClientRect()
+    // Keep the panel on screen: it starts level with the button, and moves up if the list would run off the bottom.
+    if (r) setTop(Math.max(8, Math.min(r.top, window.innerHeight - 16 - items.length * 37)))
+    setOpen(true)
+  }
+  const hide = () => {
+    clearTimeout(closing.current)
+    closing.current = setTimeout(() => setOpen(false), 180)
+  }
+  useEffect(() => () => clearTimeout(closing.current), [])
+  useEffect(() => {
+    if (!open) return
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && (setOpen(false), btn.current?.focus())
+    window.addEventListener('keydown', esc)
+    return () => window.removeEventListener('keydown', esc)
+  }, [open])
+  if (!items.length) return null
+  return (
+    <div className="side-more" onMouseEnter={show} onMouseLeave={hide}>
+      <button ref={btn} type="button" className={`side-more-btn${here ? ' here' : ''}${open ? ' open' : ''}`} aria-expanded={open} aria-haspopup="menu" onClick={() => (open ? setOpen(false) : show())}>
+        <span>More</span>
+        <span aria-hidden="true">›</span>
+      </button>
+      {open && (
+        <div className="side-more-panel" role="menu" aria-label="More places" style={{ top }}>
+          {items.map((n) => (
+            <NavLink key={n.to} role="menuitem" to={n.to} end={n.to === '/'} onClick={() => setOpen(false)}>
+              <NavIcon name={n.icon} />
+              {n.label}
+            </NavLink>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function AppShell() {
   const { storage, folder } = useStorage()
-  const nav = sidebarEntries(NAV, useNavPrefs())
+  const { main: nav, more: navMore } = desktopEntries(NAV, useNavPrefs())
   const [update, setUpdate] = useState(false)
   useEffect(() => onUpdate(setUpdate), [])
   // Things that stick to the top of the page (the calculator's result, the
@@ -167,6 +219,7 @@ export function AppShell() {
               {n.label}
             </NavLink>
           ))}
+          <SideMore items={navMore} />
           <Pinned />
           <div className="navlbl">This device</div>
           <NavLink to="/settings">

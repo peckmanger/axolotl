@@ -95,9 +95,15 @@ describe('the sidebar setting', () => {
     const list = await screen.findByRole('list', { name: 'Places' })
     await user.click(within(list).getByRole('checkbox', { name: 'Projects' }))
     await user.click(within(list).getByRole('button', { name: 'Move Calculators up' }))
+    // On the computer it offers sidebar or More, not the phone's bar.
+    expect(within(list).queryByRole('button', { name: /Phone bar/ })).toBeNull()
+    await user.click(within(list).getByRole('button', { name: 'Calculators: under More' }))
+    await user.click(within(list).getByRole('button', { name: 'To-dos: in the sidebar' }))
     const saved = JSON.parse(localStorage.getItem('axolotl:nav') ?? '{}')
     expect(saved.hidden).toEqual(['/projects'])
     expect(saved.order.slice(-2)).toEqual(['/calc', '/todos'])
+    expect(saved.main).toContain('/calc')
+    expect(saved.main).not.toContain('/todos')
     // Back to the standard layout.
     await user.click(screen.getByRole('button', { name: 'Back to the standard layout' }))
     expect(localStorage.getItem('axolotl:nav')).toBeNull()

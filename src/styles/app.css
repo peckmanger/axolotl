@@ -299,6 +299,23 @@ input.input[type='date'], input.input[type='time'], input.input[type='datetime-l
 .nav a.active { background: var(--ink); color: var(--paper); font-weight: 700; }
 .nav a em { font-style: normal; font-weight: 700; }
 .nav a.active em { color: var(--signal); }
+.side-more-btn {
+  width: 100%; display: flex; justify-content: space-between; align-items: center; padding: 8px 16px; border: 0; background: none;
+  font: inherit; font-weight: 500; font-size: 13.5px; color: inherit; cursor: pointer; text-align: left;
+}
+.side-more-btn:hover, .side-more-btn.open { background: var(--wash); }
+.side-more-btn.here { font-weight: 800; box-shadow: inset 3px 0 0 var(--signal); }
+.side-more-panel {
+  position: fixed; left: calc(var(--side) - 1px); z-index: 60; min-width: 220px; padding: 4px 0;
+  background: var(--paper); box-shadow: inset 0 0 0 2px var(--ink), 6px 6px 0 var(--ink);
+  display: flex; flex-direction: column;
+}
+/* The gap between the sidebar and the panel would close it on the way across, so the panel reaches back over it. */
+.side-more-panel::before { content: ''; position: absolute; left: -14px; top: 0; bottom: 0; width: 14px; }
+.side-more-panel a { display: flex; justify-content: flex-start; align-items: center; gap: 10px; padding: 8px 14px; font-weight: 600; font-size: 13.5px; text-decoration: none; color: inherit; }
+.side-more-panel a svg { width: 18px; height: 18px; flex: none; }
+.side-more-panel a:hover, .side-more-panel a:focus-visible { background: var(--wash); outline: none; }
+.side-more-panel a.active { background: var(--ink); color: var(--paper); }
 .navlbl { font-size: 10.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; padding: 14px 16px 4px; border-top: var(--hair); margin-top: 10px; }
 .side .status { margin-top: auto; border-top: var(--rule); padding: 10px 16px 14px; display: flex; flex-direction: column; gap: 6px; font-size: 11.5px; font-weight: 600; }
 .side .status a { text-decoration: none; }

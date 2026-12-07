@@ -15,6 +15,12 @@ export interface NavPrefs {
   hidden: string[]
   /** Paths on the phone's bottom bar, in bar order. The rest are under More. */
   phone: string[]
+  /**
+   * Paths listed in the computer's sidebar itself; every other shown place is
+   * under the sidebar's More. Missing = the built-in choice (DESKTOP_MAIN), and
+   * a place new in a later version goes under More, so the list stays short.
+   */
+  main?: string[]
 }
 
 export interface NavEntry {
@@ -26,6 +32,9 @@ export interface NavEntry {
 /** Room on the phone's bar, next to More. */
 export const PHONE_SLOTS = 4
 
+/** What the computer's sidebar lists before More, until you choose: Today and six more. */
+export const DESKTOP_MAIN = ['/', '/projects', '/experiments', '/protocols', '/cultures', '/calendar', '/todos']
+
 const KEY = 'axolotl:nav'
 const listeners = new Set<() => void>()
 let cache: NavPrefs | null | undefined
@@ -36,7 +45,10 @@ function read(): NavPrefs | null {
   if (cache !== undefined) return cache
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<NavPrefs> | null
-    cache = raw && typeof raw === 'object' ? { order: strings(raw.order), hidden: strings(raw.hidden), phone: strings(raw.phone) } : null
+    cache =
+      raw && typeof raw === 'object'
+        ? { order: strings(raw.order), hidden: strings(raw.hidden), phone: strings(raw.phone), ...(Array.isArray(raw.main) ? { main: strings(raw.main) } : {}) }
+        : null
   } catch {
     cache = null
   }
@@ -91,6 +103,16 @@ export function sidebarEntries<T extends NavEntry>(all: T[], prefs: NavPrefs | n
   return arrange(all, prefs).filter((n) => !hidden.has(n.to))
 }
 
+/** The computer: what the sidebar lists, and what is under its More. Both in your order. */
+export function desktopEntries<T extends NavEntry>(all: T[], prefs: NavPrefs | null): { main: T[]; more: T[] } {
+  const shown = sidebarEntries(all, prefs)
+  const main = new Set(prefs?.main ?? DESKTOP_MAIN)
+  return { main: shown.filter((n) => main.has(n.to)), more: shown.filter((n) => !main.has(n.to)) }
+}
+
+/** Is this place listed in the computer's sidebar (rather than under More)? */
+export const inSidebar = (prefs: NavPrefs | null, path: string) => (prefs?.main ?? DESKTOP_MAIN).includes(path)
+
 /** The phone: what sits on the bar (at most PHONE_SLOTS) and what is under More. */
 export function phoneEntries<T extends NavEntry>(all: T[], prefs: NavPrefs | null): { bar: T[]; more: T[] } {
   const shown = sidebarEntries(all, prefs)
@@ -127,6 +149,15 @@ export function setShown(all: NavEntry[], prefs: NavPrefs | null, path: string, 
   else hidden.add(path)
   if (hidden.size >= p.order.length) return p
   return { ...p, hidden: [...hidden], phone: shown ? p.phone : p.phone.filter((x) => x !== path) }
+}
+
+/** Lists a place in the computer's sidebar, or moves it under More. Showing it in the sidebar also switches it on. */
+export function setInSidebar(all: NavEntry[], prefs: NavPrefs | null, path: string, on: boolean): NavPrefs {
+  const p = base(all, prefs)
+  const main = new Set(p.main ?? DESKTOP_MAIN)
+  if (on) main.add(path)
+  else main.delete(path)
+  return { ...p, main: p.order.filter((x) => main.has(x)), hidden: on ? p.hidden.filter((x) => x !== path) : p.hidden }
 }
 
 /** Puts a place on the phone's bar or takes it off. Full bar: nothing changes. */
