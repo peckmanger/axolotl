@@ -5,7 +5,8 @@ import { showCode } from '../domain/codes'
 import { Empty, PageHead } from '../pages/Page'
 import { Chip, useExperiments, useProjects, useTemplates } from '../projects/ProjectsPages'
 import { useOpenTab } from '../shell/tabs'
-import { useCanAuthor } from '../storage/StorageProvider'
+import { useCanAuthor, useStorage } from '../storage/StorageProvider'
+import { OFFLOADED_MESSAGE } from '../storage/offload'
 
 // Every experiment in the lab book on one page. The project pages answer
 // "what is in this project"; this one answers "what am I running", which is
@@ -35,6 +36,9 @@ const monthOf = (d: string | null) => (d ? new Date(`${d}T12:00:00`).toLocaleDat
 export function ExperimentsPage() {
   const experiments = useExperiments().live
   const projects = useProjects().live
+  const { storage } = useStorage()
+  // On the phone, experiments of an offloaded project are not here: say where they went.
+  const offloaded = storage.role === 'viewer' ? projects.filter((p) => p.offloaded_at).sort((a, b) => compareCodes(a.code, b.code)) : []
   const templates = useTemplates()
   const { canAuthor } = useCanAuthor()
   const openTab = useOpenTab()
@@ -137,6 +141,18 @@ export function ExperimentsPage() {
               })}
             </section>
           ))
+        )}
+        {offloaded.length > 0 && (
+          <section className="section" aria-label="Offloaded projects">
+            <h2 className="h2">Offloaded</h2>
+            {offloaded.map((p) => (
+              <Link className="row link" key={p.id} to={`/projects/${p.id}`}>
+                <Chip colour={p.colour} label={showCode(p.code)} />
+                <span className="grow strong">{p.name}</span>
+                <span className="muted small">{OFFLOADED_MESSAGE}</span>
+              </Link>
+            ))}
+          </section>
         )}
       </div>
     </>

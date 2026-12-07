@@ -1625,3 +1625,7 @@ details.section > summary::marker { color: var(--signal); }
   .plasmid-head { grid-template-columns: minmax(0, 1fr); }
   .pmap { max-width: 100%; }
 }
+
+/* Corrections under a signed experiment: appended, numbered, never edited. */
+.corrections { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 10px; }
+.correction { border-left: 3px solid var(--signal); padding: 8px 12px; background: var(--tint-signal); border-radius: 0 8px 8px 0; display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }

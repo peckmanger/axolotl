@@ -384,11 +384,28 @@ export function experimentDoc({ experiment: x, project, protocol, runs = [], att
     blocks.push({ kind: 'para', text: `The files themselves are in the lab book folder on the ${COMPUTER}, next to this experiment.` })
   }
 
+  // The signature, then every correction since, in order: the signed text above is never altered.
+  if (x.signed_at) {
+    blocks.push({ kind: 'rule' })
+    blocks.push({ kind: 'heading', text: 'Signature', level: 1 })
+    blocks.push({ kind: 'kv', rows: [{ label: 'Signed by', value: x.signed_by ?? '' }, { label: 'Signed at', value: when(x.signed_at) }] })
+    const corrections = x.corrections ?? []
+    if (corrections.length) {
+      blocks.push({ kind: 'heading', text: 'Corrections after signing', level: 2 })
+      corrections.forEach((c, i) => {
+        blocks.push({ kind: 'heading', text: `Correction ${i + 1} · ${when(c.at)} · ${c.author}`, level: 3 })
+        blocks.push({ kind: 'para', text: `Reason: ${c.reason}` })
+        blocks.push({ kind: 'para', text: c.text })
+      })
+    }
+  }
+
   return {
     title: `${showCode(x.code)} ${x.name}`,
     subtitle: project ? `${showCode(project.code)} ${project.name}` : undefined,
     meta: [
       { label: 'Status', value: x.status },
+      ...(x.signed_at ? [{ label: 'Signed', value: `${when(x.signed_at)} by ${x.signed_by ?? ''}${x.corrections?.length ? ` · ${x.corrections.length} correction${x.corrections.length === 1 ? '' : 's'}` : ''}` }] : []),
       ...(x.planned_date ? [{ label: 'Planned', value: x.planned_date }] : []),
       ...(protocol ? [{ label: 'Protocol', value: `${protocol.name} v${protocol.version_no}` }] : []),
       ...(runs.length ? [{ label: 'Runs', value: String(runs.length) }] : []),

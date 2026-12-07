@@ -74,3 +74,10 @@ export function useAuth() {
   if (!c) throw new Error('useAuth outside AuthProvider')
   return c
 }
+
+/** The signed-in account's email, or '' outside the provider (tests, previews). */
+export function useAccountEmail(): string {
+  const c = useContext(Ctx)
+  const s = c?.state
+  return s && 'session' in s ? s.session.email : ''
+}

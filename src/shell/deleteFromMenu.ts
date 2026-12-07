@@ -67,6 +67,7 @@ export function useDeleteItem(): (path: string) => MenuItem | null {
         case 'experiment': {
           const x = experiments.find((x) => x.id === d.id)
           if (!x || !canExperiments) return null
+          if (x.signed_at) return { label: 'Signed: cannot be deleted', danger: true, disabled: true, run: () => undefined }
           return item('Delete experiment', `Delete experiment ${showCode(x.code)} “${x.name}”? Its code is not reused.`, () =>
             storage.save('experiments', experimentRow({ ...x, deleted_at: now() })),
           )

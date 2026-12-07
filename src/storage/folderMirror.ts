@@ -106,7 +106,14 @@ export class FolderMirror {
   constructor(
     private folder: FolderStore,
     private cache: LocalCache,
-    private opts: { now?: () => Date; onHeld?: (h: HeldDeletes | null) => void } = {},
+    private opts: {
+      now?: () => Date
+      onHeld?: (h: HeldDeletes | null) => void
+      /** Is this exact file a record the cloud gave up (offloaded)? Then it is read in without being sent again. */
+      isOffloaded?: (kind: Kind, id: string, hash: string) => Promise<boolean>
+      /** May the folder's version replace the cached one? A refusal keeps the cache's version and says why. */
+      guard?: (kind: Kind, current: Row | null, next: Row) => string | null
+    } = {},
   ) {}
 
   pathFor(kind: Kind, id: string) {
@@ -194,7 +201,17 @@ export class FolderMirror {
         const current = await this.cache.get(kind, row.id)
         const data = stripServerColumns(row)
         if (!current || stableStringify(current.data) !== stableStringify(data)) {
-          await this.cache.write(kind, data)
+          const refused = this.opts.guard?.(kind, current?.data ?? null, data) ?? null
+          if (refused && current) {
+            // Keep what the file said beside it, and put the protected version back.
+            const stamp = (this.opts.now?.() ?? new Date()).toISOString().replace(/[:.]/g, '-')
+            await this.folder.writeText(`${dir}/${row.id}.conflict-${stamp}.json`, text)
+            await this.writeLocal(current)
+            report.problems.push(`${path}: ${refused} The edit was kept beside it as a .conflict file.`)
+            continue
+          }
+          if (!current && (await this.opts.isOffloaded?.(kind, row.id, hash))) await this.cache.putLocal(kind, data)
+          else await this.cache.write(kind, data)
           report.imported++
         }
         await this.setMirrored(path, hash)
