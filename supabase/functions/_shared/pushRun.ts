@@ -40,7 +40,8 @@ export interface PushStore {
   claimDueJobs(until: Date): Promise<JobRow[]>
   devicesOf(owners: string[] | 'all'): Promise<DeviceRow[]>
   tasksDue(owner: string, day: string): Promise<DigestTask[]>
-  cultures(owner: string): Promise<{ lines: CultureLineRow[]; logs: CultureLogRow[] }>
+  /** workDays: the person's working days (Settings → Working hours), when set; Monday to Friday otherwise. */
+  cultures(owner: string): Promise<{ lines: CultureLineRow[]; logs: CultureLogRow[]; workDays?: number[] }>
   openRuns(owner: string): Promise<DigestRun[]>
   markSent(deviceId: string, which: 'morning' | 'evening', day: string): Promise<void>
   forgetSubscription(deviceId: string): Promise<void>
@@ -93,8 +94,8 @@ export async function runDigest(store: PushStore, send: Sender, now = new Date()
     if (morningOn && digestDue(prefs.morningAt, clock, d.last_morning_on)) {
       const tasks = prefs.todos ? await once(`tasks:${d.owner}:${clock.day}`, () => store.tasksDue(d.owner, clock.day)) : []
       const cultures = prefs.cultures
-        ? await once(`cultures:${d.owner}`, () => store.cultures(d.owner)).then(({ lines, logs }) =>
-            lines.map((l) => ({ name: l.name, alerts: cultureDue(l, logs.filter((g) => g.line_id === l.id), clock.day).alerts })),
+        ? await once(`cultures:${d.owner}`, () => store.cultures(d.owner)).then(({ lines, logs, workDays }) =>
+            lines.map((l) => ({ name: l.name, alerts: cultureDue(l, logs.filter((g) => g.line_id === l.id), clock.day, workDays).alerts })),
           )
         : []
       const msg = morningDigest(prefs, clock.day, tasks, cultures)

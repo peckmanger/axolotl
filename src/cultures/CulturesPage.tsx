@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { addDays, today as localToday } from '../domain/calendar'
 import { carePlan, CARE_DAYS, CARE_LABELS, splitDeadline, splitReminderAt, weekendPlan, WEEKEND_SPLIT } from '../domain/cultureCare'
-import { DEFAULT_WORKING_HOURS } from '../domain/workingHours'
+import { useWorkingHours } from '../lib/workingHoursStore'
 import { showCode } from '../domain/projects'
 import {
   alertText,
@@ -46,7 +46,7 @@ const pc = (x: number) => `${x >= 10 ? x.toFixed(1) : x.toFixed(2)} %`
 export { useCultures }
 
 function Badges({ line, logs, day }: { line: CultureLine; logs: CultureLog[]; day: string }) {
-  const due = statusOf(line, logs, day)
+  const due = statusOf(line, logs, day, useWorkingHours().days)
   if (!due.alerts.length) return <span className="tag ok">On schedule</span>
   return (
     <>
@@ -69,9 +69,10 @@ export function CulturesPage() {
   const navigate = useNavigate()
   const [tab, setTab] = useState<CultureStatus>('active')
   const day = today()
+  const workDays = useWorkingHours().days
 
   const shown = lines.filter((l) => l.status === tab).sort((a, b) => a.name.localeCompare(b.name))
-  const needy = lines.filter((l) => l.status === 'active' && statusOf(l, logs, day).alerts.length > 0)
+  const needy = lines.filter((l) => l.status === 'active' && statusOf(l, logs, day, workDays).alerts.length > 0)
 
   const create = () =>
     run(async () => {
@@ -174,6 +175,7 @@ export function CulturePage() {
   const [params, setParams] = useSearchParams()
   const experiments = useExperiments().live
   const day = today()
+  const hours = useWorkingHours()
 
   const line = lines.find((l) => l.id === id)
   // "Log split" on Today opens this page with ?log=split (or ?log=weekend): open that entry once the line is here.
@@ -202,11 +204,9 @@ export function CulturePage() {
   const curve = growthCurve(mine)
   const rate = growthPer48h(curve)
   const now = projected(mine, new Date())
-  const due = statusOf(line, logs, day)
+  const due = statusOf(line, logs, day, hours.days)
   const days = daysIn(line, day)
   const change = (patch: Partial<CultureLine>) => run(() => storage.save('culture_lines', lineRow({ ...line, ...patch })))
-  // Working hours become a setting of their own; until then, Monday to Friday, 09:00 to 18:00.
-  const hours = DEFAULT_WORKING_HOURS
   const deadline = splitDeadline(line, mine, new Date())
   const week = carePlan(line, mine, day, new Date(), CARE_DAYS, hours)
   const weekend = weekendPlan(line, mine, new Date(), hours)
