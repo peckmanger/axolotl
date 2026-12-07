@@ -3,10 +3,8 @@
 // it is, whether it is circular, the sequence, and the features with their
 // ranges, names and strands.
 //
-// What is deliberately not here: SnapGene's own .dna format, which is binary
-// and undocumented. Such a file is kept in the folder and shown as an
-// attachment; to get its features out, export it from SnapGene as GenBank and
-// drop that in too.
+// SnapGene's own binary .dna format is read too, by domain/snapgene.ts;
+// `readSequenceFile` below takes either and gives back the same record.
 //
 // The parser is forgiving: a line it does not understand is skipped, never
 // fatal, because the point is to save typing, not to validate anybody's file.
@@ -20,6 +18,15 @@ export interface ParsedSequence {
   circular: boolean
   sequence: string
   features: Feature[]
+  /** Oligos the file carries. Only SnapGene files have any. */
+  primers?: ParsedPrimer[]
+}
+
+/** A primer as a file gives it: enough to make a repository entry. */
+export interface ParsedPrimer {
+  name: string
+  sequence: string
+  note: string | null
 }
 
 /** GenBank feature keys worth keeping, and what Axolotl calls them. */
@@ -152,7 +159,7 @@ export function parseLocation(location: string): { start: number; end: number; s
 function featureFrom(key: string, location: string, qualifiers: Record<string, string>): Feature | null {
   const where = parseLocation(location)
   if (!where) return null
-  const kind = kindFor(key, qualifiers)
+  const kind = kindForKey(key, qualifiers)
   const name =
     NAME_QUALIFIERS.map((q) => qualifiers[q])
       .find((v) => v && v !== '.')
@@ -173,7 +180,7 @@ function featureFrom(key: string, location: string, qualifiers: Record<string, s
   }
 }
 
-function kindFor(key: string, qualifiers: Record<string, string>): FeatureKind {
+export function kindForKey(key: string, qualifiers: Record<string, string>): FeatureKind {
   const text = `${key} ${Object.values(qualifiers).join(' ')}`.toLowerCase()
   const site = SITE_KEYS.find((s) => text.includes(s.slice(0, 6)))
   if (KEY_KINDS[key]) {
@@ -193,3 +200,21 @@ export const sequenceFileName = (name: string): string =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
     .slice(0, 48) || 'plasmid'
+
+/**
+ * Reads whatever was dropped in: a SnapGene .dna file (binary) or a text
+ * file in GenBank, ApE or FASTA form. Null when it is none of them.
+ */
+export async function readSequenceFile(file: Blob & { name?: string }): Promise<ParsedSequence | null> {
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  const { isSnapGene, parseSnapGene } = await import('./snapgene')
+  if (isSnapGene(bytes)) return parseSnapGene(bytes)
+  // A text file may still be anything; a binary one simply does not parse.
+  let asText = ''
+  try {
+    asText = new TextDecoder('utf-8', { fatal: false }).decode(bytes)
+  } catch {
+    return null
+  }
+  return parseSequenceFile(asText)
+}

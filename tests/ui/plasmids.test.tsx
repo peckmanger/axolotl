@@ -1,19 +1,23 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { newPlasmid, plasmidRow } from '../../src/domain/plasmids'
+import { newPlasmid, newPrimer, plasmidRow, primerRow } from '../../src/domain/plasmids'
 import { PlasmidPage, PlasmidsPage } from '../../src/plasmids/PlasmidsPages'
+import { PrimerPage, PrimersPage } from '../../src/plasmids/PrimersPages'
+import { SequenceArchive } from '../../src/settings/SequenceArchive'
 import { LocalCache } from '../../src/storage/cache'
 import { FolderStore } from '../../src/storage/folder/folderStore'
 import { Storage } from '../../src/storage/storage'
 import { StorageProvider } from '../../src/storage/StorageProvider'
 import { MemoryRemote } from '../../src/storage/sync/memoryRemote'
+import { snapgeneUpload } from '../fakes/dnaFile'
 import { FakeDirHandle, FakeDisk, memoryHandleStore } from '../fakes/fakeFs'
 import { quietSync } from '../fakes/quietSync'
 
-// Step 8 on the Mac: the repository page, a plasmid's map and cut sites, a
-// modification site added by residue, and a primer with its melting
-// temperature worked out from the sequence.
+// Step 9.1 on the Mac: the plasmid editor. A SnapGene file is imported, the
+// bases are on the page with the features over them, a selection becomes a
+// feature, the enzyme tables come from the repository, and a plasmid is
+// archived before it can ever be deleted.
 
 let n = 0
 const ROOT = 'iCloud/Axolotl'
@@ -35,6 +39,9 @@ function app(storage: Storage, path: string) {
         <Routes>
           <Route path="/plasmids" element={<PlasmidsPage />} />
           <Route path="/plasmids/:id" element={<PlasmidPage />} />
+          <Route path="/primers" element={<PrimersPage />} />
+          <Route path="/primers/:id" element={<PrimerPage />} />
+          <Route path="/archive" element={<SequenceArchive />} />
           <Route path="*" element={<p>elsewhere</p>} />
         </Routes>
       </MemoryRouter>
@@ -56,11 +63,12 @@ ORIGIN
 `
 
 beforeEach(() => {
+  localStorage.clear()
   vi.spyOn(window, 'confirm').mockReturnValue(true)
 })
 
 describe('the repository', () => {
-  it('lists plasmids and primers in tabs, and searches both', async () => {
+  it('lists plasmids and searches them', async () => {
     const { storage } = await mac()
     await storage.save('plasmids', plasmidRow({ ...newPlasmid('pGlow'), selection: 'Amp', length: 4300 }))
     await storage.save('plasmids', plasmidRow({ ...newPlasmid('pDark'), selection: 'Kan' }))
@@ -74,28 +82,44 @@ describe('the repository', () => {
     expect(screen.getByRole('link', { name: /pDark/ })).toBeInTheDocument()
   })
 
-  it('a new primer gets its melting temperature from its sequence, and is kept', async () => {
-    const { storage } = await mac()
+  it('imports a SnapGene .dna file: the entry, its features and its primers', async () => {
+    const { storage, disk } = await mac()
     const user = userEvent.setup()
     app(storage, '/plasmids')
 
-    await user.click(await screen.findByRole('tab', { name: /Primers/ }))
-    await user.click(screen.getByRole('button', { name: 'New primer' }))
-    const panel = screen.getByRole('dialog')
-    await user.clear(within(panel).getByLabelText('Name'))
-    await user.type(within(panel).getByLabelText('Name'), 'oVK-fwd')
-    await user.type(within(panel).getByLabelText('Sequence'), 'acgtacgtagctagctagct')
-    expect(within(panel).getByText(/20 bases/)).toHaveTextContent(/Tm 5\d\.\d °C/)
-    await user.click(within(panel).getByRole('button', { name: 'Save' }))
+    await user.upload(
+      await screen.findByLabelText('Import plasmid files'),
+      snapgeneUpload(
+        {
+          name: 'pSnap',
+          sequence: `GAATTC${'ACGT'.repeat(24)}GGATCC`,
+          features: [
+            { name: 'AmpR', type: 'CDS', range: '10-60', colour: '#ccffcc' },
+            { name: 'T7 promoter', type: 'promoter', range: '70-90', strand: -1 },
+          ],
+          primers: [{ name: 'oSnap-fwd', sequence: 'GAATTCACGTACGTACGTAC' }],
+        },
+        'pSnap.dna',
+      ),
+    )
 
-    await waitFor(() => expect(screen.getByRole('cell', { name: 'oVK-fwd' })).toBeInTheDocument())
-    expect(screen.getByRole('cell', { name: 'ACGTACGTAGCTAGCTAGCT' })).toBeInTheDocument()
-    expect(await storage.cache.list('primers')).toHaveLength(1)
+    // One file imported opens the plasmid it made.
+    expect(await screen.findByRole('heading', { level: 1, name: 'pSnap' })).toBeInTheDocument()
+    const plasmids = (await storage.cache.list('plasmids')).map((r) => r.data as unknown as { name: string; sequence: string; circular: boolean; features: unknown[] })
+    expect(plasmids).toHaveLength(1)
+    expect(plasmids[0].sequence).toHaveLength(108)
+    expect(plasmids[0].circular).toBe(true)
+    expect(plasmids[0].features).toHaveLength(2)
+    // The primer in the file joined the primer repository.
+    const primers = (await storage.cache.list('primers')).map((r) => r.data as unknown as { name: string })
+    expect(primers.map((p) => p.name)).toEqual(['oSnap-fwd'])
+    // The file itself is kept in the folder, untouched.
+    expect(disk.files().filter((path) => path.includes('plasmids/files/'))).toHaveLength(1)
   })
 })
 
-describe('a plasmid', () => {
-  it('takes a pasted GenBank file: sequence, shape, features and cut sites', async () => {
+describe('the editor', () => {
+  it('takes a pasted GenBank file, then shows its features and cut sites on their tabs', async () => {
     const { storage } = await mac()
     const p = newPlasmid('pGlow')
     await storage.save('plasmids', plasmidRow(p))
@@ -103,7 +127,7 @@ describe('a plasmid', () => {
     app(storage, `/plasmids/${p.id}`)
 
     expect(await screen.findByRole('heading', { level: 1, name: 'pGlow' })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Sequence' }))
+    await user.click(screen.getByRole('button', { name: 'Paste sequence' }))
     const panel = screen.getByRole('dialog')
     // Typing a 120-base file one key at a time is slow; paste it.
     await user.click(within(panel).getByLabelText('Sequence'))
@@ -111,15 +135,56 @@ describe('a plasmid', () => {
     expect(within(panel).getByText(/120 bases/)).toBeInTheDocument()
     await user.click(within(panel).getByRole('button', { name: 'Save' }))
 
-    // The features came with it, and the map is drawn from them.
-    expect(await screen.findByText('T7 promoter')).toBeInTheDocument()
-    expect(screen.getByText('mCherry')).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: /Map of pGlow, 120 bases/ })).toBeInTheDocument()
-    // EcoRI cuts at 1 and BamHI at 115, from the default enzyme set.
-    const cuts = screen.getByRole('heading', { name: 'Restriction sites' }).parentElement!.parentElement!
-    expect(within(cuts).getByText('EcoRI')).toBeInTheDocument()
-    expect(within(cuts).getByText('115')).toBeInTheDocument()
-    expect(within(cuts).getByText(/Fragments:/)).toHaveTextContent('114 bp + 6 bp')
+    // The map is drawn from what came with the file.
+    expect(await screen.findByRole('img', { name: /Map of pGlow, 120 bases/ })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('tab', { name: /Features/ }))
+    expect(screen.getByRole('cell', { name: /T7 promoter/ })).toBeInTheDocument()
+    expect(screen.getByRole('cell', { name: /mCherry/ })).toBeInTheDocument()
+
+    // EcoRI cuts at 1 and BamHI at 115, from the starting enzyme set.
+    await user.click(screen.getByRole('tab', { name: /Enzymes/ }))
+    expect(screen.getByRole('cell', { name: 'EcoRI' })).toBeInTheDocument()
+    expect(screen.getByRole('cell', { name: '115' })).toBeInTheDocument()
+    expect(screen.getByText(/Fragments:/)).toHaveTextContent('114 bp + 6 bp')
+  })
+
+  it('shows the bases, and a selection becomes a feature', async () => {
+    const { storage } = await mac()
+    const p = { ...newPlasmid('pSeq'), sequence: 'ACGT'.repeat(40), length: 160 }
+    await storage.save('plasmids', plasmidRow(p))
+    const user = userEvent.setup()
+    app(storage, `/plasmids/${p.id}`)
+
+    await user.click(await screen.findByRole('tab', { name: /Sequence/ }))
+    const lines = document.querySelectorAll('.seq-bases')
+    // 160 bases wrap at 60, so three lines of bases and three of the other strand.
+    expect(lines).toHaveLength(6)
+    expect(lines[0].textContent).toBe('ACGT'.repeat(15))
+    // The other strand is under it, read in the same direction.
+    expect(lines[1].textContent).toBe('TGCA'.repeat(15))
+
+    // Dragging from the first line to the second selects across them. In jsdom
+    // every box is zero wide, so a drag lands on the first base of each line.
+    fireEvent.pointerDown(lines[0], { button: 0, clientX: 0 })
+    fireEvent.pointerMove(lines[2], { clientX: 0 })
+    expect(await screen.findByText('1–61')).toBeInTheDocument()
+    expect(screen.getByText(/61 bp/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Add a feature here' }))
+    const panel = screen.getByRole('dialog')
+    expect(within(panel).getByLabelText('From')).toHaveValue(1)
+    expect(within(panel).getByLabelText('To')).toHaveValue(61)
+    await user.clear(within(panel).getByLabelText('Name'))
+    await user.type(within(panel).getByLabelText('Name'), 'my insert')
+    await user.click(within(panel).getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    // It is drawn over the bases: one bar a line, so a feature running over
+    // two lines is drawn twice.
+    expect(await screen.findAllByRole('button', { name: /my insert/ })).toHaveLength(2)
+    await user.click(screen.getByRole('tab', { name: /Features/ }))
+    expect(screen.getByRole('cell', { name: /my insert/ })).toBeInTheDocument()
   })
 
   it('a phosphorylation site can be given as a residue of a coding sequence', async () => {
@@ -134,7 +199,8 @@ describe('a plasmid', () => {
     const user = userEvent.setup()
     app(storage, `/plasmids/${p.id}`)
 
-    await user.click(await screen.findByRole('button', { name: 'Add a feature' }))
+    await user.click(await screen.findByRole('tab', { name: /Features/ }))
+    await user.click(screen.getByRole('button', { name: 'Add a feature' }))
     const panel = screen.getByRole('dialog')
     await user.selectOptions(within(panel).getByLabelText('Kind'), 'phosphorylation')
     await user.selectOptions(within(panel).getByLabelText('In which coding sequence'), 'cds1')
@@ -143,8 +209,8 @@ describe('a plasmid', () => {
     await user.click(within(panel).getByRole('button', { name: 'Save' }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(screen.getByText(/residue 3 · 47/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Phosphorylation site/ })).toBeInTheDocument()
+    expect(screen.getByRole('cell', { name: 'residue 3' })).toBeInTheDocument()
+    expect(screen.getByRole('cell', { name: /Phosphorylation site/ })).toBeInTheDocument()
   })
 
   it('the enzymes on the map are the ones chosen in the side panel', async () => {
@@ -154,32 +220,61 @@ describe('a plasmid', () => {
     const user = userEvent.setup()
     app(storage, `/plasmids/${p.id}`)
 
-    const section = (await screen.findByRole('heading', { name: 'Restriction sites' })).parentElement!.parentElement!
-    expect(within(section).getByText('EcoRI')).toBeInTheDocument()
-    expect(within(section).queryByText('PstI')).not.toBeInTheDocument()
+    await user.click(await screen.findByRole('tab', { name: /Enzymes/ }))
+    expect(screen.getByRole('cell', { name: 'EcoRI' })).toBeInTheDocument()
+    expect(screen.queryByRole('cell', { name: 'PstI' })).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Choose enzymes' }))
     const panel = screen.getByRole('dialog')
     await user.type(within(panel).getByLabelText('Search'), 'PstI')
     await user.click(within(panel).getByRole('checkbox'))
     await user.click(within(panel).getByRole('button', { name: 'Close' }))
-    expect(within(section).getByText('PstI')).toBeInTheDocument()
+    expect(screen.getByRole('cell', { name: 'PstI' })).toBeInTheDocument()
   })
 
-  it('a dropped GenBank file is kept in the folder and read', async () => {
-    const { storage, disk } = await mac()
-    const p = newPlasmid('pGlow')
+  it('lists the primers that bind, searched out of the repository', async () => {
+    const { storage } = await mac()
+    const p = { ...newPlasmid('pBind'), sequence: `GAATTC${'ACGTTGCA'.repeat(8)}`, length: 70 }
     await storage.save('plasmids', plasmidRow(p))
+    await storage.save('primers', primerRow({ ...newPrimer('oBinds'), sequence: 'GAATTCACGTTGCAACGT', purpose: 'pcr' }))
+    await storage.save('primers', primerRow({ ...newPrimer('oElsewhere'), sequence: 'TTTTTTTTGGGGGGGG' }))
     const user = userEvent.setup()
     app(storage, `/plasmids/${p.id}`)
 
-    const input = await screen.findByLabelText('Add a map or sequence file')
-    await user.upload(input, new File([GENBANK], 'pGlow.gb', { type: 'chemical/seq-na-genbank' }))
+    await user.click(await screen.findByRole('tab', { name: /Primers/ }))
+    expect(screen.getByRole('cell', { name: 'oBinds' })).toBeInTheDocument()
+    expect(screen.getByRole('cell', { name: 'PCR' })).toBeInTheDocument()
+    expect(screen.queryByRole('cell', { name: 'oElsewhere' })).not.toBeInTheDocument()
+  })
 
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/read 120 bases and 2 features/))
-    const kept = disk.files().filter((path) => path.includes('plasmids/files/'))
-    expect(kept).toHaveLength(1)
-    expect(kept[0]).toMatch(/plasmids\/files\/pglow-\d{8}-[a-z0-9]{4}\.gb$/)
-    expect(await screen.findByText('T7 promoter')).toBeInTheDocument()
+  it('is archived before it can be deleted, and comes back from the archive', async () => {
+    const { storage } = await mac()
+    const p = newPlasmid('pGone')
+    await storage.save('plasmids', plasmidRow(p))
+    const user = userEvent.setup()
+    const view = app(storage, `/plasmids/${p.id}`)
+
+    await user.click(await screen.findByRole('button', { name: 'Archive' }))
+    // Off the list, but still in storage: archiving is not deleting.
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Plasmids' })).toBeInTheDocument())
+    expect(screen.queryByRole('link', { name: /pGone/ })).not.toBeInTheDocument()
+    expect(await storage.cache.list('plasmids')).toHaveLength(1)
+    view.unmount()
+
+    app(storage, '/archive')
+    expect(await screen.findByRole('cell', { name: 'pGone' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Restore' }))
+    await waitFor(() => expect(screen.getByText('Nothing is archived.')).toBeInTheDocument())
+  })
+
+  it('deletes for good from the archive, and only from there', async () => {
+    const { storage } = await mac()
+    await storage.save('plasmids', plasmidRow({ ...newPlasmid('pDone'), archived_at: new Date().toISOString() }))
+    const user = userEvent.setup()
+    app(storage, '/archive')
+
+    await user.click(await screen.findByRole('button', { name: 'Delete for good' }))
+    await waitFor(() => expect(screen.getByText('Nothing is archived.')).toBeInTheDocument())
+    expect(await storage.cache.list('plasmids')).toHaveLength(0)
   })
 })

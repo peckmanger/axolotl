@@ -11,6 +11,8 @@ import { featureBp, isSiteKind, plasmidLength, spans, type Feature, type Plasmid
 // every other map in the field is drawn.
 
 const SIZE = 440
+// Room either side for the feature names, which hang outside the ring.
+const PAD = 80
 const CX = SIZE / 2
 const CY = SIZE / 2
 const RING = 132
@@ -74,7 +76,7 @@ export function PlasmidMap({ plasmid, features, cuts = [], selected, onSelect }:
   if (!plasmid.circular) return <LinearMap length={length} drawn={drawn} cuts={cuts} selected={selected} onSelect={onSelect} label={label} />
 
   return (
-    <svg className="pmap" viewBox={`0 0 ${SIZE} ${SIZE}`} role="img" aria-label={`Map of ${label}, ${length} bases`}>
+    <svg className="pmap" viewBox={`${-PAD} 0 ${SIZE + PAD * 2} ${SIZE}`} role="img" aria-label={`Map of ${label}, ${length} bases`}>
       <circle cx={CX} cy={CY} r={RING} fill="none" stroke="var(--line)" strokeWidth={RING_WIDTH} />
       {/* every 1000 bases, so a glance gives the scale */}
       {Array.from({ length: Math.min(40, Math.floor(length / 1000)) + 1 }, (_, i) => i * 1000).map((bp) => {

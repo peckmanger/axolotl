@@ -87,8 +87,25 @@ export interface Plasmid {
   mime: string | null
   bytes: number | null
   project_ids: string[]
+  /** Archived: out of the repository, waiting in Settings to be restored or deleted. */
+  archived_at?: string | null
   deleted_at?: string | null
 }
+
+/** What a primer was made for. Drives nothing; it is how you find it again. */
+export const PRIMER_PURPOSES = [
+  { id: 'pcr', label: 'PCR' },
+  { id: 'cloning', label: 'Cloning' },
+  { id: 'sequencing', label: 'Sequencing' },
+  { id: 'qpcr', label: 'qPCR' },
+  { id: 'mutagenesis', label: 'Mutagenesis' },
+  { id: 'genotyping', label: 'Genotyping / screening' },
+  { id: 'other', label: 'Other' },
+] as const
+
+export type PrimerPurpose = (typeof PRIMER_PURPOSES)[number]['id']
+const PURPOSE_IDS = PRIMER_PURPOSES.map((p) => p.id) as string[]
+export const purposeLabel = (p: PrimerPurpose | null): string => PRIMER_PURPOSES.find((x) => x.id === p)?.label ?? '—'
 
 export interface Primer {
   id: string
@@ -100,6 +117,18 @@ export interface Primer {
   binds: string | null
   notes: string | null
   plasmid_ids: string[]
+  purpose: PrimerPurpose | null
+  /** A 5' or 3' modification as ordered: a phosphate, biotin, a fluorophore. */
+  modification: string | null
+  vendor: string | null
+  order_ref: string | null
+  /** Stock concentration in µM, as resuspended. */
+  stock_um: number | null
+  /** Freezer, box and position. */
+  location: string | null
+  ordered_at: string | null
+  arrived_at: string | null
+  archived_at?: string | null
   deleted_at?: string | null
 }
 
@@ -142,6 +171,7 @@ export function toPlasmid(d: Record<string, unknown>): Plasmid {
     mime: str(d.mime),
     bytes: num(d.bytes),
     project_ids: ids(d.project_ids),
+    archived_at: str(d.archived_at),
     deleted_at: str(d.deleted_at),
   }
 }
@@ -161,6 +191,7 @@ export const plasmidRow = (p: Plasmid): Record<string, unknown> & { id: string }
   mime: p.mime,
   bytes: p.bytes,
   project_ids: p.project_ids,
+  archived_at: p.archived_at ?? null,
   deleted_at: p.deleted_at ?? null,
 })
 
@@ -174,6 +205,15 @@ export function toPrimer(d: Record<string, unknown>): Primer {
     binds: str(d.binds),
     notes: str(d.notes),
     plasmid_ids: ids(d.plasmid_ids),
+    purpose: (PURPOSE_IDS.includes(String(d.purpose)) ? (d.purpose as PrimerPurpose) : null),
+    modification: str(d.modification),
+    vendor: str(d.vendor),
+    order_ref: str(d.order_ref),
+    stock_um: num(d.stock_um),
+    location: str(d.location),
+    ordered_at: str(d.ordered_at),
+    arrived_at: str(d.arrived_at),
+    archived_at: str(d.archived_at),
     deleted_at: str(d.deleted_at),
   }
 }
@@ -187,6 +227,15 @@ export const primerRow = (p: Primer): Record<string, unknown> & { id: string } =
   binds: p.binds,
   notes: p.notes,
   plasmid_ids: p.plasmid_ids,
+  purpose: p.purpose,
+  modification: p.modification,
+  vendor: p.vendor,
+  order_ref: p.order_ref,
+  stock_um: p.stock_um,
+  location: p.location,
+  ordered_at: p.ordered_at,
+  arrived_at: p.arrived_at,
+  archived_at: p.archived_at ?? null,
   deleted_at: p.deleted_at ?? null,
 })
 
@@ -216,6 +265,14 @@ export const newPrimer = (name: string): Primer => ({
   binds: null,
   notes: null,
   plasmid_ids: [],
+  purpose: null,
+  modification: null,
+  vendor: null,
+  order_ref: null,
+  stock_um: null,
+  location: null,
+  ordered_at: null,
+  arrived_at: null,
 })
 
 export function newFeature(kind: FeatureKind, start: number, end: number): Feature {

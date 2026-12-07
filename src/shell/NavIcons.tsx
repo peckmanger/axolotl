@@ -5,7 +5,7 @@
 
 const box = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
 
-export type IconName = 'today' | 'projects' | 'experiments' | 'protocols' | 'notes' | 'book' | 'plan' | 'todos' | 'calc' | 'cultures' | 'plasmids' | 'reagents' | 'settings' | 'more'
+export type IconName = 'today' | 'projects' | 'experiments' | 'protocols' | 'notes' | 'book' | 'plan' | 'todos' | 'calc' | 'cultures' | 'plasmids' | 'primers' | 'reagents' | 'settings' | 'more'
 
 export function NavIcon({ name }: { name: IconName }) {
   switch (name) {
@@ -97,6 +97,14 @@ export function NavIcon({ name }: { name: IconName }) {
           <circle cx="12" cy="12" r="7.5" />
           <path d="M12 4.5A7.5 7.5 0 0 1 18.5 8.25" strokeWidth="4" strokeLinecap="butt" />
           <path d="M15.75 18.5A7.5 7.5 0 0 1 8.25 18.5" strokeWidth="4" strokeLinecap="butt" />
+        </svg>
+      )
+    case 'primers':
+      // A short oligo over a longer strand, pointing the way it reads.
+      return (
+        <svg {...box} aria-hidden="true">
+          <path d="M3 15h18" />
+          <path d="M6 9.5h9l-2.2-2.2M15 9.5l-2.2 2.2" />
         </svg>
       )
     case 'settings':

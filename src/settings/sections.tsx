@@ -7,7 +7,9 @@ import { StorageSettings } from './StorageSettings'
 import { NotificationSettings } from '../notify/NotificationSettings'
 import { PushServerSetup } from '../notify/PushServerSetup'
 import { EditorSettings } from './EditorSettings'
+import { EnzymeSettings } from './EnzymeSettings'
 import { NavSettings } from './NavSettings'
+import { SequenceArchive } from './SequenceArchive'
 import { WorkingHoursSettings } from './WorkingHoursSettings'
 
 // The parts of Settings, in the order the side list shows them. A new part is
@@ -38,14 +40,16 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     ),
   },
   { id: 'editor', label: 'Protocol editor', blurb: '# commands, incubators, microscopes, ladders', render: () => <EditorSettings /> },
+  { id: 'enzymes', label: 'Restriction enzymes', blurb: 'The enzymes a plasmid map offers', render: () => <EnzymeSettings /> },
   { id: 'security', label: 'Security', blurb: 'Account, two-factor and recovery codes', render: () => <SecuritySettings /> },
   {
     id: 'repositories',
     label: 'Repositories',
-    blurb: 'Protocol archive, purging a project',
+    blurb: 'Protocol archive, plasmid archive, purging a project',
     render: () => (
       <>
         <ProtocolArchive />
+        <SequenceArchive />
         <PurgeProject />
       </>
     ),
