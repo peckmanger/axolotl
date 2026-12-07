@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
+import { subtreeIds } from '../domain/projects'
 import { today } from '../domain/calendar'
 import { compareCodes, showCode } from '../domain/codes'
 import { matchTask, newTask, scheduleGroups, sortTasks, taskRow, toggleTask, type Task, type TaskGroup } from '../domain/tasks'
@@ -14,7 +15,8 @@ import { CareRow, PlannedRow, useCareWeek } from '../cultures/CareList'
 // To-dos, laid out like a diary: overdue, today, tomorrow, the days after,
 // then by month. Every day has its own "+" so a to-do goes straight onto the
 // day it belongs to. Search, a project filter and grouping by project or
-// experiment sit above it.
+// experiment sit above it. /todos?project=<id> opens with that project (and
+// its sub-projects) picked: the project overview's "Open in To-dos" does that.
 
 type GroupBy = 'date' | 'project' | 'experiment'
 
@@ -26,7 +28,16 @@ export function TodosPage() {
   const projects = useProjects().live
   const experiments = useExperiments().live
   const [query, setQuery] = useState('')
-  const [project, setProject] = useState('')
+  const [params, setParams] = useSearchParams()
+  const project = params.get('project') ?? ''
+  const setProject = (id: string) => {
+    const next = new URLSearchParams(params)
+    if (id) next.set('project', id)
+    else next.delete('project')
+    setParams(next, { replace: true })
+  }
+  // A project's to-dos include its sub-projects', as on its overview.
+  const inProject = useMemo(() => (project ? subtreeIds(projects, project) : null), [projects, project])
   const [showDone, setShowDone] = useState(false)
   const [groupBy, setGroupBy] = useState<GroupBy>('date')
   const [editing, setEditing] = useState<Task | null>(null)
@@ -35,7 +46,7 @@ export function TodosPage() {
   // laid into the day groups here and stops by itself when a line is frozen.
   const care = useCareWeek()
 
-  const shown = all.filter((t) => (showDone || !t.done) && (!project || t.project_id === project) && (!query.trim() || matchTask(t, query)))
+  const shown = all.filter((t) => (showDone || !t.done) && (!inProject || (!!t.project_id && inProject.has(t.project_id))) && (!query.trim() || matchTask(t, query)))
   const filtering = !!query.trim() || !!project
 
   const groups: TaskGroup[] = useMemo(() => {
