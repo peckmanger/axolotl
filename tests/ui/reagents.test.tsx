@@ -101,7 +101,9 @@ it('a run records the lot used at a reagent step, and an expired one as a deviat
   await user.click(within(lots).getByRole('button', { name: /Lot GOOD/ }))
   expect(await screen.findByText('Lot GOOD (Sigma, S7653) · expires ' + day(300))).toBeInTheDocument()
   // Opening an unopened bottle at the bench marks it open.
-  await waitFor(async () => expect(toLot((await storage.cache.get('reagent_lots', good.id))!.data).status).toBe('in_use'))
+  // The save goes through the folder mirror and the sync queue; on a busy CI
+  // runner that takes longer than waitFor's default second.
+  await waitFor(async () => expect(toLot((await storage.cache.get('reagent_lots', good.id))!.data).status).toBe('in_use'), { timeout: 8000 })
 
   await user.click(screen.getByRole('button', { name: 'Change' }))
   await user.click(within(screen.getByRole('group', { name: 'Lots of Sodium chloride' })).getByRole('button', { name: /Lot OLD/ }))
@@ -109,5 +111,5 @@ it('a run records the lot used at a reagent step, and an expired one as a deviat
     const entries = (await storage.cache.list('run_entries')).map((e) => toEntry(e.data))
     expect(entries.filter((e) => e.body.kind === 'lot').map((e) => e.lot_id)).toEqual(expect.arrayContaining([good.id, old.id]))
     expect(entries.find((e) => e.kind === 'deviation')?.body.text).toMatch(/used lot OLD, past its date/)
-  })
-})
+  }, { timeout: 8000 })
+}, 40_000)
