@@ -15,6 +15,12 @@ export interface KindRule {
   phoneWritable: boolean
   /** Authored in the Mac folder: files there are imported and published. */
   folderAuthored: boolean
+  /**
+   * Sent to the cloud at all? Attachments are not: the files and their
+   * records stay in the Mac folder, so nothing about an image or a document
+   * takes space in Supabase. Missing means yes.
+   */
+  cloud?: false
 }
 
 export const RULES: Record<Kind, KindRule> = {
@@ -26,9 +32,9 @@ export const RULES: Record<Kind, KindRule> = {
   calendar_events: { write: 'upsert', phoneWritable: true, folderAuthored: true },
   tasks: { write: 'upsert', phoneWritable: true, folderAuthored: true },
   notes: { write: 'upsert', phoneWritable: true, folderAuthored: true },
-  // The record syncs so the phone can see that a file exists; the file itself
-  // only ever lives in the Mac folder, so only the Mac may add one.
-  attachments: { write: 'upsert', phoneWritable: false, folderAuthored: true },
+  // Images and documents, and the records that describe them, live only in
+  // the Mac folder. The phone says they are on the desktop.
+  attachments: { write: 'upsert', phoneWritable: false, folderAuthored: true, cloud: false },
   // Cultures are tended at the bench: either device may log a count or set up a line.
   culture_lines: { write: 'upsert', phoneWritable: true, folderAuthored: true },
   culture_log: { write: 'upsert', phoneWritable: true, folderAuthored: true },
@@ -40,6 +46,10 @@ export const RULES: Record<Kind, KindRule> = {
   plasmids: { write: 'upsert', phoneWritable: false, folderAuthored: true },
   primers: { write: 'upsert', phoneWritable: false, folderAuthored: true },
 }
+
+/** The kinds that go to Supabase. */
+export const CLOUD_KINDS: readonly Kind[] = KINDS.filter((k) => RULES[k].cloud !== false)
+export const inCloud = (kind: Kind) => RULES[kind].cloud !== false
 
 /** Columns the server owns. They are never sent up. */
 export const SERVER_COLUMNS = ['owner', 'created_at', 'updated_at'] as const

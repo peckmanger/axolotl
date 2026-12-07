@@ -113,7 +113,7 @@ function RunScreen({ run, state, entries }: { run: Run; state: RunState; entries
     void act(async () => {
       for (const t of state.timers.filter((t) => !t.stoppedAt)) await storage.save('run_entries', row(newEntry(run, 'timer', t.stepId, timerStop(t.id))))
       await storage.save('runs', row(closeRun(run, status)))
-      if (canAuthor && experiment && status === 'finished' && !hasNext) await storage.save('experiments', experimentRow({ ...experiment, status: 'done' }))
+      if (canAuthor && experiment && !experiment.signed_at && status === 'finished' && !hasNext) await storage.save('experiments', experimentRow({ ...experiment, status: 'done' }))
       navigate(hasNext && experiment ? `/experiments/${experiment.id}` : '/book')
     })
   }

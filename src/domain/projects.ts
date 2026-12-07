@@ -4,6 +4,7 @@
 export { compareCodes, nextExperimentCode, nextProjectCode, showCode, storeCode } from './codes'
 import { compareCodes } from './codes'
 import { CALC_KINDS, type CalcKind, type CalcSaved } from './modules'
+import { toSignature, type Signature } from './signing'
 
 export type ProjectStatus = 'active' | 'paused' | 'done'
 export type ExperimentStatus = 'planned' | 'running' | 'done' | 'cancelled'
@@ -20,6 +21,12 @@ export interface Project {
   status: ProjectStatus
   due_date: string | null
   notes: string | null
+  /**
+   * Set when the Mac took the project's experiments, runs, notes and to-dos
+   * out of the cloud because nobody had touched them for two months. They
+   * are all still in the folder; the phone says so.
+   */
+  offloaded_at?: string | null
   deleted_at?: string | null
 }
 
@@ -69,7 +76,7 @@ export interface ExperimentCalc {
   why?: string
 }
 
-export interface Experiment {
+export interface Experiment extends Signature {
   id: string
   project_id: string
   code: string
@@ -97,6 +104,7 @@ export function toProject(d: Record<string, unknown>): Project {
     status: (PROJECT_STATUSES as string[]).includes(str(d.status)) ? (d.status as ProjectStatus) : 'active',
     due_date: opt(d.due_date),
     notes: opt(d.notes),
+    offloaded_at: opt(d.offloaded_at),
     deleted_at: opt(d.deleted_at),
   }
 }
@@ -113,6 +121,7 @@ export function toExperiment(d: Record<string, unknown>): Experiment {
     notes: opt(d.notes),
     results: str(d.results),
     settings: toSettings(d.settings),
+    ...toSignature(d),
     deleted_at: opt(d.deleted_at),
   }
 }
@@ -205,7 +214,7 @@ export function projectTree(projects: Project[]): { project: Project; depth: num
 }
 
 export function projectRow(p: Project) {
-  return { id: p.id, parent_id: p.parent_id, code: p.code, name: p.name, colour: p.colour, status: p.status, due_date: p.due_date, notes: p.notes, deleted_at: p.deleted_at ?? null }
+  return { id: p.id, parent_id: p.parent_id, code: p.code, name: p.name, colour: p.colour, status: p.status, due_date: p.due_date, notes: p.notes, offloaded_at: p.offloaded_at ?? null, deleted_at: p.deleted_at ?? null }
 }
 
 export function experimentRow(e: Experiment) {
@@ -220,6 +229,9 @@ export function experimentRow(e: Experiment) {
     notes: e.notes,
     results: e.results,
     settings: e.settings,
+    signed_at: e.signed_at ?? null,
+    signed_by: e.signed_by ?? null,
+    corrections: e.corrections ?? [],
     deleted_at: e.deleted_at ?? null,
   }
 }

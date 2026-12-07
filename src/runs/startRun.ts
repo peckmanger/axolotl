@@ -14,6 +14,6 @@ export async function startRun(storage: Storage, v: ProtocolVersion, experiment:
   await storage.save('runs', run as unknown as Row)
   // Calculations changed for this experiment go into the run's own record.
   for (const e of experimentCalcEntries(run, experiment?.settings.calcs ?? [])) await storage.save('run_entries', e as unknown as Row)
-  if (canAuthor && experiment && experiment.status === 'planned') await storage.save('experiments', experimentRow({ ...experiment, status: 'running' }))
+  if (canAuthor && experiment && !experiment.signed_at && experiment.status === 'planned') await storage.save('experiments', experimentRow({ ...experiment, status: 'running' }))
   return run
 }

@@ -1,5 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
-import { RULES, stripServerColumns, type Kind, type Row } from './kinds'
+import { inCloud, RULES, stripServerColumns, type Kind, type Row } from './kinds'
 
 // The IndexedDB cache every device keeps, so the app works offline.
 //
@@ -126,7 +126,14 @@ export class LocalCache {
       deleted: data.deleted_at != null,
       dirty: true,
     }
+    if (!inCloud(kind)) record.dirty = false
     await tx.objectStore('records').put(record)
+    if (!inCloud(kind)) {
+      // Kept on this device and in the folder only: nothing to send.
+      await tx.done
+      this.emit([kind])
+      return record
+    }
 
     // Coalesce: a newer upsert replaces one that has not been tried yet.
     const outbox = tx.objectStore('outbox')
@@ -145,6 +152,42 @@ export class LocalCache {
     const existing = await this.get(kind, id)
     if (!existing) return
     await this.write(kind, { ...existing.data, deleted_at: new Date().toISOString() })
+  }
+
+  /**
+   * Stores a record that is already safe elsewhere (the folder) without
+   * sending it anywhere: used for records the cloud no longer holds.
+   */
+  async putLocal(kind: Kind, row: Row): Promise<LocalRecord> {
+    const data = stripServerColumns(row)
+    const existing = await this.get(kind, data.id)
+    const record: LocalRecord = { kind, id: data.id, data, serverUpdatedAt: existing?.serverUpdatedAt ?? null, deleted: data.deleted_at != null, dirty: false }
+    await this.db.put('records', record)
+    this.emit([kind])
+    return record
+  }
+
+  /**
+   * Queues a record that is already in the cache to be sent again, as it is,
+   * at the end of the outbox (anything already queued for it is replaced).
+   * Brings an offloaded record back to the cloud; going last keeps parents
+   * ahead of children when the caller requeues parents first.
+   */
+  async requeue(kind: Kind, id: string) {
+    if (!inCloud(kind)) return
+    const tx = this.db.transaction(['records', 'outbox'], 'readwrite')
+    const rec = await tx.objectStore('records').get([kind, id])
+    if (!rec) return tx.done
+    const outbox = tx.objectStore('outbox')
+    for (const q of await outbox.index('key').getAll([kind, id])) if (q.seq !== undefined) await outbox.delete(q.seq)
+    await outbox.add({ kind, id, op: RULES[kind].write, row: rec.data, queuedAt: new Date().toISOString(), attempts: 0 })
+    await tx.objectStore('records').put({ ...rec, dirty: true })
+    await tx.done
+  }
+
+  /** Is anything queued for this record? */
+  async isQueued(kind: Kind, id: string): Promise<boolean> {
+    return (await this.db.countFromIndex('outbox', 'key', [kind, id])) > 0
   }
 
   /**
