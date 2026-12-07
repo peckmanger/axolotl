@@ -13,6 +13,8 @@
 import { showCode } from './codes'
 import { clock, dayIndex, type Timeline } from './schedule'
 import { newTask, type Task } from './tasks'
+import type { WorkingHours } from './workingHours'
+import { workDayOnOrBefore } from './workTime'
 
 export type EventKind = 'experiment' | 'culture' | 'booking' | 'reminder' | 'event'
 
@@ -280,6 +282,8 @@ export function planExperiment(
     /** Kit the protocols ask for; `protocol` is the index in the timeline. */
     equipment?: { name: string; leadDays: number; protocol: number }[]
     remindDaysBefore?: number
+    /** Working hours: a to-do that would fall on a day off moves to the working day before. */
+    hours?: WorkingHours
   } = {},
 ): { events: CalendarEvent[]; replaces: CalendarEvent[]; tasks: Task[]; retire: Task[] } {
   const replaces = existing.filter((e) => e.experiment_ref === experiment.id && !e.deleted_at)
@@ -304,7 +308,8 @@ export function planExperiment(
   })
 
   const tasks: Task[] = []
-  const add = (title: string, due: string) => {
+  const add = (title: string, when: string) => {
+    const due = opts.hours ? workDayOnOrBefore(when, opts.hours) : when
     if (ticked.has(`${title}|${due}`) || tasks.some((t) => t.title === title && t.due === due)) return
     tasks.push(newTask(title, experiment.project_id, due, experiment.id))
   }

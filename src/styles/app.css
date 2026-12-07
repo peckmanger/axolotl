@@ -598,6 +598,18 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .todo { font-size: 14px; padding: 4px 0; align-items: center !important; }
 .todo.done .grow { text-decoration: line-through; color: var(--grey); }
 .todo-add { margin-top: auto; }
+.t-todo { grid-column: span 2; }
+.t-todo-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.t-todo-head .btn { margin-left: auto; }
+.t-todo-head .late { color: var(--danger); }
+.t-todo-list { display: flex; flex-direction: column; }
+.t-todo .todo { font-size: 15px; padding: 7px 0; border-bottom: var(--hair); border-color: color-mix(in srgb, var(--ink) 12%, transparent); }
+.t-todo .todo .grow { min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }
+.t-todo .todo .late { color: var(--danger); font-weight: 800; }
+.t-todo-add { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; margin-top: auto; padding-top: 6px; }
+@media (max-width: 899px) {
+  .t-todo { grid-column: auto; }
+}
 .notes-input { min-height: 120px; border-width: 0; padding: 0; background: transparent; font-weight: 500; resize: vertical; box-shadow: none !important; }
 .notes-input:focus { background: var(--wash); padding: 6px; }
 .exp-group + .exp-group { margin-top: 18px; }
@@ -730,6 +742,7 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 /* ------------------------------------------------------------------ plan */
 
 .cal-head { display: flex; align-items: center; gap: 8px; padding: 0 0 16px; }
+.cal-todos { margin-left: auto; font-weight: 700; }
 .cal-range { flex: 1; font-family: var(--f-display); font-size: 18px; font-weight: 900; }
 
 .cal-dow { font-size: 10.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--grey); }
@@ -962,6 +975,23 @@ details.section > summary::marker { color: var(--signal); }
 
 /* ------------------------------------------------------------ project notes tile */
 .older-notes { border-top: var(--hair); padding-top: 10px; margin-top: 6px; display: flex; flex-direction: column; gap: 6px; }
+
+/* ------------------------------------------------------------ settings: sidebar places */
+.navprefs { list-style: none; margin: 0; padding: 0; border-top: var(--hair); }
+.navpref { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: var(--hair); }
+.navpref.off .navpref-name span, .navpref.off .navpref-icon { color: var(--grey); }
+.navpref-icon svg { width: 20px; height: 20px; display: block; }
+.navpref-name { font-size: 14px; font-weight: 700; }
+.navpref-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.navpref-bar { border: var(--hair); background: none; color: var(--grey); font: inherit; font-size: 12px; font-weight: 700; padding: 4px 10px; min-width: 96px; cursor: pointer; }
+.navpref-bar.on { background: var(--ink); color: var(--paper); }
+.navpref-bar:disabled { opacity: .45; cursor: default; }
+.navpref-move { display: flex; gap: 4px; }
+@media (max-width: 520px) {
+  .navpref { grid-template-columns: 22px minmax(0, 1fr) auto; row-gap: 6px; }
+  .navpref-move { grid-column: 3; grid-row: 1; }
+  .navpref-bar { grid-column: 2 / 4; justify-self: start; }
+}
 
 /* ------------------------------------------------------------ right-click menu */
 .ctxmenu {
@@ -1317,6 +1347,7 @@ details.section > summary::marker { color: var(--signal); }
 .hg-ev.short .hg-open { flex-direction: row; gap: 6px; align-items: baseline; padding-top: 1px; }
 .hg-ev.short .hg-sub { display: none; }
 .hg-skip { border: 0; background: none; font-weight: 900; padding: 0 6px; cursor: pointer; color: var(--grey); align-self: flex-start; }
+.hg-off { position: absolute; left: 0; right: 0; background: var(--ink); opacity: .045; pointer-events: none; }
 .hg-now { position: absolute; left: 0; right: 0; height: 2px; background: var(--signal); z-index: 2; pointer-events: none; }
 .hg-now::before { content: ''; position: absolute; left: -5px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--signal); }
 .hg-hint { padding: 6px 8px; margin: 0; border-top: var(--hair); }

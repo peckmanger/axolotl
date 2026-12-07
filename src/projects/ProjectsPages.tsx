@@ -331,7 +331,9 @@ function Overview({
   const { canAuthor } = useCanAuthor()
   const { run } = useAction()
   const navigate = useNavigate()
+  const openTab = useOpenTab()
   const [todo, setTodo] = useState('')
+  const [todoDue, setTodoDue] = useState('')
   const t0 = today()
   const upcoming = experiments.filter((e) => e.status === 'planned' || e.status === 'running').sort((a, b) => (a.planned_date ?? '9999').localeCompare(b.planned_date ?? '9999') || compareCodes(a.code, b.code))
   const next = upcoming.find((e) => e.status === 'running') ?? upcoming[0]
@@ -345,10 +347,19 @@ function Overview({
   const addTodo = (e: FormEvent) => {
     e.preventDefault()
     if (!todo.trim()) return
-    const t = newTask(todo, project.id)
+    const t = newTask(todo, project.id, todoDue || null)
     setTodo('')
+    setTodoDue('')
     void run(() => storage.save('tasks', taskRow(t)))
   }
+  // The same to-dos the To-do page shows for this project (sub-projects
+  // included): open ones, plus anything ticked off in the last day so a
+  // mis-tick can be undone.
+  const TODO_ROWS = 8
+  const todoList = sortTasks(tasks).filter((t) => !t.done || (t.done_at && Date.now() - Date.parse(t.done_at) < 86400000))
+  const openTodos = tasks.filter((t) => !t.done)
+  const lateTodos = openTodos.filter((t) => t.due && t.due < t0).length
+  const subOf = (t: Task) => (t.project_id && t.project_id !== project.id ? projects.find((p) => p.id === t.project_id) : undefined)
 
   return (
     <div className="bento">
@@ -412,19 +423,43 @@ function Overview({
         {experiments.length > 8 && <p className="hint">+ {experiments.length - 8} more under Experiments</p>}
       </section>
 
-      <section className="tile t-todo">
-        <div className="eyebrow">To-dos</div>
-        {sortTasks(tasks)
-          .filter((t) => !t.done || (t.done_at && Date.now() - Date.parse(t.done_at) < 86400000))
-          .map((t) => (
-            <label key={t.id} className={`check todo${t.done ? ' done' : ''}`}>
-              <input type="checkbox" checked={t.done} onChange={() => void run(() => storage.save('tasks', taskRow(toggleTask(t))))} />
-              <span className="grow">{t.title}</span>
-              {t.due && <span className="muted num">{fmtDate(t.due)}</span>}
-            </label>
-          ))}
-        <form onSubmit={addTodo} className="todo-add">
+      <section className="tile t-todo" aria-label="To-dos">
+        <div className="t-todo-head">
+          <div className="eyebrow">To-dos</div>
+          <span className="muted small num">
+            {openTodos.length} open{lateTodos ? <b className="late"> · {lateTodos} overdue</b> : null}
+          </span>
+          <button className="btn sm" onClick={() => openTab(`/todos?project=${encodeURIComponent(project.id)}`, 'To-dos')} title="Opens the To-do page in a new tab, filtered to this project">
+            Open in To-dos ↗
+          </button>
+        </div>
+        {todoList.length === 0 && <p className="muted">Nothing to do yet.</p>}
+        <div className="t-todo-list">
+          {todoList.slice(0, TODO_ROWS).map((t) => {
+            const sub = subOf(t)
+            return (
+              <label key={t.id} className={`check todo${t.done ? ' done' : ''}`}>
+                <input type="checkbox" checked={t.done} onChange={() => void run(() => storage.save('tasks', taskRow(toggleTask(t))))} />
+                <span className="grow">
+                  {t.title}
+                  {sub && <span className="muted small"> · {showCode(sub.code)}</span>}
+                </span>
+                {t.due && <span className={`num small ${!t.done && t.due < t0 ? 'late' : 'muted'}`}>{fmtDate(t.due)}</span>}
+              </label>
+            )
+          })}
+        </div>
+        {todoList.length > TODO_ROWS && (
+          <button className="linkbtn" onClick={() => openTab(`/todos?project=${encodeURIComponent(project.id)}`, 'To-dos')}>
+            + {todoList.length - TODO_ROWS} more in To-dos
+          </button>
+        )}
+        <form onSubmit={addTodo} className="t-todo-add">
           <input className="input sm" placeholder="Add a to-do and press Enter" aria-label="New to-do" value={todo} onChange={(e) => setTodo(e.target.value)} />
+          <input className="input sm num" type="date" aria-label="Due date" title="Due date (optional)" value={todoDue} onChange={(e) => setTodoDue(e.target.value)} />
+          <button className="btn sm" disabled={!todo.trim()}>
+            Add
+          </button>
         </form>
       </section>
 
