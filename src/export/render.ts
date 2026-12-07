@@ -37,7 +37,9 @@ function inlineToHtml(escaped: string): string {
 
 // ------------------------------------------------------------------ markdown
 
-const mdCell = (s: string) => s.replace(/\|/g, '\\|').replace(/\n/g, ' ')
+// Backslashes first, so a cell ending in "\" can't swallow the escape of the
+// pipe that follows it and split the row.
+const mdCell = (s: string) => s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ')
 
 function markdownBlock(b: Block): string {
   switch (b.kind) {
