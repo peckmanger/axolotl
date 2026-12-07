@@ -1145,3 +1145,47 @@ How it fits together, once:
 - The **Molarity** calculator has a **Compound** box: type a name (NaCl,
   Tris, HEPES…) and it fills in the molecular weight from your reagents or the
   built-in library.
+
+## Part 20 · The plasmid editor and the primer repository (one migration)
+
+The update that turns **Plasmids** into an editor, and gives **Primers** a tab
+of their own, needs one SQL migration. Run it before you fill in a primer's
+vendor, stock or freezer place, or archive anything: until then those fields
+stay on this device and show up as *Rejected* under Settings → Storage → Sync.
+
+1. Merge the pull request on github.com (**Merge pull request** →
+   **Confirm merge**) and wait for the deploy to finish (Actions tab, green tick).
+2. Open <https://supabase.com/dashboard>, click your project, then **SQL
+   Editor** in the left sidebar → **+ New query**.
+3. Paste the SQL that came with the pull request (it is also in the repository
+   at `supabase/migrations/20261204140000_plasmid_editor.sql`) and click
+   **Run**. It should say *Success. No rows returned*. Running it twice does no
+   harm.
+4. In the Axolotl app, click **Reload** when the "new version" bar appears.
+
+What it adds: an `archived_at` column on `plasmids` and on `primers`, and the
+primer columns `purpose`, `modification`, `vendor`, `order_ref`, `stock_um`,
+`location`, `ordered_at` and `arrived_at`. Nothing existing changes.
+
+What it gives you:
+
+- **Plasmids → Import files** reads SnapGene `.dna` files, GenBank, ApE and
+  FASTA. The sequence, the shape, the features and (from a `.dna` file) the
+  primers come in with the file, and the file itself is kept in the lab book
+  folder under `plasmids/files`.
+- A plasmid's page is now an editor with five tabs: **Map**, **Sequence**
+  (the bases, both strands, with the features, cut sites and primers drawn
+  over them — drag across them to select a range and add a feature or a new
+  primer), **Enzymes**, **Features** and **Primers**. The bar above the tabs
+  switches between circular and linear, and turns features, enzymes, primers
+  and the other strand on and off.
+- **Primers** is its own tab in the sidebar, with purpose, modification,
+  vendor, order number, stock concentration, freezer place and the dates
+  ordered and arrived. Which plasmids a primer binds is worked out from the
+  sequence, never typed in.
+- **Settings → Restriction enzymes** is where you add your own enzymes, one at
+  a time (`SapI  GCTCTTC(1/4)`) or as a pasted list, and switch off the
+  built-in ones you do not own.
+- **Archive** on a plasmid or a primer takes it out of the repository.
+  Settings → Repositories → **Plasmid and primer archive** is the only place
+  it can be restored or deleted for good.

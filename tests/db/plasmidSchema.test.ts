@@ -59,6 +59,14 @@ describe('plasmids', () => {
     expect(JSON.parse(JSON.stringify(row.features))).toHaveLength(1)
   })
 
+  it('can be archived, which is not the same as being deleted', async () => {
+    const id = await addPlasmid()
+    await as(db, A2, () => q('update plasmids set archived_at = now() where id = $1', [id]))
+    const row = (await as(db, A2, () => q('select archived_at, deleted_at from plasmids where id = $1', [id]))).rows[0]
+    expect(row.archived_at).not.toBeNull()
+    expect(row.deleted_at).toBeNull()
+  })
+
   it('cannot be moved to another user', async () => {
     const id = await addPlasmid()
     await as(db, A2, () => q('update plasmids set owner = $2 where id = $1', [id, USER_B]).catch(() => undefined))
@@ -90,6 +98,32 @@ describe('primers', () => {
 
   it('a melting temperature has to be a temperature', async () => {
     await expect(as(db, A2, () => q(`insert into primers (id, name, tm) values ($1, 'oX', 400)`, [uuid()]))).rejects.toThrow(/primers_tm_check/)
+  })
+
+  it('carry what was ordered: a purpose, a modification, a stock and a place', async () => {
+    const id = uuid()
+    await as(db, A2, () =>
+      q(
+        `insert into primers (id, name, sequence, purpose, modification, vendor, order_ref, stock_um, location, ordered_at, arrived_at)
+         values ($1, 'oOrdered', 'ACGTACGTAGCTAGCTAGCT', 'sequencing', $2, 'IDT', 'ORD-7', 100, 'Freezer 2, box B, A3', '2026-11-02', '2026-11-06')`,
+        [id, "5' phosphate"],
+      ),
+    )
+    const row = (await as(db, A2, () => q('select purpose, stock_um, location from primers where id = $1', [id]))).rows[0]
+    expect(row).toMatchObject({ purpose: 'sequencing', location: 'Freezer 2, box B, A3' })
+    expect(Number(row.stock_um)).toBe(100)
+  })
+
+  it('refuse a purpose nobody uses and a stock that is not a concentration', async () => {
+    await expect(as(db, A2, () => q(`insert into primers (id, name, purpose) values ($1, 'oX', 'vibes')`, [uuid()]))).rejects.toThrow(/primers_purpose_check/)
+    await expect(as(db, A2, () => q(`insert into primers (id, name, stock_um) values ($1, 'oX', -5)`, [uuid()]))).rejects.toThrow(/primers_stock_um_check/)
+  })
+
+  it('are archived before they are deleted, and an archived one is still the owner\'s', async () => {
+    await addPrimer(A2, 'oOld')
+    await as(db, A2, () => q(`update primers set archived_at = now() where name = 'oOld'`))
+    const rows = (await as(db, A2, () => q('select archived_at from primers'))).rows
+    expect(rows[0].archived_at).not.toBeNull()
   })
 
   it('point at plasmids by id, so one primer can serve several', async () => {

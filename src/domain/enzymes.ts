@@ -88,7 +88,8 @@ export const ENZYMES: Enzyme[] = [
   E('XmaI', 'CCCGGG', 1, 5),
 ]
 
-export const enzymeByName = (name: string): Enzyme | undefined => ENZYMES.find((e) => e.name.toLowerCase() === name.toLowerCase())
+export const enzymeByName = (name: string, enzymes: Enzyme[] = ENZYMES): Enzyme | undefined =>
+  enzymes.find((e) => e.name.toLowerCase() === name.toLowerCase())
 
 /** Which plain bases each IUPAC letter stands for. */
 const CODE: Record<string, string> = {
@@ -218,10 +219,10 @@ export function cutSites(sequence: string, enzyme: Enzyme, circular = true): Cut
 }
 
 /** Every cut by any of the named enzymes, in order along the sequence. */
-export function cutsFor(sequence: string, names: string[], circular = true): Cut[] {
+export function cutsFor(sequence: string, names: string[], circular = true, enzymes: Enzyme[] = ENZYMES): Cut[] {
   const out: Cut[] = []
   for (const name of names) {
-    const e = enzymeByName(name)
+    const e = enzymeByName(name, enzymes)
     if (e) out.push(...cutSites(sequence, e, circular))
   }
   return out.sort((a, b) => a.at - b.at || a.enzyme.localeCompare(b.enzyme))

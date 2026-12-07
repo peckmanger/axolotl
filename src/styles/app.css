@@ -37,6 +37,9 @@
   --invert-bg: #0b0b0b;
   --invert-fg: #ffffff;
   --checks: #dddddd;
+  /* The quiet rule a plasmid map is drawn on: its backbone ring, the scale
+     ticks and the leaders out to the feature names. */
+  --line: #d4d4d4;
 
   --rule: 2px solid var(--ink);
   --hair: 1px solid var(--ink);
@@ -93,6 +96,7 @@
     --invert-bg: #1f1f1f;
     --invert-fg: #ededed;
     --checks: #333333;
+    --line: #3d3d3d;
     color-scheme: dark;
   }
 }
@@ -124,6 +128,7 @@
   --invert-bg: #1f1f1f;
   --invert-fg: #ededed;
   --checks: #333333;
+  --line: #3d3d3d;
   color-scheme: dark;
 }
 
@@ -1473,7 +1478,56 @@ details.section > summary::marker { color: var(--signal); }
 .tbl tr.clickable:hover td { background: var(--wash); }
 .prewrap { white-space: pre-wrap; }
 
+
+/* The editor's bar: the shape, what is drawn, and what a selection offers. */
+.editor-bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 10px 0; border-bottom: var(--hair); }
+.editor-bar .choices { padding-top: 0; }
+.editor-bar .grow { flex: 1 1 auto; }
+.editor-bar .hint { margin: 0; font-variant-numeric: tabular-nums; }
+.editor-bar.selection { border: var(--rule); background: var(--tint-signal); padding: 8px 10px; margin-top: 10px; min-height: 52px; }
+.editor-bar.selection .hint { color: var(--grey); }
+.editor-bar.selection .btn { padding: 5px 9px; font-size: 12.5px; }
+.editor-bar.selection strong { font-variant-numeric: tabular-nums; font-family: var(--f-display); }
+
+/* The bases themselves: sixty to a line, the other strand under them, and the
+   features, cuts and primers each on a line of their own so nothing is ever
+   drawn on top of anything else. Columns are measured from one character of
+   the monospace font, which is what .seq-ruler is for. */
+.seqview { margin-top: 12px; overflow-x: auto; position: relative; }
+.seq-ruler { position: absolute; top: 0; left: 0; visibility: hidden; white-space: pre; pointer-events: none; }
+.seqrow { display: flex; gap: 10px; align-items: flex-start; padding: 4px 0 8px; border-bottom: 1px dashed color-mix(in srgb, var(--ink) 18%, transparent); }
+.seq-num { flex: none; width: 56px; text-align: right; color: var(--grey); font-size: 12px; font-variant-numeric: tabular-nums; padding-top: 16px; }
+.seq-lines { position: relative; min-width: 0; }
+.seq-cuts { position: relative; height: 15px; }
+.seq-cut {
+  position: absolute; top: 0; padding-left: 3px; white-space: nowrap;
+  font-size: 10px; font-weight: 800; color: var(--signal); border-left: 1.5px solid var(--signal);
+}
+.seq-bases { position: relative; white-space: pre; cursor: text; user-select: none; touch-action: pan-y; font-family: var(--f-mono); font-size: 13px; line-height: 1.5; }
+.seq-bases.comp { color: var(--grey); }
+.seq-sel { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--signal) 30%, transparent); pointer-events: none; }
+.seq-bar {
+  position: relative; display: block; height: 12px; margin-top: 3px; border: 0; padding: 0; cursor: pointer;
+  background: var(--ink); font: inherit; overflow: visible; text-align: left;
+}
+.seq-bar:hover { outline: 1.5px solid var(--signal); }
+.seq-bar.primer { background: transparent; box-shadow: inset 0 0 0 1.5px var(--k-table); height: 11px; }
+.seq-bar-name {
+  position: absolute; left: 3px; top: -2px; white-space: nowrap; pointer-events: none;
+  font-family: var(--f-sans); font-size: 10px; font-weight: 800; color: var(--ink);
+  text-shadow: 0 0 3px var(--paper), 0 0 3px var(--paper);
+}
+
+.tbl.features td, .tbl.enzymes td, .tbl.primers td { vertical-align: top; }
+.tbl.features .num, .tbl.enzymes .num, .tbl.primers .num { font-variant-numeric: tabular-nums; }
+.tbl.features .feature-dot { display: inline-block; vertical-align: -1px; }
+.tbl tr.on td { background: var(--tint-signal); }
+ul.plain { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 6px; }
+
 @media (max-width: 860px) {
   .plasmid-head { grid-template-columns: minmax(0, 1fr); }
   .pmap { max-width: 100%; }
+  .seq-num { width: 40px; font-size: 11px; }
+  .seq-bases { font-size: 12px; }
+  .editor-bar { gap: 8px; }
 }
