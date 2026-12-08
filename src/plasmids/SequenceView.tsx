@@ -13,8 +13,13 @@ import { plasmidLength, spans, type Feature, type Plasmid } from '../domain/plas
 // Long sequences are drawn a screenful of lines at a time, because a 200 kb
 // BAC is 3,300 lines and nobody scrolls that far by accident.
 
-const WRAP = 60
+/** How many bases a line holds when the width cannot be measured (a test). */
+const FALLBACK_WRAP = 60
 const CHUNK = 240
+/** Lines are a round number of bases wide, so the numbers down the side read well. */
+const WRAP_STEP = 10
+/** The room the line numbers take, in pixels. Matches .seq-num in the stylesheet. */
+const GUTTER = 72
 
 export interface Selection {
   /** 1-based, inclusive. `from` may be greater than `to` while dragging. */
@@ -48,21 +53,30 @@ export interface SequenceViewProps {
 export function SequenceView({ plasmid, features, cuts, primers, show, selection, onSelect, onPickFeature, onPickPrimer }: SequenceViewProps) {
   const sequence = plasmid.sequence ?? ''
   const length = sequence.length || plasmidLength(plasmid)
-  const rows = Math.ceil(sequence.length / WRAP)
   const [limit, setLimit] = useState(CHUNK)
   const [charWidth, setCharWidth] = useState(0)
+  // How many bases fit across the page, worked out from the page itself:
+  // a wide window shows more of the sequence a line, which is the point.
+  const [wrap, setWrap] = useState(FALLBACK_WRAP)
+  const rows = Math.ceil(sequence.length / wrap)
   const ruler = useRef<HTMLSpanElement>(null)
+  const box = useRef<HTMLDivElement>(null)
   const dragging = useRef(false)
   // Where the drag started. Kept in a ref, not read back from the selection:
   // a fast drag fires several moves before React has re-rendered, and those
   // moves must still extend the range rather than be dropped.
   const anchor = useRef<number | null>(null)
 
-  // The lines are monospace, so one measured character gives every column.
+  // The lines are monospace, so one measured character gives every column,
+  // and the width of the box gives how many columns there is room for.
   useEffect(() => {
     const measure = () => {
       const w = ruler.current?.getBoundingClientRect().width
-      if (w) setCharWidth(w / 10)
+      if (!w) return
+      const per = w / 10
+      setCharWidth(per)
+      const room = (box.current?.getBoundingClientRect().width ?? 0) - GUTTER
+      if (room > 0) setWrap(Math.max(WRAP_STEP * 3, Math.floor(room / per / WRAP_STEP) * WRAP_STEP))
     }
     measure()
     window.addEventListener('resize', measure)
@@ -83,9 +97,9 @@ export function SequenceView({ plasmid, features, cuts, primers, show, selection
     const byRow = new Map<number, { f: Feature; from: number; to: number }[]>()
     for (const f of features) {
       for (const s of spans(f, length)) {
-        for (let row = Math.floor((s.from - 1) / WRAP); row <= Math.floor((s.to - 1) / WRAP); row++) {
-          const from = Math.max(s.from, row * WRAP + 1)
-          const to = Math.min(s.to, (row + 1) * WRAP)
+        for (let row = Math.floor((s.from - 1) / wrap); row <= Math.floor((s.to - 1) / wrap); row++) {
+          const from = Math.max(s.from, row * wrap + 1)
+          const to = Math.min(s.to, (row + 1) * wrap)
           const list = byRow.get(row) ?? []
           list.push({ f, from, to })
           byRow.set(row, list)
@@ -103,9 +117,9 @@ export function SequenceView({ plasmid, features, cuts, primers, show, selection
       const end = p.at + p.length - 1
       const pieces = end <= length ? [{ from: start, to: end }] : [{ from: start, to: length }, { from: 1, to: end - length }]
       for (const s of pieces) {
-        for (let row = Math.floor((s.from - 1) / WRAP); row <= Math.floor((s.to - 1) / WRAP); row++) {
-          const from = Math.max(s.from, row * WRAP + 1)
-          const to = Math.min(s.to, (row + 1) * WRAP)
+        for (let row = Math.floor((s.from - 1) / wrap); row <= Math.floor((s.to - 1) / wrap); row++) {
+          const from = Math.max(s.from, row * wrap + 1)
+          const to = Math.min(s.to, (row + 1) * wrap)
           const list = byRow.get(row) ?? []
           list.push({ p, from, to })
           byRow.set(row, list)
@@ -119,7 +133,7 @@ export function SequenceView({ plasmid, features, cuts, primers, show, selection
     if (!show.cuts) return new Map<number, Cut[]>()
     const byRow = new Map<number, Cut[]>()
     for (const c of cuts) {
-      const row = Math.floor((c.at - 1) / WRAP)
+      const row = Math.floor((c.at - 1) / wrap)
       const list = byRow.get(row) ?? []
       list.push(c)
       byRow.set(row, list)
@@ -131,8 +145,8 @@ export function SequenceView({ plasmid, features, cuts, primers, show, selection
     (row: number, clientX: number, element: HTMLElement): number => {
       const box = element.getBoundingClientRect()
       const col = charWidth > 0 ? Math.floor((clientX - box.left) / charWidth) : 0
-      const clamped = Math.min(WRAP - 1, Math.max(0, col))
-      return Math.min(sequence.length, row * WRAP + clamped + 1)
+      const clamped = Math.min(wrap - 1, Math.max(0, col))
+      return Math.min(sequence.length, row * wrap + clamped + 1)
     },
     [charWidth, sequence.length],
   )
@@ -149,13 +163,13 @@ export function SequenceView({ plasmid, features, cuts, primers, show, selection
   const shown = Math.min(rows, limit)
 
   return (
-    <div className="seqview">
+    <div className="seqview" ref={box}>
       <span className="seq-ruler mono" ref={ruler} aria-hidden="true">
         ATGCATGCAT
       </span>
       {Array.from({ length: shown }, (_, row) => {
-        const from = row * WRAP + 1
-        const top = sequence.slice(from - 1, from - 1 + WRAP)
+        const from = row * wrap + 1
+        const top = sequence.slice(from - 1, from - 1 + wrap)
         const width = (n: number) => (charWidth ? `${n * charWidth}px` : `${n}ch`)
         const left = (base: number) => width(base - from)
         return (
@@ -173,7 +187,7 @@ export function SequenceView({ plasmid, features, cuts, primers, show, selection
               )}
               <div
                 className="seq-bases mono"
-                style={{ width: width(WRAP) }}
+                style={{ width: width(wrap) }}
                 onPointerDown={(e) => {
                   if (e.button !== 0) return
                   dragging.current = true
@@ -196,7 +210,7 @@ export function SequenceView({ plasmid, features, cuts, primers, show, selection
                 {top}
               </div>
               {show.complement && (
-                <div className="seq-bases mono comp" style={{ width: width(WRAP) }} aria-hidden="true">
+                <div className="seq-bases mono comp" style={{ width: width(wrap) }} aria-hidden="true">
                   {reverseComplement(top).split('').reverse().join('')}
                 </div>
               )}
@@ -238,7 +252,7 @@ export function SequenceView({ plasmid, features, cuts, primers, show, selection
       })}
       {shown < rows && (
         <button className="btn" onClick={() => setLimit(limit + CHUNK)}>
-          Show the next {bpLabel(Math.min(CHUNK * WRAP, sequence.length - shown * WRAP))}
+          Show the next {bpLabel(Math.min(CHUNK * wrap, sequence.length - shown * wrap))}
         </button>
       )}
     </div>

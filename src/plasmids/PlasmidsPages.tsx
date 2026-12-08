@@ -10,6 +10,7 @@ import { MAX_BINARY_BYTES, PLASMID_EXT } from '../storage/folder/folderStore'
 import { useCanWrite, useRecords, useStorage } from '../storage/StorageProvider'
 import { bpLabel, cutsFor, fragments, reverseComplement, singleCutters, type Cut, type Enzyme } from '../domain/enzymes'
 import { enzymeNotation } from '../domain/enzymeStore'
+import { AddEnzyme as AddEnzymePanel } from '../settings/EnzymeSettings'
 import { parseSequenceFile, readSequenceFile, type ParsedSequence } from '../domain/genbank'
 import {
   bindings,
@@ -406,7 +407,7 @@ export function PlasmidPage() {
   const navigate = useNavigate()
   const openTab = useOpenTab()
   const [tab, setTab] = useState<EditorTab>('map')
-  const [panel, setPanel] = useState<'details' | 'feature' | 'sequence' | 'enzymes' | 'primers' | null>(null)
+  const [panel, setPanel] = useState<'details' | 'feature' | 'sequence' | 'enzymes' | 'newEnzyme' | 'primers' | null>(null)
   const [draft, setDraft] = useState<Feature | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   const [selection, setSelection] = useState<Selection | null>(null)
@@ -502,6 +503,30 @@ export function PlasmidPage() {
     setDraft(newFeature('misc', from, to))
     setPanel('feature')
   }
+  /**
+   * A primer from here: the selected bases when there is a selection, an
+   * empty entry otherwise. Either way it opens in a tab of its own, which is
+   * where a primer is written up.
+   */
+  const newPrimerHere = () =>
+    run(async () => {
+      const picked = sel && plasmid.sequence ? plasmid.sequence.slice(sel.from - 1, sel.to) : ''
+      const p: Primer = {
+        ...newPrimer(picked ? `${plasmid.name} ${sel!.from}F` : `${plasmid.name} primer`),
+        sequence: picked,
+        plasmid_ids: [plasmid.id],
+      }
+      await storage.save('primers', primerRow(p))
+      openTab(`/primers/${p.id}`, p.name)
+    })
+  /** Take an enzyme off the map without hunting for it in the long list. */
+  const dropEnzyme = (name: string) => setChosen(chosen.filter((n) => n.toLowerCase() !== name.toLowerCase()))
+  /**
+   * Take a primer off the map. The repository is searched by default, so
+   * hiding one means switching to a chosen list: everything that binds now,
+   * less this one.
+   */
+  const dropPrimer = (id: string) => setPickedPrimers((pickedPrimers ?? binders.map((b) => b.primer.id)).filter((x) => x !== id))
   const archive = () =>
     run(async () => {
       await storage.save(
@@ -579,36 +604,53 @@ export function PlasmidPage() {
           onChange={setTab}
         />
 
-        <div className="editor-bar">
-          <div className="choices" role="group" aria-label="Shape">
-            {[true, false].map((circular) => (
-              <button key={String(circular)} type="button" aria-pressed={plasmid.circular === circular} disabled={!canWrite || busy} onClick={() => void save({ circular })}>
-                {circular ? 'Circular' : 'Linear'}
-              </button>
-            ))}
-          </div>
-          <div className="choices" role="group" aria-label="What to show">
-            <button type="button" aria-pressed={show.features} onClick={() => toggle('features')}>
-              Features
-            </button>
-            <button type="button" aria-pressed={show.cuts} onClick={() => toggle('cuts')}>
-              Enzymes
-            </button>
-            <button type="button" aria-pressed={show.primers} onClick={() => toggle('primers')}>
-              Primers
-            </button>
-            {tab === 'sequence' && (
-              <button type="button" aria-pressed={show.complement} onClick={() => toggle('complement')}>
-                Other strand
-              </button>
+        {/* The drawing controls. Only on the tabs that draw something, and
+            marked with their own symbols so they are not read as a second
+            row of tabs. */}
+        {(tab === 'map' || tab === 'sequence') && (
+          <div className="editor-bar">
+            <div className="choices" role="group" aria-label="Shape">
+              {[true, false].map((circular) => (
+                <button key={String(circular)} type="button" aria-pressed={plasmid.circular === circular} disabled={!canWrite || busy} onClick={() => void save({ circular })}>
+                  {circular ? 'Circular' : 'Linear'}
+                </button>
+              ))}
+            </div>
+            <div className="toggles" role="group" aria-label="What to show">
+              {([
+                { k: 'features' as const, mark: '▭', label: 'Features' },
+                { k: 'cuts' as const, mark: '✂', label: 'Enzymes' },
+                { k: 'primers' as const, mark: '➤', label: 'Primers' },
+                ...(tab === 'sequence' ? [{ k: 'complement' as const, mark: '⇅', label: 'Other strand' }] : []),
+              ]).map((t) => (
+                <button key={t.k} type="button" className="toggle" aria-pressed={show[t.k]} aria-label={`Show ${t.label.toLowerCase()}`} title={t.label} onClick={() => toggle(t.k)}>
+                  <span aria-hidden="true">{t.mark}</span>
+                </button>
+              ))}
+            </div>
+            {canWrite && (
+              <div className="actions tight">
+                <button className="btn" onClick={() => setPanel('enzymes')}>
+                  Enzymes…
+                </button>
+                <button className="btn" onClick={() => setPanel('newEnzyme')}>
+                  Add an enzyme
+                </button>
+                <button className="btn" onClick={() => setPanel('primers')}>
+                  Primers…
+                </button>
+                <button className="btn" onClick={() => void newPrimerHere()}>
+                  New primer
+                </button>
+              </div>
             )}
+            <span className="grow" />
+            <span className="hint">
+              {length ? bpLabel(length) : 'no length'}
+              {plasmid.sequence ? ` · ${gcPercent(plasmid.sequence).toFixed(1)} % GC` : ''}
+            </span>
           </div>
-          <span className="grow" />
-          <span className="hint">
-            {length ? bpLabel(length) : 'no length'}
-            {plasmid.sequence ? ` · ${gcPercent(plasmid.sequence).toFixed(1)} % GC` : ''}
-          </span>
-        </div>
+        )}
 
         {/* The bar is always here on these tabs, even with nothing selected:
             appearing only on a selection would push the bases down mid-drag,
@@ -649,14 +691,15 @@ export function PlasmidPage() {
 
         {tab === 'map' && (
           <>
-            <div className="plasmid-head">
-              <PlasmidMap
-                plasmid={plasmid}
-                features={show.features ? features : []}
-                cuts={cuts}
-                selected={selected}
-                onSelect={(fid) => editFeature(features.find((f) => f.id === fid) ?? features[0])}
-              />
+            <PlasmidMap
+              plasmid={plasmid}
+              features={show.features ? features : []}
+              cuts={cuts}
+              primers={show.primers ? primerBars : []}
+              selected={selected}
+              onSelect={(fid) => editFeature(features.find((f) => f.id === fid) ?? features[0])}
+            />
+            <div className="plasmid-under">
               <dl className="kv">
                 <dt>Length</dt>
                 <dd className="num">{length ? `${length} bp` : 'not set'}</dd>
@@ -728,8 +771,6 @@ export function PlasmidPage() {
             </div>
             {!plasmid.sequence ? (
               <p className="hint">Cut positions come from the sequence. Paste one in, or import a SnapGene or GenBank file, and they are worked out here.</p>
-            ) : !show.cuts ? (
-              <p className="hint">Enzymes are switched off in the bar above.</p>
             ) : (
               <>
                 <p className="hint">
@@ -739,7 +780,7 @@ export function PlasmidPage() {
                     Add your own
                   </Link>
                 </p>
-                <EnzymeTable chosen={chosen} enzymes={enzymes} cuts={cuts} />
+                <EnzymeTable chosen={chosen} enzymes={enzymes} cuts={cuts} onDrop={dropEnzyme} />
                 {pieces.length > 1 && (
                   <>
                     <p className="calc-summary">
@@ -893,6 +934,7 @@ export function PlasmidPage() {
                     <th>Binds at</th>
                     <th>Sequence</th>
                     <th />
+                    <th className="tight" />
                   </tr>
                 </thead>
                 <tbody>
@@ -906,6 +948,11 @@ export function PlasmidPage() {
                       <td>
                         <button className="btn" onClick={() => openTab(`/primers/${primer.id}`, primer.name)}>
                           Open
+                        </button>
+                      </td>
+                      <td className="tight">
+                        <button className="iconbtn" aria-label={`Take ${primer.name} off the map`} title="Take it off the map" onClick={() => dropPrimer(primer.id)}>
+                          ×
                         </button>
                       </td>
                     </tr>
@@ -930,6 +977,17 @@ export function PlasmidPage() {
       {panel === 'enzymes' && (
         <SidePanel title="Enzymes" onClose={() => setPanel(null)}>
           <EnzymePicker chosen={chosen} enzymes={enzymes} onChange={setChosen} />
+        </SidePanel>
+      )}
+      {panel === 'newEnzyme' && (
+        <SidePanel title="Add an enzyme" onClose={() => setPanel(null)}>
+          <AddEnzymePanel
+            onAdded={(e) => {
+              setChosen([...chosen.filter((n) => n.toLowerCase() !== e.name.toLowerCase()), e.name])
+              setSaid(`${e.name} added to the repository and switched on here.`)
+              setPanel(null)
+            }}
+          />
         </SidePanel>
       )}
       {panel === 'primers' && (
@@ -983,7 +1041,7 @@ export function PlasmidPage() {
 
 // ------------------------------------------------------------------ the enzyme table
 
-function EnzymeTable({ chosen, enzymes, cuts }: { chosen: string[]; enzymes: Enzyme[]; cuts: Cut[] }) {
+function EnzymeTable({ chosen, enzymes, cuts, onDrop }: { chosen: string[]; enzymes: Enzyme[]; cuts: Cut[]; onDrop: (name: string) => void }) {
   const rows = chosen
     .map((name) => enzymes.find((e) => e.name.toLowerCase() === name.toLowerCase()))
     .filter((e): e is Enzyme => !!e)
@@ -1002,6 +1060,7 @@ function EnzymeTable({ chosen, enzymes, cuts }: { chosen: string[]; enzymes: Enz
           <th>Cuts</th>
           <th>At</th>
           <th>Ends</th>
+          <th className="tight" />
         </tr>
       </thead>
       <tbody>
@@ -1012,6 +1071,11 @@ function EnzymeTable({ chosen, enzymes, cuts }: { chosen: string[]; enzymes: Enz
             <td className="num">{at.length}</td>
             <td className="num">{at.length ? at.slice(0, 12).join(', ') + (at.length > 12 ? `, and ${at.length - 12} more` : '') : '—'}</td>
             <td>{e.group === 'blunt' ? 'blunt' : `${e.group} overhang`}</td>
+            <td className="tight">
+              <button className="iconbtn" aria-label={`Take ${e.name} off the map`} title="Take it off the map" onClick={() => onDrop(e.name)}>
+                ×
+              </button>
+            </td>
           </tr>
         ))}
       </tbody>

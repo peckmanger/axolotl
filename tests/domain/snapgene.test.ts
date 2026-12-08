@@ -109,6 +109,12 @@ describe('a .dna file', () => {
     expect(primersFromXml('<Primers><Primer name="x"/></Primers>')).toEqual([])
   })
 
+  it('takes the HTML out of a name SnapGene wrote as a document', () => {
+    const xml =
+      '<Features><Feature name="&lt;html&gt;&lt;body&gt;promoter for bacteriophage T7 RNA polymerase&lt;/body&gt;&lt;/html&gt;" type="promoter" directionality="1"><Segment range="1-20"/></Feature></Features>'
+    expect(featuresFromXml(xml)[0].name).toBe('promoter for bacteriophage T7 RNA polymerase')
+  })
+
   it('takes a feature in several segments as the span over all of them', () => {
     const f = featuresFromXml('<Features><Feature name="split" type="CDS" directionality="1"><Segment range="900-1000"/><Segment range="1-50"/></Feature></Features>')
     expect(f[0]).toMatchObject({ start: 900, end: 50 })
