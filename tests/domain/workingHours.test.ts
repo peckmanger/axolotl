@@ -13,7 +13,7 @@ import {
   workDayOnOrAfter,
   workDayOnOrBefore,
 } from '../../src/domain/workTime'
-import { arrange, move, phoneEntries, PHONE_SLOTS, setOnPhoneBar, setShown, sidebarEntries, type NavEntry } from '../../src/shell/navPrefs'
+import { arrange, desktopEntries, DESKTOP_MAIN, move, phoneEntries, PHONE_SLOTS, setInSidebar, setOnPhoneBar, setShown, sidebarEntries, type NavEntry } from '../../src/shell/navPrefs'
 
 // Working hours (Settings → Working hours) and the sidebar layout (Settings → Sidebar).
 
@@ -123,6 +123,24 @@ describe('the sidebar layout', () => {
     let p = null as ReturnType<typeof setShown> | null
     for (const n of ALL) p = setShown(ALL, p, n.to, false)
     expect(sidebarEntries(ALL, p)).toHaveLength(1)
+  })
+
+  it("the computer's sidebar lists a few places and keeps the rest under More", () => {
+    expect(DESKTOP_MAIN).toContain('/')
+    let d = desktopEntries(ALL, null)
+    expect(paths(d.main)).toEqual(['/', '/projects', '/experiments', '/calendar', '/todos'])
+    expect(paths(d.more)).toEqual(['/calc'])
+    let p = setInSidebar(ALL, null, '/projects', false)
+    p = setInSidebar(ALL, p, '/calc', true)
+    d = desktopEntries(ALL, p)
+    expect(paths(d.main)).toEqual(['/', '/experiments', '/calendar', '/todos', '/calc'])
+    expect(paths(d.more)).toEqual(['/projects'])
+    // A switched-off place is in neither.
+    p = setShown(ALL, p, '/projects', false)
+    expect(paths(desktopEntries(ALL, p).more)).toEqual([])
+    // A place new in a later version goes under More.
+    const later = [...ALL, { to: '/primers', label: 'Primers' }]
+    expect(paths(desktopEntries(later, p).more)).toEqual(['/primers'])
   })
 
   it('a place new in this version shows up after the one it follows', () => {
