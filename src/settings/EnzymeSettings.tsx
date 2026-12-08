@@ -102,7 +102,8 @@ export function EnzymeSettings() {
   )
 }
 
-function AddEnzyme({ onAdded }: { onAdded: (e: Enzyme) => void }) {
+/** The form for one enzyme. Also used from the plasmid editor's own panel. */
+export function AddEnzyme({ onAdded }: { onAdded: (e: Enzyme) => void }) {
   const [name, setName] = useState('')
   const [site, setSite] = useState('')
   const parsed = name.trim() && site.trim() ? parseEnzymeLine(`${name.trim()} ${site.trim()}`) : null

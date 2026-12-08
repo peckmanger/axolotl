@@ -16,8 +16,11 @@
 // export goes out as GenBank, which SnapGene reads.
 
 import { kindForKey, type ParsedSequence } from './genbank'
+import { plainText, unescapeXml } from './markup'
 import { cleanSequence } from './enzymes'
 import { kindColour, type Feature } from './plasmids'
+
+export { plainText, textOf, unescapeXml } from './markup'
 
 const COOKIE = 'SnapGene'
 
@@ -63,17 +66,6 @@ export function isSnapGene(bytes: Uint8Array): boolean {
 
 // ------------------------------------------------------------------ the small XML reader
 
-const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", '#39': "'", '#34': '"' }
-
-export function unescapeXml(s: string): string {
-  return s.replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z]+);/g, (whole, name: string) => {
-    if (ENTITIES[name]) return ENTITIES[name]
-    if (/^#x/i.test(name)) return String.fromCodePoint(parseInt(name.slice(2), 16))
-    if (/^#/.test(name)) return String.fromCodePoint(Number(name.slice(1)))
-    return whole
-  })
-}
-
 /** The attributes of one opening tag, as written. */
 export function attributes(tag: string): Record<string, string> {
   const out: Record<string, string> = {}
@@ -99,27 +91,10 @@ export function elements(xml: string, name: string): { open: string; inner: stri
   return out
 }
 
-/**
- * The text of a fragment, with the markup taken out. Written as a scan rather
- * than a replace: one pass of a regex over `<<b>script>` leaves `<script`
- * behind, which is the kind of half-cleaned string that goes on to bite
- * whoever renders it.
- */
-export function textOf(fragment: string): string {
-  let out = ''
-  let inside = 0
-  for (const ch of fragment) {
-    if (ch === '<') inside++
-    else if (ch === '>') inside = Math.max(0, inside - 1)
-    else if (!inside) out += ch
-  }
-  return out
-}
-
 /** The text inside the first `<name>` element, with its entities resolved. */
 export const tagText = (xml: string, name: string): string | null => {
   const first = elements(xml, name)[0]
-  const value = first ? unescapeXml(textOf(first.inner)).trim() : ''
+  const value = first ? plainText(first.inner, true) : ''
   return value || null
 }
 
@@ -164,13 +139,13 @@ export function featuresFromXml(xml: string): Feature[] {
     const colour = segments.map((s) => s.color).find((c) => /^#[0-9a-f]{6}$/i.test(c ?? ''))
     out.push({
       id: crypto.randomUUID(),
-      name: (a.name || quals.label || quals.gene || quals.product || a.type || 'Feature').slice(0, 120),
+      name: plainText(a.name || quals.label || quals.gene || quals.product || a.type || 'Feature').slice(0, 120) || 'Feature',
       kind,
       start: Math.max(1, start),
       end: Math.max(1, end),
       strand: a.directionality === '2' ? -1 : 1,
       colour: colour ?? kindColour(kind),
-      note: (quals.note ?? quals.product ?? null)?.slice(0, 500) ?? null,
+      note: plainText(quals.note ?? quals.product ?? '').slice(0, 500) || null,
       cds_id: null,
       aa: null,
     })
@@ -185,9 +160,9 @@ export function primersFromXml(xml: string): ParsedPrimer[] {
     const sequence = cleanSequence(a.sequence ?? '')
     if (!sequence) continue
     out.push({
-      name: (a.name || 'Primer').slice(0, 120),
+      name: plainText(a.name || 'Primer').slice(0, 120) || 'Primer',
       sequence,
-      note: (a.description || a.notes || '').slice(0, 500) || null,
+      note: plainText(a.description || a.notes || '').slice(0, 500) || null,
     })
   }
   return out

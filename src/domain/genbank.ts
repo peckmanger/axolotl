@@ -10,6 +10,7 @@
 // fatal, because the point is to save typing, not to validate anybody's file.
 
 import { cleanSequence } from './enzymes'
+import { plainText } from './markup'
 import { FEATURE_KINDS, kindColour, type Feature, type FeatureKind } from './plasmids'
 
 export interface ParsedSequence {
@@ -160,11 +161,10 @@ function featureFrom(key: string, location: string, qualifiers: Record<string, s
   const where = parseLocation(location)
   if (!where) return null
   const kind = kindForKey(key, qualifiers)
-  const name =
-    NAME_QUALIFIERS.map((q) => qualifiers[q])
-      .find((v) => v && v !== '.')
-      ?.replace(/\s+/g, ' ')
-      .slice(0, 120) ?? key
+  // A qualifier may carry markup (an ApE or SnapGene export of an HTML
+  // label), which has no place on a map.
+  const named = NAME_QUALIFIERS.map((q) => qualifiers[q]).find((v) => v && v !== '.')
+  const name = (named ? plainText(named, true).slice(0, 120) : '') || key
   const colourQualifier = /^#[0-9a-f]{6}$/i.test(qualifiers.ApEinfo_fwdcolor ?? '') ? qualifiers.ApEinfo_fwdcolor : null
   return {
     id: crypto.randomUUID(),
@@ -174,7 +174,7 @@ function featureFrom(key: string, location: string, qualifiers: Record<string, s
     end: where.end,
     strand: where.strand,
     colour: colourQualifier ?? kindColour(kind),
-    note: qualifiers.note && qualifiers.note !== name ? qualifiers.note.slice(0, 500) : null,
+    note: qualifiers.note && qualifiers.note !== name ? plainText(qualifiers.note, true).slice(0, 500) || null : null,
     cds_id: null,
     aa: null,
   }

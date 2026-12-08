@@ -277,4 +277,55 @@ describe('the editor', () => {
     await waitFor(() => expect(screen.getByText('Nothing is archived.')).toBeInTheDocument())
     expect(await storage.cache.list('plasmids')).toHaveLength(0)
   })
+  it('takes an enzyme off the map from its own row, with no trip to the long list', async () => {
+    const { storage } = await mac()
+    const p = { ...newPlasmid('pDrop'), sequence: `${'AAAA'}GAATTC${'TTTT'}AAGCTT${'GG'}`, length: 22 }
+    await storage.save('plasmids', plasmidRow(p))
+    const user = userEvent.setup()
+    app(storage, `/plasmids/${p.id}`)
+
+    await user.click(await screen.findByRole('tab', { name: /Enzymes/ }))
+    expect(screen.getByRole('cell', { name: 'EcoRI' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Take EcoRI off the map' }))
+    await waitFor(() => expect(screen.queryByRole('cell', { name: 'EcoRI' })).not.toBeInTheDocument())
+    expect(screen.getByRole('cell', { name: 'HindIII' })).toBeInTheDocument()
+  })
+
+  it('takes a primer off the map from its own row', async () => {
+    const { storage } = await mac()
+    const p = { ...newPlasmid('pDropPrimer'), sequence: `GAATTC${'ACGTTGCA'.repeat(8)}`, length: 70 }
+    await storage.save('plasmids', plasmidRow(p))
+    await storage.save('primers', primerRow({ ...newPrimer('oOne'), sequence: 'GAATTCACGTTGCAACGT' }))
+    const user = userEvent.setup()
+    app(storage, `/plasmids/${p.id}`)
+
+    await user.click(await screen.findByRole('tab', { name: /Primers/ }))
+    expect(await screen.findByRole('cell', { name: 'oOne' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Take oOne off the map' }))
+    await waitFor(() => expect(screen.queryByRole('cell', { name: 'oOne' })).not.toBeInTheDocument())
+  })
+
+  it('shows the drawing toggles only where something is drawn, and adds an enzyme from the editor', async () => {
+    const { storage } = await mac()
+    const p = { ...newPlasmid('pBar'), sequence: `${'AAAA'}GAATTC${'TTTT'}`, length: 14 }
+    await storage.save('plasmids', plasmidRow(p))
+    const user = userEvent.setup()
+    app(storage, `/plasmids/${p.id}`)
+
+    const toggles = await screen.findByRole('group', { name: 'What to show' })
+    expect(within(toggles).getByRole('button', { name: 'Show features' })).toHaveAttribute('aria-pressed', 'true')
+
+    await user.click(screen.getByRole('tab', { name: /Enzymes/ }))
+    expect(screen.queryByRole('group', { name: 'What to show' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('tab', { name: 'Map' }))
+    await user.click(screen.getByRole('button', { name: 'Add an enzyme' }))
+    const panel = screen.getByRole('dialog', { name: 'Add an enzyme' })
+    await user.type(within(panel).getByLabelText('Name'), 'BenchI')
+    await user.type(within(panel).getByLabelText(/Site, with the cuts marked/), 'G^AATT_C')
+    await user.click(within(panel).getByRole('button', { name: 'Add the enzyme' }))
+
+    await user.click(screen.getByRole('tab', { name: /Enzymes/ }))
+    expect(screen.getByRole('cell', { name: 'BenchI' })).toBeInTheDocument()
+  })
 })
