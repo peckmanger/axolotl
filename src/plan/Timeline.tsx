@@ -3,21 +3,20 @@ import { createPortal } from 'react-dom'
 import { addDays, dateOf } from '../domain/calendar'
 import { clock, dayIndex, formatMinutes, LUNCH_FROM, LUNCH_MIN, LUNCH_TO, lunchBreaks, protocolTimeline, toMinutes, waitMinutes, workMinutes, type Lunch, type Timeline, type TimelineItem } from '../domain/schedule'
 import type { Module } from '../domain/modules'
+import { useWorkingHours } from '../lib/workingHoursStore'
 
-// The timeline at the top of a protocol or an experiment, drawn like the
-// calendar's day view: one column per day, time running down, each step a
-// block from its start to its end. Hands-on work is solid, timers and
-// incubations are hatched, and anything that runs side by side gets its own
-// lane so nothing hides anything else.
+// The timeline at the top of a protocol or an experiment: one bar per day,
+// stacked, across the working day (Settings → Working hours). Work that starts
+// earlier or runs later widens the bar and that stretch is marked. Hands-on
+// work is solid, timers and incubations are hatched, and anything that runs
+// side by side gets its own lane in the bar so nothing hides anything else.
 //
-// In the builder the blocks can be dragged: the body moves a step (up into an
-// incubation to work during it), the bottom edge changes how long it takes.
+// In the builder the blocks can be dragged: the body moves a step (into an
+// incubation, to work during it), the right edge changes how long it takes.
 
 const DAY = 24 * 60
 const SNAP = 5
-/** Shortest block drawn, in px: one line of text. Shorter steps are drawn this tall and laid out as such. */
-const MIN_PX = 18
-const SCALES = [48, 72, 96, 144, 192]
+const LANE_PX = 26
 const PROTOCOL_COLOURS = ['var(--signal)', 'var(--k-reagent)', 'var(--k-checklist)', 'var(--k-table)', 'var(--k-calc)', 'var(--k-plate)']
 
 const niceDay = (day: string) => dateOf(day).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
@@ -73,11 +72,12 @@ const TIP_W = 250
 /** Where the hover card goes: beside the block, on whichever side has room, inside the window. */
 function tipAt(id: string, el: HTMLElement) {
   const r = el.getBoundingClientRect()
-  const flip = r.right + 8 + TIP_W > window.innerWidth
-  return { id, x: flip ? r.left - 8 : r.right + 8, y: Math.max(8, Math.min(r.top, window.innerHeight - 160)), flip }
+  const x = Math.max(8, Math.min(r.left, window.innerWidth - TIP_W - 8))
+  const below = r.bottom + 170 < window.innerHeight
+  return { id, x, y: below ? r.bottom + 6 : r.top - 6, flip: !below }
 }
 
-type Drag = { item: TimelineItem; mode: 'move' | 'resize'; y: number; delta: number; moved: boolean }
+type Drag = { item: TimelineItem; mode: 'move' | 'resize'; x: number; perMinute: number; delta: number; moved: boolean }
 
 export function TimelineView({
   timeline,
@@ -96,15 +96,7 @@ export function TimelineView({
   const dragRef = useRef<Drag | null>(null)
   const [hover, setHover] = useState<{ id: string; x: number; y: number; flip: boolean } | null>(null)
   const lunches = useMemo(() => lunchBreaks(timeline), [timeline])
-
-  // Steps keep their length; the shortest decides how far the view zooms in
-  // by default, so even a 5 min step has room for its name.
-  const shortest = Math.min(60, ...timeline.items.filter((i) => i.minutes > 0).map((i) => i.minutes))
-  const auto = SCALES.find((s) => (shortest / 60) * s >= MIN_PX + 2) ?? SCALES[SCALES.length - 1]
-  const [zoom, setZoom] = useState<number | null>(null)
-  const hour = zoom ?? auto
-  const px = (minutes: number) => (minutes / 60) * hour
-  const minMinutes = (MIN_PX / hour) * 60
+  const hours = useWorkingHours()
 
   if (!timeline.days.length) return <p className="hint">{emptyHint ?? 'Nothing to put on a timeline yet.'}</p>
 
@@ -124,9 +116,9 @@ export function TimelineView({
     return { start: i.start, minutes: Math.max(0, i.minutes + drag.delta) }
   }
 
-  // One column per calendar day, holding every protocol's work on it.
+  // One bar per calendar day, holding every protocol's work on it.
   const dayNos = [...new Set([...timeline.days.map((d) => dayIndex(d.start)), ...timeline.items.filter((i) => i.kind === 'step').map((i) => dayIndex(i.start))])].sort((a, b) => a - b)
-  const columns = dayNos.map((n) => {
+  const rows = dayNos.map((n) => {
     const midnight = n * DAY
     const days = timeline.days.map((d, i) => ({ d, i })).filter(({ d }) => dayIndex(d.start) === n)
     const items = timeline.items.filter((i) => dayIndex(i.start) === n)
@@ -134,36 +126,46 @@ export function TimelineView({
     return { n, midnight, days, items, lunch }
   })
 
-  // One clock for every column: from the earliest start to the end of the
-  // latest work (and lunch), with incubations shown for up to 3 h after that.
-  let from = DAY
-  let to = 0
-  for (const c of columns) {
-    for (const { d } of c.days) from = Math.min(from, d.start - c.midnight)
-    for (const i of c.items) {
-      const s = i.start - c.midnight
-      from = Math.min(from, s)
-      if (i.kind !== 'wait') to = Math.max(to, s + Math.max(i.minutes, minMinutes))
+  // One clock for every bar: the working day, widened to whole hours when
+  // work starts earlier or runs later. Incubations may run off the end.
+  const workFrom = toMinutes(hours.start) ?? 9 * 60
+  const workTo = Math.max(workFrom + 60, toMinutes(hours.end) ?? 18 * 60)
+  let first = workFrom
+  let last = workTo
+  for (const r of rows) {
+    for (const { d } of r.days) first = Math.min(first, d.start - r.midnight)
+    for (const i of r.items) {
+      const s = i.start - r.midnight
+      first = Math.min(first, s)
+      if (i.kind !== 'wait') last = Math.max(last, s + i.minutes)
     }
-    for (const { d } of c.days) to = Math.max(to, d.workEnd - c.midnight, d.start - c.midnight + 30)
-    if (c.lunch?.start != null) to = Math.max(to, c.lunch.start - c.midnight + c.lunch.minutes)
+    for (const { d } of r.days) last = Math.max(last, d.workEnd - r.midnight)
   }
-  const workTo = to
-  for (const c of columns) for (const i of c.items) if (i.kind === 'wait') to = Math.max(to, Math.min(i.start - c.midnight + i.minutes, workTo + 180))
-  from = Math.max(0, Math.floor(from / 60) * 60)
-  to = Math.min(DAY, Math.ceil(to / 60) * 60)
-  if (to - from < 4 * 60) to = Math.min(DAY, from + 4 * 60)
-  const hours: number[] = []
-  for (let h = from; h <= to; h += 60) hours.push(h)
+  const from = Math.max(0, Math.floor(first / 60) * 60)
+  const to = Math.min(DAY, Math.ceil(last / 60) * 60)
+  const span = to - from
+  const pct = (m: number) => `${((m - from) / span) * 100}%`
+  const every = span > 14 * 60 ? 180 : span > 9 * 60 ? 120 : 60
+  const ticks: number[] = []
+  for (let t = Math.ceil(from / every) * every; t <= to; t += every) ticks.push(t)
 
   const work = workMinutes(timeline)
   const wait = waitMinutes(timeline)
   const moved = timeline.items.some((i) => i.kind === 'step' && i.shift)
   const missing = lunches.filter((l) => l.start === null)
-  const dayName = (n: number) => {
-    const c = columns.find((x) => x.n === n)
-    return c?.days.map(({ d }) => d.label).find(Boolean) || `Day ${n + 1}`
+  const rowName = (r: (typeof rows)[number]) => {
+    const labels = r.days.map(({ d }) => [showProtocols ? d.protocolName : '', d.label || (timeline.days.some((x) => x.label) ? (d.dayNo >= 1 ? `Day ${d.dayNo}` : 'Start') : '')].filter(Boolean).join(' · ')).filter(Boolean)
+    return labels.join(' + ') || `Day ${r.n + 1}`
   }
+  // Work outside the working day, per bar: "starts 08:00", "runs to 19:30".
+  const outside = rows.flatMap((r) => {
+    const steps = r.items.filter((i) => i.kind !== 'wait')
+    if (!steps.length) return []
+    const s = Math.min(...steps.map((i) => i.start - r.midnight))
+    const e = Math.max(...steps.map((i) => i.start - r.midnight + i.minutes))
+    const bits = [s < workFrom ? `starts ${clock(s)}` : '', e > workTo ? `runs to ${clock(e)}` : ''].filter(Boolean)
+    return bits.length ? [`${rowName(r)} ${bits.join(' and ')}`] : []
+  })
 
   // ------------------------------------------------------------ dragging
 
@@ -172,16 +174,17 @@ export function TimelineView({
     e.stopPropagation()
     e.preventDefault()
     ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
-    const d = { item, mode, y: e.clientY, delta: 0, moved: false }
+    const track = (e.currentTarget as HTMLElement).closest('.tl-track')
+    const width = track?.getBoundingClientRect().width || 600
+    const d = { item, mode, x: e.clientX, perMinute: width / span, delta: 0, moved: false }
     dragRef.current = d
     setDrag(d)
   }
   const track = (e: PointerEvent<HTMLElement>) => {
     const d = dragRef.current
     if (!d) return
-    const raw = ((e.clientY - d.y) / hour) * 60
-    const delta = Math.round(raw / SNAP) * SNAP
-    const next = { ...d, delta, moved: d.moved || Math.abs(e.clientY - d.y) > 3 }
+    const delta = Math.round((e.clientX - d.x) / d.perMinute / SNAP) * SNAP
+    const next = { ...d, delta, moved: d.moved || Math.abs(e.clientX - d.x) > 3 }
     dragRef.current = next
     setDrag(next)
   }
@@ -201,9 +204,11 @@ export function TimelineView({
   const key = (e: KeyboardEvent<HTMLElement>, item: TimelineItem) => {
     if (!edit) return
     if (e.key === 'Enter') return edit.onOpen?.(item)
-    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
+    const back = e.key === 'ArrowLeft' || e.key === 'ArrowUp'
+    const on = e.key === 'ArrowRight' || e.key === 'ArrowDown'
+    if (!back && !on) return
     e.preventDefault()
-    const step = e.key === 'ArrowUp' ? -SNAP : SNAP
+    const step = back ? -SNAP : SNAP
     if (e.shiftKey) edit.onResize(item, Math.max(SNAP, item.minutes + step))
     else if (item.kind === 'step') edit.onMove(item, Math.max(item.floor ?? -Infinity, item.start + step) - (item.natural ?? item.start))
   }
@@ -227,115 +232,123 @@ export function TimelineView({
             {timeline.unknown} step{timeline.unknown === 1 ? '' : 's'} without a time
           </span>
         )}
-        <span className="tl-tools">
-          {edit?.onReset && moved && (
+        {edit?.onReset && moved && (
+          <span className="tl-tools">
             <button type="button" className="linkbtn" onClick={edit.onReset}>
               Put moved steps back
             </button>
-          )}
-          <span className="tl-zoom" role="group" aria-label="Zoom">
-            <button type="button" className="iconbtn" aria-label="Zoom out" disabled={hour <= SCALES[0]} onClick={() => setZoom(SCALES[Math.max(0, SCALES.indexOf(hour) - 1)] ?? SCALES[0])}>
-              −
-            </button>
-            <button type="button" className="iconbtn" aria-label="Zoom in" disabled={hour >= SCALES[SCALES.length - 1]} onClick={() => setZoom(SCALES[Math.min(SCALES.length - 1, SCALES.indexOf(hour) + 1)])}>
-              +
-            </button>
           </span>
-        </span>
+        )}
       </div>
+      {outside.length > 0 && (
+        <p className="tl-note out" role="note">
+          Outside your working hours ({hours.start}–{hours.end}): {outside.join('; ')}.
+        </p>
+      )}
       {missing.length > 0 && (
         <p className="tl-note" role="note">
-          <span aria-hidden="true">🍽</span> No {LUNCH_MIN} min gap for lunch between {LUNCH_FROM} and {LUNCH_TO} on {missing.map((l) => dayName(l.day)).join(', ')}.{' '}
+          No {LUNCH_MIN} min gap for lunch between {LUNCH_FROM} and {LUNCH_TO} on {missing.map((l) => rowName(rows.find((r) => r.n === l.day)!)).join(', ')}.{' '}
           {edit ? 'Drag a step into an incubation to make room, or plan lunch around it.' : 'Plan lunch before or after.'}
         </p>
       )}
 
-      <div className="tl-scroll">
-        <div className="tl-grid" style={{ ['--cols' as string]: columns.length }}>
-          <div className="tl-corner" />
-          {columns.map((c) => {
-            const date = startDay ? addDays(startDay, c.n) : null
-            const labels = c.days.map(({ d }) => [showProtocols ? d.protocolName : '', d.label || (timeline.days.some((x) => x.label) ? (d.dayNo >= 1 ? `Day ${d.dayNo}` : 'Start') : '')].filter(Boolean).join(' · ')).filter(Boolean)
-            const first = c.days[0]
-            return (
-              <div className="tl-head" key={c.n}>
-                <strong className="ellipsis">{labels.join(' + ') || `Day ${c.n + 1}`}</strong>
-                {date ? <span className="muted small num">{niceDay(date)}</span> : labels.length > 0 && c.n > 0 ? <span className="muted small num">+{c.n} d</span> : null}
-                {first && edit?.onDayStart ? (
+      <div className="tl-rows">
+        <div className="tl-row tl-axis" aria-hidden="true">
+          <span />
+          <div className="tl-track">
+            {ticks.map((t) => (
+              <span key={t} className="tl-tick num" style={{ left: pct(t) }}>
+                {clock(t)}
+              </span>
+            ))}
+          </div>
+        </div>
+        {rows.map((r) => {
+          const date = startDay ? addDays(startDay, r.n) : null
+          const firstDay = r.days[0]
+          const raw: Omit<Block, 'lane' | 'lanes'>[] = r.items.map((i) => {
+            const v = live(i)
+            const s = v.start - r.midnight
+            const e = s + v.minutes
+            return { item: i, start: Math.max(from, s), end: Math.min(to, e), clipped: e > to }
+          })
+          if (r.lunch?.start != null && !drag) {
+            const s = r.lunch.start - r.midnight
+            raw.push({ item: null, lunch: r.lunch, start: s, end: s + r.lunch.minutes, clipped: false })
+          }
+          const blocks = laneOut(raw, 1)
+          const lanes = Math.max(1, ...blocks.map((b) => b.lane + 1))
+          return (
+            <div className="tl-row" key={r.n}>
+              <div className="tl-label">
+                <strong className="ellipsis">{rowName(r)}</strong>
+                {firstDay && edit?.onDayStart ? (
                   <label className="tl-start">
-                    <span>Starts</span>
+                    <span>{date ? niceDay(date) : 'Starts'}</span>
                     <input
                       type="time"
                       className="input sm num"
                       step={300}
-                      aria-label={`Start time, ${labels[0] || `day ${c.n + 1}`}`}
-                      value={clock(first.d.start)}
-                      onChange={(e) => toMinutes(e.target.value) !== null && edit.onDayStart!(first.i, e.target.value)}
+                      aria-label={`Start time, ${rowName(r)}`}
+                      value={clock(firstDay.d.start)}
+                      onChange={(e) => toMinutes(e.target.value) !== null && edit.onDayStart!(firstDay.i, e.target.value)}
                     />
                   </label>
-                ) : first ? (
+                ) : (
                   <span className="muted small num">
-                    {clock(first.d.start)}–{clock(Math.max(first.d.workEnd, first.d.start))}
+                    {date ? `${niceDay(date)} · ` : ''}
+                    {firstDay ? `${clock(firstDay.d.start)}–${clock(Math.max(firstDay.d.workEnd, firstDay.d.start))}` : ''}
                   </span>
-                ) : null}
+                )}
               </div>
-            )
-          })}
-
-          <div className="tl-gutter" style={{ height: px(to - from) }} aria-hidden="true">
-            {hours.map((h) => (
-              <span key={h} className="tl-hour num" style={{ top: px(h - from) }}>
-                {clock(h)}
-              </span>
-            ))}
-          </div>
-          {columns.map((c) => {
-            const raw: Omit<Block, 'lane' | 'lanes'>[] = c.items.map((i) => {
-              const v = live(i)
-              const s = v.start - c.midnight
-              const e = s + v.minutes
-              return { item: i, start: Math.max(from, s), end: Math.min(to, e), clipped: e > to }
-            })
-            if (c.lunch?.start != null && !drag) {
-              const s = c.lunch.start - c.midnight
-              raw.push({ item: null, lunch: c.lunch, start: s, end: s + c.lunch.minutes, clipped: false })
-            }
-            const blocks = laneOut(raw, minMinutes)
-            const lunchBand = [toMinutes(LUNCH_FROM)!, toMinutes(LUNCH_TO)!]
-            return (
-              <div className="tl-col" key={c.n} style={{ height: px(to - from), ['--hour' as string]: `${hour}px`, backgroundPositionY: `${-px(from % 60)}px` }}>
-                {c.lunch && <div className="tl-lunchband" style={{ top: px(Math.max(from, lunchBand[0]) - from), height: px(Math.max(0, Math.min(to, lunchBand[1]) - Math.max(from, lunchBand[0]))) }} aria-hidden="true" />}
+              <div className="tl-track" style={{ height: lanes * LANE_PX + 4 }}>
+                {from < workFrom && <span className="tl-off" style={{ left: 0, width: pct(workFrom) }} aria-hidden="true" />}
+                {to > workTo && <span className="tl-off" style={{ left: pct(workTo), right: 0 }} aria-hidden="true" />}
+                {ticks.map((t) => (
+                  <span key={t} className="tl-grid" style={{ left: pct(t) }} aria-hidden="true" />
+                ))}
                 {blocks.map((b, k) => {
-                  const style = {
-                    top: px(b.start - from),
-                    height: Math.max(MIN_PX, px(b.end - b.start)) - 2,
-                    left: `calc(${(b.lane / b.lanes) * 100}% + 3px)`,
-                    width: `calc(${100 / b.lanes}% - 6px)`,
-                  }
+                  const style = { left: pct(b.start), width: `max(6px, calc(${((b.end - b.start) / span) * 100}% - 2px))`, top: 2 + b.lane * LANE_PX, height: LANE_PX - 3 }
                   if (!b.item) {
+                    const lid = `lunch-${r.n}`
                     return (
-                      <div key={`lunch${k}`} className="tl-block lunch" style={style}>
-                        <span className="tl-time num">
-                          {clock(b.start)}–{clock(b.end)}
-                        </span>
+                      <div
+                        key={`lunch${k}`}
+                        className="tl-block lunch"
+                        style={style}
+                        onPointerEnter={(e) => setHover(tipAt(lid, e.currentTarget))}
+                        onPointerLeave={() => setHover((h) => (h?.id === lid ? null : h))}
+                      >
                         <span className="tl-title">Lunch</span>
-                        <span className="tl-sub">suggested{b.lunch?.during ? ' · while it incubates' : ''}</span>
+                        {hover?.id === lid &&
+                          createPortal(
+                            <span className="tl-tip" role="tooltip" style={{ left: hover.x, top: hover.y, transform: hover.flip ? 'translateY(-100%)' : undefined }}>
+                              <span className="eyebrow">Suggested</span>
+                              <strong>Lunch</strong>
+                              <span className="num">
+                                {clock(b.start)}–{clock(b.end)}
+                              </span>
+                              {b.lunch?.during && <span className="muted">While it incubates</span>}
+                            </span>,
+                            document.body,
+                          )}
                       </div>
                     )
                   }
                   const i = b.item
                   const v = live(i)
                   const id = `${i.protocol}-${i.stepKey}-${i.kind}`
-                  const short = px(b.end - b.start) < 40
                   const colour = PROTOCOL_COLOURS[i.protocol % PROTOCOL_COLOURS.length]
                   const what = i.kind === 'step' ? `Step ${i.step}` : i.kind === 'timer' ? `Timer · step ${i.step}` : `Incubation · step ${i.step}`
                   const length = i.kind === 'step' && !v.minutes ? 'no time yet' : formatMinutes(v.minutes)
                   const canMove = !!edit && i.kind === 'step'
-                  const title = i.kind === 'step' ? i.label : i.kind === 'timer' ? i.label : i.label || 'Incubation'
+                  const title = i.kind === 'wait' ? i.label || 'Incubation' : i.label
+                  const s = v.start - r.midnight
+                  const outsideHours = i.kind !== 'wait' && (s < workFrom || s + v.minutes > workTo)
                   return (
                     <div
                       key={id}
-                      className={`tl-block ${i.kind}${short ? ' short' : ''}${!i.known ? ' unknown' : ''}${b.clipped ? ' clipped' : ''}${canMove ? ' movable' : ''}${drag?.item === i ? ' active' : ''}`}
+                      className={`tl-block ${i.kind}${!i.known ? ' unknown' : ''}${b.clipped ? ' clipped' : ''}${canMove ? ' movable' : ''}${outsideHours ? ' late' : ''}${drag?.item === i ? ' active' : ''}`}
                       style={{ ...style, ['--k' as string]: i.kind === 'wait' ? 'var(--k-incub)' : colour }}
                       tabIndex={edit ? 0 : -1}
                       role={edit ? 'button' : undefined}
@@ -351,57 +364,83 @@ export function TimelineView({
                       onFocus={(e) => setHover(tipAt(id, e.currentTarget))}
                       onBlur={() => setHover((h) => (h?.id === id ? null : h))}
                     >
-                      <span className="tl-time num">
+                      <span className="tl-title">
                         {i.kind === 'timer' ? '⏱ ' : i.kind === 'wait' ? '◷ ' : ''}
-                        {clock(v.start)}
-                        {short ? '' : `–${clock(v.start + v.minutes)}`}
+                        {title}
                       </span>
-                      <span className="tl-title">{title}</span>
-                      {!short && <span className="tl-sub">{i.kind === 'step' ? `Step ${i.step} · ${length}` : length}</span>}
-                      {b.clipped && <span className="tl-more num">continues · {formatMinutes(v.minutes)} in all</span>}
+                      {i.kind === 'step' && <span className="tl-no num">{i.step}</span>}
+                      {b.clipped && <span className="tl-more num">{formatMinutes(v.minutes)} →</span>}
                       {hover?.id === id &&
                         !drag &&
                         createPortal(
-                        <span className="tl-tip" role="tooltip" style={{ left: hover.x, top: hover.y, transform: hover.flip ? 'translateX(-100%)' : undefined }}>
-                          <span className="eyebrow">{what}</span>
-                          <strong>{title}</strong>
-                          <span className="num">
-                            {clock(v.start)}–{clock(v.start + v.minutes)} · {length}
-                          </span>
-                          {i.kind === 'step' && i.shift ? <span className="muted">Moved {i.shift > 0 ? '+' : '−'}{formatMinutes(Math.abs(i.shift))} from its own start</span> : null}
-                          {i.kind !== 'step' && <span className="muted">Not counted as hands-on time</span>}
-                          {edit && <span className="muted">{i.kind === 'step' ? 'Drag to move, drag the bottom edge to change its length. Click to open.' : 'Drag the bottom edge to change its length.'}</span>}
-                        </span>
-                      , document.body)}
-                      {edit && !b.clipped && (
-                        <span className="tl-resize" aria-hidden="true" onPointerDown={(e) => begin(e, i, 'resize')} onPointerMove={track} onPointerUp={end} onPointerCancel={end} />
-                      )}
+                          <span className="tl-tip" role="tooltip" style={{ left: hover.x, top: hover.y, transform: hover.flip ? 'translateY(-100%)' : undefined }}>
+                            <span className="eyebrow">{what}</span>
+                            <strong>{title}</strong>
+                            <span className="num">
+                              {clock(v.start)}–{clock(v.start + v.minutes)} · {length}
+                            </span>
+                            {i.kind === 'step' && i.shift ? (
+                              <span className="muted">
+                                Moved {i.shift > 0 ? '+' : '−'}
+                                {formatMinutes(Math.abs(i.shift))} from its own start
+                              </span>
+                            ) : null}
+                            {outsideHours && <span className="tl-tip-late">Outside your working hours</span>}
+                            {i.kind !== 'step' && <span className="muted">Not counted as hands-on time</span>}
+                            {edit && <span className="muted">{i.kind === 'step' ? 'Drag to move, drag the right edge to change its length. Click to open.' : 'Drag the right edge to change its length.'}</span>}
+                          </span>,
+                          document.body,
+                        )}
+                      {edit && !b.clipped && <span className="tl-resize" aria-hidden="true" onPointerDown={(e) => begin(e, i, 'resize')} onPointerMove={track} onPointerUp={end} onPointerCancel={end} />}
                     </div>
                   )
                 })}
               </div>
-            )
-          })}
-        </div>
+            </div>
+          )
+        })}
       </div>
       <div className="tl-legend" aria-hidden="true">
         <span className="tl-key step">Hands-on</span>
         <span className="tl-key timer">Timer</span>
         <span className="tl-key wait">Incubation</span>
         <span className="tl-key lunch">Lunch</span>
+        {(from < workFrom || to > workTo) && <span className="tl-key off">Outside working hours</span>}
       </div>
     </div>
   )
 }
 
-/** A protocol on its own, starting on day one at 10:00 or whatever it says. */
+const OPEN_KEY = 'axolotl:timeline-open'
+
+/** A protocol on its own, starting on day one at 10:00 or whatever it says. The whole header opens and closes it. */
 export function ProtocolTimeline({ modules, name, edit }: { modules: Module[]; name: string; edit?: TimelineEdit }) {
   const timeline = useMemo(() => protocolTimeline({ name, modules }, 0), [modules, name])
+  const [open, setOpen] = useState(() => {
+    try {
+      return localStorage.getItem(OPEN_KEY) !== '0'
+    } catch {
+      return true
+    }
+  })
   if (!timeline.items.length) return null
+  const toggle = () => {
+    setOpen(!open)
+    try {
+      localStorage.setItem(OPEN_KEY, open ? '0' : '1')
+    } catch {
+      // private window: it just won't be remembered
+    }
+  }
+  const work = workMinutes(timeline)
   return (
-    <details className="tl-box" open>
-      <summary className="eyebrow">Timeline</summary>
-      <TimelineView timeline={timeline} edit={edit} />
-    </details>
+    <section className={`tl-box${open ? ' open' : ''}`}>
+      <button type="button" className="tl-boxhead" aria-expanded={open} onClick={toggle}>
+        <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+        <span className="eyebrow">Timeline</span>
+        {!open && <span className="muted small num">{formatMinutes(work)} hands-on</span>}
+      </button>
+      {open && <TimelineView timeline={timeline} edit={edit} />}
+    </section>
   )
 }
