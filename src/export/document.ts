@@ -1,3 +1,4 @@
+import { armLetter, conditionsFor, reactionCount, textForArm, type ConditionSet } from '../domain/conditions'
 import { COMPUTER } from '../lib/platform'
 import { formatDuration, plateWells, wellCounts, type Module, type PlateModule } from '../domain/modules'
 import { showCode, type Experiment, type Project } from '../domain/projects'
@@ -60,8 +61,21 @@ function plateTable(m: PlateModule): Block {
 }
 
 /** One module as blocks. A run can supply what was entered against it. */
-function moduleBlocks(m: Module, live?: { checks?: boolean[]; table?: string[][]; lot?: LotUse }): Block[] {
+function moduleBlocks(m: Module, live?: { checks?: boolean[]; table?: string[][]; lot?: LotUse }, conds?: ConditionSet | null): Block[] {
   const head: Block[] = m.title ? [{ kind: 'heading', text: m.title, level: 3 }] : []
+  // A step done per condition: one column per arm, read across to pipette.
+  if (m.perCondition && conds?.arms.length && m.type !== 'conditions') {
+    const columns = ['', ...conds.arms.map((a, i) => `${armLetter(i)} · ${a.name}`)]
+    if (m.type === 'text' || m.type === 'callout')
+      return [...head, { kind: 'table', columns, rows: [['', ...conds.arms.map((_, i) => tokensToText(textForArm(m.body, conds, i)))]] }]
+    if (m.type === 'calculator' && m.armResults) {
+      const labels = [...new Set(Object.values(m.armResults).flatMap((r) => r.rows.map((x) => x.label)))]
+      return [
+        ...head,
+        { kind: 'table', columns, rows: [['Result', ...conds.arms.map((a) => m.armResults?.[a.id]?.summary ?? '—')], ...labels.map((l) => [l, ...conds.arms.map((a) => m.armResults?.[a.id]?.rows.find((x) => x.label === l)?.value ?? '—')])] },
+      ]
+    }
+  }
   switch (m.type) {
     case 'text':
       return [...head, { kind: 'para', text: tokensToText(m.body) }]
@@ -108,6 +122,16 @@ function moduleBlocks(m: Module, live?: { checks?: boolean[]; table?: string[][]
       return [...head, ...gelBlocks(m.gel)]
     case 'day':
       return [{ kind: 'heading', text: m.label || `Day ${m.day}`, level: 1 }]
+    case 'conditions':
+      return [
+        { kind: 'heading', text: m.title || 'Conditions', level: 3 },
+        {
+          kind: 'table',
+          columns: ['', 'Condition', ...m.set.variables.map((v) => `${v.name}${v.unit ? ` (${v.unit})` : ''}`)],
+          rows: m.set.arms.map((a, i) => [armLetter(i), `${a.name}${a.control ? ` (${a.control} control)` : ''}`, ...m.set.variables.map((v) => a.values[v.id] ?? '')]),
+        },
+        ...(m.set.replicates > 1 ? [{ kind: 'para', text: `${m.set.replicates} replicates of each, ${reactionCount(m.set)} in all.` } as Block] : []),
+      ]
   }
 }
 
@@ -122,7 +146,7 @@ export function protocolDoc(v: ProtocolVersion): ExportDoc {
       if (day) blocks.push({ kind: 'heading', text: day, level: 1 })
     }
     blocks.push({ kind: 'heading', text: `Step ${s.index + 1}`, level: 2 })
-    for (const m of s.modules) blocks.push(...moduleBlocks(m))
+    for (const m of s.modules) blocks.push(...moduleBlocks(m, undefined, conditionsFor(v.modules, m.id)))
   }
   return {
     title: v.name,
@@ -164,7 +188,7 @@ export function runDoc(run: Run, entries: Entry[], opts: { experiment?: string |
     for (const m of s.modules) {
       const live = { checks: state.checks[s.key], table: state.tables[s.key], lot: state.lots[m.id] }
       const calc = state.calcs[m.id] ?? state.calcs[s.key]
-      blocks.push(...moduleBlocks(m.type === 'calculator' && calc ? { ...m, result: calc } : m, live))
+      blocks.push(...moduleBlocks(m.type === 'calculator' && calc ? { ...m, result: calc } : m, live, conditionsFor(v.modules, m.id)))
     }
     for (const t of state.timers.filter((x) => x.stepId === s.key)) {
       blocks.push({ kind: 'para', text: `Timer "${t.label}" ${formatDuration(t.seconds)} — started ${clock(t.startedAt)}${t.stoppedAt ? `, stopped ${clock(t.stoppedAt)}` : ', not stopped'}` })

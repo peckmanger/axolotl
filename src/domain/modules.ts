@@ -1,5 +1,7 @@
 import { newGel, type GelData } from './gels'
 import { tokensToText } from './hashCommands'
+import { newConditionSet, type ConditionSet } from './conditions'
+import type { CalcOutput } from '../calc/types'
 
 // The v1 module set for the protocol builder.
 //
@@ -35,6 +37,8 @@ interface Base {
   shiftMinutes?: number
   /** "09:00": when the protocol's first day starts. Only read on the first module. */
   dayStart?: string
+  /** Done once per arm of the conditions above it, and shown as one column per arm (V2.2.0). */
+  perCondition?: boolean
 }
 
 export interface TextModule extends Base { type: 'text'; body: string }
@@ -69,6 +73,8 @@ export interface CalcSaved {
   savedAt: string
   /** Set on a run's copy when the numbers came from the experiment, not the protocol or the bench. */
   from?: 'experiment'
+  /** Numbers another calculator can take (V2.2.0). */
+  outputs?: CalcOutput[]
   /** The calculation's name, for one added to an experiment (it has no module to take it from). */
   title?: string
 }
@@ -79,7 +85,21 @@ export interface CalculatorModule extends Base {
   note?: string
   /** Worked out in the calculator and shown in the step. */
   result?: CalcSaved
+  /**
+   * Inputs taken from an earlier calculator's result (V2.2.0): field key →
+   * the module and output it comes from. Changing the earlier result reflows
+   * this one.
+   */
+  links?: Record<string, { module: string; output: string }>
+  /** Per condition: which arm variable goes into which field. */
+  armField?: { field: string; variable: string }
+  /** The worked-out result for each arm, when per condition. */
+  armResults?: Record<string, CalcSaved>
+  /** False to stop a how-many field following the conditions (arms × replicates). */
+  countFromConditions?: boolean
 }
+/** The arms one protocol covers (see conditions.ts). */
+export interface ConditionsModule extends Base { type: 'conditions'; set: ConditionSet }
 export interface EquipmentModule extends Base { type: 'equipment'; name: string; leadDays: number; note?: string }
 export interface DayModule extends Base {
   type: 'day'
@@ -115,11 +135,13 @@ export type Module =
   | IncubationModule
   | ImagingModule
   | GelModule
+  | ConditionsModule
 
 export type ModuleType = Module['type']
 
 export const CALC_KINDS = [
   { id: 'molarity', label: 'Molarity' },
+  { id: 'stock', label: 'Stock and working solution' },
   { id: 'dilution', label: 'Dilution (C1V1 = C2V2)' },
   { id: 'percent', label: 'Weight/volume %' },
   { id: 'agarose', label: 'Agarose gel' },
@@ -156,6 +178,7 @@ export const MODULE_INFO: ModuleInfo[] = [
   { type: 'incubation', label: 'Incubation', hint: 'Incubator, temperature and how long', colour: 'var(--k-incub)' },
   { type: 'imaging', label: 'Imaging', hint: 'Which microscope, and its settings', colour: 'var(--k-imaging)' },
   { type: 'gel', label: 'Gel / blot loading', hint: 'Lanes, samples and a ladder', colour: 'var(--k-gel)' },
+  { type: 'conditions', label: 'Conditions', hint: 'The arms: vehicle, 5 mM, 10 mM…', colour: 'var(--k-plate)' },
 ]
 
 /**
@@ -164,7 +187,7 @@ export const MODULE_INFO: ModuleInfo[] = [
  * generic one and choosing inside it.
  */
 export const PALETTE_GROUPS: { id: string; label: string; types: ModuleType[]; folded?: boolean }[] = [
-  { id: 'write', label: 'Write', types: ['text', 'checklist', 'callout', 'day'] },
+  { id: 'write', label: 'Write', types: ['text', 'checklist', 'callout', 'day', 'conditions'] },
   { id: 'bench', label: 'At the bench', types: ['timer', 'incubation', 'imaging', 'reagent', 'equipment'] },
   { id: 'tools', label: 'Tools', types: ['table', 'plate', 'gel'], folded: true },
 ]
@@ -204,6 +227,8 @@ export function newModule(type: ModuleType, id: string = newId()): Module {
       return { id, type, microscope: '' }
     case 'gel':
       return { id, type, gel: newGel('agarose') }
+    case 'conditions':
+      return { id, type, set: newConditionSet() }
   }
 }
 
@@ -342,6 +367,8 @@ export function moduleSummary(m: Module): string {
       return t || `Image${m.microscope ? ` on ${m.microscope}` : ''}`
     case 'gel':
       return t || `${m.gel.kind === 'western' ? 'Western blot' : 'Gel'} · ${m.gel.lanes.length} lanes`
+    case 'conditions':
+      return t || `${m.set.arms.length} condition${m.set.arms.length === 1 ? '' : 's'}${m.set.replicates > 1 ? ` × ${m.set.replicates}` : ''} · ${m.set.arms.map((a) => a.name).join(', ')}`
   }
 }
 

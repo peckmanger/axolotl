@@ -11,7 +11,7 @@ import { defaults, type CalcDef, type CalcResult, type Field, type ListField, ty
 export const caseOf = (text: string) => (/[µ×]/.test(text) ? 'keepcase' : undefined)
 
 /** The inputs and the result of one calculator. Everything recomputes as you type. */
-export function CalcForm({ def, initial, onResult, children }: { def: CalcDef; initial?: Values; onResult?: (r: CalcResult, v: Values) => void; children?: (r: CalcResult, v: Values) => React.ReactNode }) {
+export function CalcForm({ def, initial, onResult, children, locked }: { def: CalcDef; initial?: Values; onResult?: (r: CalcResult, v: Values) => void; children?: (r: CalcResult, v: Values) => React.ReactNode; locked?: Record<string, string> }) {
   const [values, setValues] = useState<Values>(() => ({ ...defaults(def), ...(initial ?? {}) }))
   // Some calculators read editable settings (the polymerase list), so a change
   // there has to recompute the result as well as redraw the fields.
@@ -41,7 +41,7 @@ export function CalcForm({ def, initial, onResult, children }: { def: CalcDef; i
           <span className="calc-zone-mark">✎</span> Your inputs
         </div>
         {shown.map((f) => (
-          <FieldInput key={f.key} f={f} values={values} set={set} needed={needed.has(f.key)} setList={(rows) => setValues((v) => ({ ...v, [f.key]: rows }))} />
+          <FieldInput key={f.key} f={f} values={values} set={set} needed={needed.has(f.key)} lockedBy={locked?.[f.key]} setList={(rows) => setValues((v) => ({ ...v, [f.key]: rows }))} />
         ))}
         {needed.size > 0 && (
           <p className="hint calc-needed">
@@ -226,7 +226,7 @@ function Name({ f, htmlFor, needed }: { f: Field; htmlFor?: string; needed?: boo
   )
 }
 
-function FieldInput({ f, values, set, setList, needed }: { f: Field; values: Values; set: (k: string, v: string) => void; setList: (rows: Record<string, string>[]) => void; needed?: boolean }) {
+function FieldInput({ f, values, set, setList, needed, lockedBy }: { f: Field; values: Values; set: (k: string, v: string) => void; setList: (rows: Record<string, string>[]) => void; needed?: boolean; lockedBy?: string }) {
   const id = `f-${f.key}`
   if (f.kind === 'select')
     return (
@@ -251,7 +251,7 @@ function FieldInput({ f, values, set, setList, needed }: { f: Field; values: Val
       </div>
     )
   if (f.kind === 'list') return <ListInput f={f} rows={Array.isArray(values[f.key]) ? (values[f.key] as Record<string, string>[]) : []} setRows={setList} />
-  return <NumberInput f={f} values={values} set={set} needed={needed} />
+  return <NumberInput f={f} values={values} set={set} needed={needed} lockedBy={lockedBy} />
 }
 
 /** A compound name that finds its molar mass: your reagents first, then the built-in library. */
@@ -286,7 +286,7 @@ function MwLookup({ f, values, set, needed }: { f: Extract<Field, { kind: 'text'
   )
 }
 
-function NumberInput({ f, values, set, needed }: { f: NumberField; values: Values; set: (k: string, v: string) => void; needed?: boolean }) {
+function NumberInput({ f, values, set, needed, lockedBy }: { f: NumberField; values: Values; set: (k: string, v: string) => void; needed?: boolean; lockedBy?: string }) {
   const id = `f-${f.key}`
   const raw = String(values[f.key] ?? '')
   const bad = raw.trim() !== '' && Number.isNaN(num(raw))
@@ -302,6 +302,7 @@ function NumberInput({ f, values, set, needed }: { f: NumberField; values: Value
           placeholder={f.placeholder}
           value={raw}
           aria-invalid={bad}
+          readOnly={!!lockedBy}
           onChange={(e) => set(f.key, e.target.value)}
         />
         {f.units ? (
@@ -316,6 +317,7 @@ function NumberInput({ f, values, set, needed }: { f: NumberField; values: Value
           f.unit && <span className="unit-label">{f.unit}</span>
         )}
       </div>
+      {lockedBy && <p className="hint locked-by">{lockedBy}. Change it there, or unlink it in the protocol.</p>}
       {f.hint && <p className="hint">{f.hint}</p>}
       {bad && <p className="hint error">Numbers only.</p>}
     </div>

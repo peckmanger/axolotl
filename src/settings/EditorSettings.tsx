@@ -3,6 +3,7 @@ import { customCommands, HASH_KINDS, saveCustomCommands, validName, BUILTIN_COMM
 import { instruments, setInstruments, type InstrumentKind } from '../domain/instruments'
 import { useCommands } from '../protocols/HashInput'
 import { LadderManager } from '../gels/GelEditor'
+import { setChainSettings, useChainSettings, type ChainSettings } from '../domain/chainRules'
 
 // Settings → Protocol editor: the # commands (built-in ones for reference,
 // your own to add and remove), the incubators and microscopes steps offer,
@@ -12,6 +13,7 @@ export function EditorSettings() {
   return (
     <>
       <HashCommandSettings />
+      <ChainRuleSettings />
       <InstrumentSettings kind="incubator" title="Incubators" />
       <InstrumentSettings kind="microscope" title="Microscopes" />
       <section className="section" aria-labelledby="s-ladders">
@@ -185,6 +187,47 @@ function InstrumentSettings({ kind, title }: { kind: InstrumentKind; title: stri
           Add
         </button>
       </form>
+    </section>
+  )
+}
+
+const CHAIN_RULES: { key: keyof ChainSettings; label: string; hint: string }[] = [
+  {
+    key: 'reflow',
+    label: 'Update chained calculators',
+    hint: 'When a calculator takes a number from one above it, changing the first one recalculates the second, and so on down the protocol.',
+  },
+  {
+    key: 'countFromConditions',
+    label: 'Count reactions from the conditions',
+    hint: 'A calculator below a Conditions element fills its reactions, PCRs or conditions field with arms × replicates. You can still switch this off per calculator.',
+  },
+  {
+    key: 'suggestVehicle',
+    label: 'Suggest a vehicle arm',
+    hint: 'When a Conditions element names a solvent such as DMSO or ethanol, a “Vehicle” arm with solvent only is added first. Removing it keeps it gone for that element.',
+  },
+]
+
+function ChainRuleSettings() {
+  const rules = useChainSettings()
+  return (
+    <section className="section" aria-labelledby="s-chain">
+      <h2 className="h2" id="s-chain">
+        Chained calculators and conditions
+      </h2>
+      <p className="hint">What the protocol editor does on its own when calculators are chained or a step runs per condition. Kept on this device.</p>
+      <ul className="chain-rules">
+        {CHAIN_RULES.map((r) => (
+          <li key={r.key}>
+            <label className="checkline">
+              <input type="checkbox" checked={rules[r.key]} onChange={(e) => setChainSettings({ [r.key]: e.target.checked })} />
+              <span>{r.label}</span>
+            </label>
+            <p className="hint">{r.hint}</p>
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }

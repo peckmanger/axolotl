@@ -19,6 +19,7 @@ export function OpenCalculator({
   label = 'Open calculator',
   className = 'btn',
   listen = true,
+  locked,
 }: {
   m: CalculatorModule
   runId?: string
@@ -29,6 +30,8 @@ export function OpenCalculator({
   className?: string
   /** False when a parent collects the answer itself (the protocol builder does). */
   listen?: boolean
+  /** Fields taken from elsewhere (a chained result, the conditions), shown but not typed into. */
+  locked?: Record<string, string>
 }) {
   const openTab = useOpenTab()
   const target = given ?? calcTarget(m.id, runId)
@@ -39,7 +42,7 @@ export function OpenCalculator({
     <button
       type="button"
       className={className}
-      onClick={() => openTab(calcUrl(m.calc, target, m.title?.trim() || labelOf(m), (m.result?.inputs ?? m.inputs) as Values), labelOf(m))}
+      onClick={() => openTab(calcUrl(m.calc, target, m.title?.trim() || labelOf(m), (m.result?.inputs ?? m.inputs) as Values, locked), labelOf(m))}
     >
       {label}
     </button>

@@ -5,6 +5,7 @@ import { PlateGrid } from './PlateGrid'
 import { CalcResultView } from '../calc/CalcModule'
 import { TokenText } from './HashInput'
 import { GelView } from '../gels/GelEditor'
+import { ConditionsView, PerConditionView, useConditionsFor } from './Conditions'
 
 /** Small coloured square marking a module type. */
 export function TypeMark({ type }: { type: Module['type'] }) {
@@ -13,10 +14,13 @@ export function TypeMark({ type }: { type: Module['type'] }) {
 
 /** How a module reads in a locked protocol, on the phone and (later) in experiment mode. */
 export function ModuleView({ m }: { m: Module }) {
+  const conds = useConditionsFor(m.id)
+  const perArm = m.perCondition && conds && conds.arms.length > 0 ? <PerConditionView m={m} set={conds} /> : null
   return (
     <div className={`mview mview-${m.type}`}>
       {m.title && m.type !== 'day' && <h3 className="mtitle">{m.title}</h3>}
-      <ModuleBody m={m} />
+      {perArm ?? <ModuleBody m={m} />}
+      {perArm && m.type === 'calculator' && m.note && <p className="muted">{m.note}</p>}
     </div>
   )
 }
@@ -133,5 +137,7 @@ function ModuleBody({ m }: { m: Module }) {
       )
     case 'gel':
       return <GelView gel={m.gel} title={m.title ? ' ' : undefined} />
+    case 'conditions':
+      return <ConditionsView set={m.set} />
   }
 }
