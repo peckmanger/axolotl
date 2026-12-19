@@ -1189,3 +1189,28 @@ What it gives you:
 - **Archive** on a plasmid or a primer takes it out of the repository.
   Settings → Repositories → **Plasmid and primer archive** is the only place
   it can be restored or deleted for good.
+
+## Part 21 · Password reset and change by emailed code (V2.6.0, no migration)
+
+The app now changes and resets passwords with a 6-digit code sent by email. Supabase sends the emails; two settings in the Supabase dashboard make them carry the code. Everything is clicked in the browser.
+
+1. Open your project at supabase.com, then **Authentication** in the left bar.
+2. Open **Emails** (in older dashboards: **Email Templates**) and pick **Reset Password**.
+3. Replace the message body with the text below, then **Save**:
+
+   ```html
+   <h2>Reset your Axolotl password</h2>
+   <p>Your code is <strong>{{ .Token }}</strong></p>
+   <p>Type it into Axolotl where it asks for the code from the email. It works once, for an hour. If you did not ask for this, ignore this email.</p>
+   ```
+
+4. Pick **Reauthentication** in the same list. Its default text already shows `{{ .Token }}`; leave it, or use:
+
+   ```html
+   <h2>Confirm your new Axolotl password</h2>
+   <p>Your code is <strong>{{ .Token }}</strong></p>
+   ```
+
+5. Under **Authentication → Sign In / Providers → Email**, switch on **Secure password change** and save. With it on, Supabase itself refuses a password change without the emailed code.
+
+Profile pictures are kept on each account (its user metadata), so there is nothing to set up for them. Everyone gets a random animal the first time they open the app after this update, and can change it in **Settings → Security**.

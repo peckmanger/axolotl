@@ -12,6 +12,9 @@ function mapError(e: unknown): AuthError {
     user_already_exists: 'user_exists',
     email_exists: 'user_exists',
     mfa_verification_failed: 'invalid_code',
+    otp_expired: 'invalid_code',
+    reauthentication_not_valid: 'invalid_code',
+    same_password: 'weak_password',
     mfa_challenge_expired: 'invalid_code',
     over_request_rate_limit: 'rate_limited',
     over_email_send_rate_limit: 'rate_limited',
@@ -62,10 +65,13 @@ export function createSupabaseAuthBackend(supabase: SupabaseClient): AuthBackend
       const { session } = await unwrap(supabase.auth.getSession())
       if (!session) return null
       const aal = await unwrap(supabase.auth.mfa.getAuthenticatorAssuranceLevel())
+      const meta = (session.user.user_metadata ?? {}) as { avatar?: { animal?: unknown; colour?: unknown } }
+      const avatar = meta.avatar && typeof meta.avatar.animal === 'string' && typeof meta.avatar.colour === 'string' ? { animal: meta.avatar.animal, colour: meta.avatar.colour } : null
       return {
         userId: session.user.id,
         email: session.user.email ?? '',
         aal: aal.currentLevel === 'aal2' ? 'aal2' : 'aal1',
+        avatar,
       }
     },
 
@@ -113,6 +119,27 @@ export function createSupabaseAuthBackend(supabase: SupabaseClient): AuthBackend
         .is('used_at', null)
       if (error) throw mapError(error)
       return count ?? 0
+    },
+
+    async sendPasswordResetCode(email) {
+      // The "Reset password" email template must show {{ .Token }} for the code to arrive (SETUP.md).
+      await unwrap(supabase.auth.resetPasswordForEmail(email))
+    },
+
+    async verifyPasswordResetCode(email, code) {
+      await unwrap(supabase.auth.verifyOtp({ email, token: code, type: 'recovery' }))
+    },
+
+    async sendReauthenticationCode() {
+      await unwrap(supabase.auth.reauthenticate())
+    },
+
+    async updatePassword(password, code) {
+      await unwrap(supabase.auth.updateUser(code ? { password, nonce: code } : { password }))
+    },
+
+    async setAvatar(avatar) {
+      await unwrap(supabase.auth.updateUser({ data: { avatar } }))
     },
 
     onChange(listener) {

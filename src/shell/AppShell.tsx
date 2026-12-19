@@ -22,6 +22,7 @@ import { desktopEntries, phoneEntries, useNavPrefs } from './navPrefs'
 import { WorkingHoursSync } from '../lib/workingHoursStore'
 import { usePlanLabel } from '../domain/planView'
 import { Shortcuts } from './shortcuts'
+import { AccountChip, AvatarAssign } from '../account/Avatar'
 
 export const NAV: { to: string; label: string; short: string; icon: IconName; phone?: boolean }[] = [
   { to: '/', label: 'Today', short: 'Today', icon: 'today', phone: true },
@@ -119,13 +120,16 @@ function PhoneBar() {
         <>
           <div className="more-scrim" onClick={() => setMore(false)} aria-hidden="true" />
           <div className="more-sheet" role="dialog" aria-label="More">
-            {rest.map((n) => (
-              <NavLink key={n.to} to={n.to} onClick={() => setMore(false)}>
-                <NavIcon name={n.icon} />
-                {n.label}
-              </NavLink>
-            ))}
-            <NavLink to="/settings" onClick={() => setMore(false)}>
+            {/* Three columns of tiles, so the places still to come fit without a long list. */}
+            <div className="more-grid">
+              {rest.map((n) => (
+                <NavLink key={n.to} to={n.to} end={n.to === '/'} className="more-tile" onClick={() => setMore(false)}>
+                  <NavIcon name={n.icon} />
+                  <span>{n.label}</span>
+                </NavLink>
+              ))}
+            </div>
+            <NavLink to="/settings" className="more-settings" onClick={() => setMore(false)}>
               <NavIcon name="settings" />
               Settings{needsFolder && <em>!</em>}
             </NavLink>
@@ -246,6 +250,7 @@ export function AppShell() {
           </NavLink>
         </nav>
         <div className="status">
+          <AccountChip />
           <SyncLine />
           {storage.role === 'master' && (
             <NavLink to="/settings/storage">
@@ -271,6 +276,7 @@ export function AppShell() {
           <TimerBar />
           <TabStrip />
           <Shortcuts />
+          <AvatarAssign />
         </div>
         <FolderBanner />
         <Renumber />

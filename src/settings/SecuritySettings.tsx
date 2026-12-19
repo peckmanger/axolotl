@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '../auth/AuthProvider'
 import { useStorage } from '../storage/StorageProvider'
+import { AvatarPicker } from '../account/Avatar'
+import { PasswordChange } from '../account/PasswordChange'
 
 /** The account, two-factor, recovery codes, and signing out. */
 export function SecuritySettings() {
@@ -33,6 +35,14 @@ export function SecuritySettings() {
           {error}
         </p>
       )}
+      <section className="section" aria-labelledby="s-avatar">
+        <h2 className="h2" id="s-avatar">
+          Profile picture
+        </h2>
+        <p className="hint">An animal and a colour, chosen separately. It shows in the sidebar, and to others once labs share Axolotl.</p>
+        <AvatarPicker />
+      </section>
+      <PasswordChange email={email} />
       <section className="section" aria-labelledby="s-security">
         <h2 className="h2" id="s-security">
           Security

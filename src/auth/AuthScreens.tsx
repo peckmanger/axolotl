@@ -66,7 +66,7 @@ function AuthFooter() {
 
 export function SignInScreen({ allowSignUp = true }: { allowSignUp?: boolean }) {
   const { flow, refresh } = useAuth()
-  const [mode, setMode] = useState<'in' | 'up'>('in')
+  const [mode, setMode] = useState<'in' | 'up' | 'forgot'>('in')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -97,6 +97,8 @@ export function SignInScreen({ allowSignUp = true }: { allowSignUp?: boolean }) 
   }
 
   const weak = mode === 'up' && password.length > 0 ? passwordProblem(password) : null
+
+  if (mode === 'forgot') return <ForgotPassword email={email} setEmail={setEmail} onBack={() => setMode('in')} />
 
   return (
     <Frame step={0}>
@@ -138,8 +140,97 @@ export function SignInScreen({ allowSignUp = true }: { allowSignUp?: boolean }) 
         <button className="btn primary block" disabled={busy || !email || !password || Boolean(weak)}>
           {busy ? 'Working…' : mode === 'in' ? 'Sign in' : 'Create account'}
         </button>
+        {mode === 'in' && (
+          <button type="button" className="linkbtn" onClick={() => (setError(null), setMode('forgot'))}>
+            Forgot your password?
+          </button>
+        )}
       </form>
       <p className="hint">Two-factor sign-in with an authenticator app is required. You set it up next.</p>
+    </Frame>
+  )
+}
+
+// ------------------------------------------------------------------ forgot password
+
+/** In demo mode, what the fake server "emailed", so the code can be read. */
+export function DemoInbox() {
+  const { backend } = useAuth()
+  const mail = backend.demoInbox?.()
+  if (!mail) return null
+  return (
+    <p className="notice" role="status">
+      <strong>Demo, no email is sent.</strong> It would say: {mail}
+    </p>
+  )
+}
+
+function ForgotPassword({ email, setEmail, onBack }: { email: string; setEmail: (e: string) => void; onBack: () => void }) {
+  const { flow, refresh } = useAuth()
+  const [sent, setSent] = useState(false)
+  const [code, setCode] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const weak = password.length > 0 ? passwordProblem(password) : null
+
+  const go = (fn: () => Promise<unknown>) => async (e?: FormEvent) => {
+    e?.preventDefault()
+    setError(null)
+    setBusy(true)
+    try {
+      await fn()
+    } catch (err) {
+      setError(message(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Frame step={0}>
+      <div>
+        <div className="eyebrow signal">Forgot password</div>
+        <h1 className="h1">{sent ? 'Enter the code' : 'Reset your password'}</h1>
+      </div>
+      {!sent ? (
+        <form className="stack" onSubmit={go(async () => (await flow.requestPasswordReset(email), setSent(true)))} noValidate>
+          <div className="field">
+            <label htmlFor="reset-email">Email</label>
+            <input id="reset-email" className="input" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          </div>
+          {error && <p className="error" role="alert">{error}</p>}
+          <button className="btn primary block" disabled={busy || !email}>
+            {busy ? 'Sending…' : 'Email me a code'}
+          </button>
+        </form>
+      ) : (
+        <form className="stack" onSubmit={go(async () => (await flow.resetPassword(email, code, password), await refresh()))} noValidate>
+          <p className="hint" style={{ color: 'var(--ink)' }}>
+            If {email.trim()} has an account, a 6-digit code is on its way. It works once, for an hour. After it, you confirm with your authenticator app as usual, and then the new password is set.
+          </p>
+          <DemoInbox />
+          <div className="field">
+            <label htmlFor="reset-code">Code from the email</label>
+            <input id="reset-code" className="input mono" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} />
+          </div>
+          <div className="field">
+            <label htmlFor="reset-password">New password</label>
+            <input id="reset-password" className="input" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <p className="hint">{weak ?? `At least ${MIN_PASSWORD_LENGTH} characters, with letters and a number.`}</p>
+          </div>
+          {error && <p className="error" role="alert">{error}</p>}
+          <button className="btn primary block" disabled={busy || !code || !password || Boolean(weak)}>
+            {busy ? 'Checking…' : 'Continue'}
+          </button>
+          <button type="button" className="linkbtn" disabled={busy} onClick={() => void go(async () => flow.requestPasswordReset(email))()}>
+            Send a new code
+          </button>
+        </form>
+      )}
+      <button type="button" className="linkbtn" onClick={onBack}>
+        Back to sign in
+      </button>
     </Frame>
   )
 }

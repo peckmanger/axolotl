@@ -18,6 +18,9 @@ interface FakeUser {
   confirmed: boolean
   factors: FakeFactor[]
   recovery: { hash: string; usedAt?: number }[]
+  avatar?: { animal: string; colour: string } | null
+  /** The last emailed code and what it is for. */
+  code?: { value: string; kind: 'recovery' | 'reauth'; at: number }
 }
 
 export interface MemoryAuthOptions {
@@ -36,6 +39,8 @@ export class MemoryAuthBackend implements AuthBackend {
   users = new Map<string, FakeUser>()
   session: { userId: string; aal: 'aal1' | 'aal2' } | null = null
   failedAttempts = 0
+  /** The last email "sent", for the demo to show and the tests to read. */
+  inbox: string | null = null
   private listeners = new Set<() => void>()
   private now: () => number
 
@@ -107,7 +112,58 @@ export class MemoryAuthBackend implements AuthBackend {
   async getSession(): Promise<AuthSession | null> {
     if (!this.session) return null
     const u = this.me()
-    return { userId: u.id, email: u.email, aal: this.session.aal }
+    return { userId: u.id, email: u.email, aal: this.session.aal, avatar: u.avatar ?? null }
+  }
+
+  private mail(u: FakeUser, kind: 'recovery' | 'reauth') {
+    const value = String(Math.floor(100000 + Math.random() * 900000))
+    u.code = { value, kind, at: this.now() }
+    this.inbox = `${kind === 'recovery' ? 'Reset your password' : 'Confirm it is you'}: your code is ${value}`
+  }
+
+  private spend(u: FakeUser, kind: 'recovery' | 'reauth', code: string) {
+    const ok = u.code && u.code.kind === kind && u.code.value === code.trim() && this.now() - u.code.at < 3600_000
+    if (!ok) throw new AuthError('invalid_code', 'That code is not right, or it has expired. Ask for a new one.')
+    u.code = undefined
+  }
+
+  async sendPasswordResetCode(email: string) {
+    const u = this.users.get(email)
+    // Like Supabase: the same answer whether or not the address has an account.
+    if (u) this.mail(u, 'recovery')
+    this.persist()
+  }
+
+  async verifyPasswordResetCode(email: string, code: string) {
+    const u = this.users.get(email)
+    if (!u) throw new AuthError('invalid_code', 'That code is not right, or it has expired. Ask for a new one.')
+    this.spend(u, 'recovery', code)
+    this.session = { userId: u.id, aal: 'aal1' }
+    this.persist()
+  }
+
+  async sendReauthenticationCode() {
+    this.mail(this.me(), 'reauth')
+    this.persist()
+  }
+
+  async updatePassword(password: string, code?: string) {
+    const u = this.me()
+    if (u.factors.some((f) => f.status === 'verified') && this.session!.aal !== 'aal2') throw new AuthError('not_signed_in', 'Verify your authenticator first.')
+    if (code !== undefined) this.spend(u, 'reauth', code)
+    const hash = await sha(password)
+    if (hash === u.passwordHash) throw new AuthError('weak_password', 'Choose a password you have not used here before.')
+    u.passwordHash = hash
+    this.persist()
+  }
+
+  async setAvatar(avatar: { animal: string; colour: string }) {
+    this.me().avatar = avatar
+    this.persist()
+  }
+
+  demoInbox() {
+    return this.inbox
   }
 
   async listTotpFactors(): Promise<TotpFactor[]> {

@@ -87,7 +87,7 @@ function SignedIn({ services, userId }: { services: Services; userId: string }) 
 }
 
 export function Gate({ services }: { services: Services }) {
-  const { state, recoveryCodes } = useAuth()
+  const { state, recoveryCodes, passwordNotice, clearPasswordNotice } = useAuth()
   if (!state) return null
   if (recoveryCodes) return <RecoveryCodesScreen codes={recoveryCodes} />
   switch (state.status) {
@@ -98,7 +98,19 @@ export function Gate({ services }: { services: Services }) {
     case 'challenge_mfa':
       return <ChallengeScreen factorId={state.factorId} />
     case 'ready':
-      return <SignedIn services={services} userId={state.session.userId} />
+      return (
+        <>
+          {passwordNotice && (
+            <div className={`password-notice${passwordNotice.ok ? '' : ' bad'}`} role="status">
+              <span>{passwordNotice.text}</span>
+              <button type="button" className="linkbtn" onClick={clearPasswordNotice}>
+                OK
+              </button>
+            </div>
+          )}
+          <SignedIn services={services} userId={state.session.userId} />
+        </>
+      )
   }
 }
 

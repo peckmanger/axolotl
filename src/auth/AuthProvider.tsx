@@ -12,6 +12,9 @@ interface AuthCtx {
   /** Fresh recovery codes waiting to be shown once. Shown before anything else. */
   recoveryCodes: string[] | null
   setRecoveryCodes(codes: string[] | null): void
+  /** What became of a password set with a reset code, shown once. */
+  passwordNotice: { ok: boolean; text: string } | null
+  clearPasswordNotice(): void
   /** Runs a multi-step auth action without the screen switching halfway through. */
   hold<T>(fn: () => Promise<T>): Promise<T>
 }
@@ -22,6 +25,7 @@ export function AuthProvider({ backend, children }: { backend: AuthBackend; chil
   const flow = useMemo(() => new AuthFlow(backend), [backend])
   const [state, setState] = useState<AuthState | null>(null)
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null)
+  const [passwordNotice, setPasswordNotice] = useState<{ ok: boolean; text: string } | null>(null)
 
   const held = useRef(0)
 
@@ -31,6 +35,8 @@ export function AuthProvider({ backend, children }: { backend: AuthBackend; chil
       const next = await flow.state()
       noteState(next)
       setState(next)
+      const n = flow.takePasswordNotice()
+      if (n) setPasswordNotice(n)
     } catch (e) {
       // No connection (e.g. the app opened at the bench, offline, with an
       // expired access token): stay signed in on this device and work from
@@ -66,7 +72,7 @@ export function AuthProvider({ backend, children }: { backend: AuthBackend; chil
     return backend.onChange(() => void refresh())
   }, [backend, refresh])
 
-  return <Ctx.Provider value={{ state, flow, backend, refresh, recoveryCodes, setRecoveryCodes, hold }}>{children}</Ctx.Provider>
+  return <Ctx.Provider value={{ state, flow, backend, refresh, recoveryCodes, setRecoveryCodes, hold, passwordNotice, clearPasswordNotice: () => setPasswordNotice(null) }}>{children}</Ctx.Provider>
 }
 
 export function useAuth() {
@@ -80,4 +86,9 @@ export function useAccountEmail(): string {
   const c = useContext(Ctx)
   const s = c?.state
   return s && 'session' in s ? s.session.email : ''
+}
+
+/** The auth context, or null outside the provider (tests, previews). */
+export function useAuthOptional() {
+  return useContext(Ctx)
 }
