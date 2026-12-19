@@ -18,6 +18,7 @@ export function OpenCalculator({
   onResult,
   label = 'Open calculator',
   className = 'btn',
+  listen = true,
 }: {
   m: CalculatorModule
   runId?: string
@@ -26,11 +27,13 @@ export function OpenCalculator({
   onResult: (r: CalcSaved) => void
   label?: string
   className?: string
+  /** False when a parent collects the answer itself (the protocol builder does). */
+  listen?: boolean
 }) {
   const openTab = useOpenTab()
   const target = given ?? calcTarget(m.id, runId)
 
-  useEffect(() => onCalcAnswer(target, (a) => onResult(a as CalcSaved)), [target, onResult])
+  useEffect(() => (listen ? onCalcAnswer(target, (a) => onResult(a as CalcSaved)) : undefined), [listen, target, onResult])
 
   return (
     <button

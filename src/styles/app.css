@@ -1633,6 +1633,7 @@ details.section > summary::marker { color: var(--signal); }
    pans a linear plasmid or turns a circular one, and the bases appear on the
    track once there is room for them. */
 .pmap-box { border: var(--hair); margin-top: 8px; background: var(--paper); }
+.pmap-failed { padding: 24px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
 .pmap { width: 100%; height: auto; display: block; overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .pmap.zoomed .pmap-grab { cursor: grab; }
 .pmap.zoomed .pmap-grab:active { cursor: grabbing; }

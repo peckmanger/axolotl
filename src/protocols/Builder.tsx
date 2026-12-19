@@ -4,6 +4,7 @@ import { normaliseFolder, parseTags, versionRow, type ProtocolVersion } from '..
 import { errorText } from '../lib/useAction'
 import { useStorage } from '../storage/StorageProvider'
 import { ModuleEditor } from './ModuleEditor'
+import { calcTarget, onAnyCalcAnswer, takeCalcAnswer, type CalcAnswer } from '../calc/link'
 import { TypeMark } from './ModuleView'
 import { HashScopeProvider } from './HashInput'
 import { ProtocolTimeline, type TimelineEdit } from '../plan/Timeline'
@@ -36,8 +37,14 @@ export function Builder({ version, folders, onlyVersion, onDiscarded }: { versio
   const latest = useRef(draft)
   latest.current = draft
 
-  // A different version opened: start from it.
+  // A different version opened: start from it. Not on the first render: the
+  // draft already starts from `version`, and resetting it here would throw away
+  // anything collected while the builder mounted, such as a calculator's
+  // answer waiting for it (the V2.0.1 "calculator values never saved" bug).
+  const shownId = useRef(version.id)
   useEffect(() => {
+    if (shownId.current === version.id) return
+    shownId.current = version.id
     setDraft(version)
     setTagsText(version.tags.join(', '))
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -93,6 +100,9 @@ export function Builder({ version, folders, onlyVersion, onDiscarded }: { versio
   )
 
   const update = (next: ProtocolVersion) => {
+    // Known at once, not only after the next render: a save that runs before
+    // then (leaving the builder straight after a change) must save this.
+    latest.current = next
     setDraft(next)
     setSaveState('pending')
     clearTimeout(timer.current)
@@ -112,6 +122,29 @@ export function Builder({ version, folders, onlyVersion, onDiscarded }: { versio
     setOpen((s) => new Set(s).add(m.id))
   }
   const change = (m: Module) => setModules(mods().map((x) => (x.id === m.id ? m : x)))
+
+  // Calculator answers. "Use these numbers" in a calculator tab leaves the
+  // answer for this protocol; it is taken here for every calculator step,
+  // open card or not, and saved with the protocol like any other edit.
+  const takeAnswer = useRef<(target: string, a: CalcAnswer) => void>(() => undefined)
+  takeAnswer.current = (target, a) => {
+    if (latest.current.locked) return
+    const m = mods().find((x) => x.type === 'calculator' && calcTarget(x.id) === target)
+    if (!m || m.type !== 'calculator') return
+    change({ ...m, calc: a.calc, inputs: a.inputs, result: a })
+    setOpen((s) => new Set(s).add(m.id))
+  }
+  useEffect(() => {
+    for (const m of latest.current.modules) {
+      if (m.type !== 'calculator') continue
+      const a = takeCalcAnswer(calcTarget(m.id))
+      if (a) takeAnswer.current(calcTarget(m.id), a)
+    }
+    return onAnyCalcAnswer(
+      (target) => latest.current.modules.some((x) => x.type === 'calculator' && calcTarget(x.id) === target),
+      (target, a) => takeAnswer.current(target, a),
+    )
+  }, [version.id])
   const remove = (id: string) => setModules(mods().filter((x) => x.id !== id))
   const duplicate = (i: number) => {
     const c = cloneModule(mods()[i])

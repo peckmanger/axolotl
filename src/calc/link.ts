@@ -75,3 +75,30 @@ export function onCalcAnswer(target: string, fn: (a: CalcAnswer) => void): () =>
     return () => undefined
   }
 }
+
+/** Takes the answer waiting for one target, if there is one. */
+export function takeCalcAnswer(target: string): CalcAnswer | undefined {
+  const a = pending.get(target)
+  if (a) pending.delete(target)
+  return a
+}
+
+/**
+ * Listens for answers to any target `accept` says yes to. Used by the protocol
+ * builder, which collects the answer for every calculator in the protocol
+ * whether or not that step's card is open at the moment.
+ */
+export function onAnyCalcAnswer(accept: (target: string) => boolean, fn: (target: string, a: CalcAnswer) => void): () => void {
+  try {
+    const ch = new BroadcastChannel(CHANNEL)
+    ch.onmessage = (e: MessageEvent<{ target: string; answer: CalcAnswer }>) => {
+      if (e.data?.target && accept(e.data.target)) {
+        pending.delete(e.data.target)
+        fn(e.data.target, e.data.answer)
+      }
+    }
+    return () => ch.close()
+  } catch {
+    return () => undefined
+  }
+}

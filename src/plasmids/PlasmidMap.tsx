@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Component, Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { bpLabel, type Cut } from '../domain/enzymes'
 import { featureBp, isSiteKind, plasmidLength, spans, type Feature, type Plasmid } from '../domain/plasmids'
 import type { PrimerBar } from './SequenceView'
@@ -57,13 +57,50 @@ interface View {
 
 const clamp = (n: number, low: number, high: number) => Math.min(high, Math.max(low, n))
 
-export function PlasmidMap({ plasmid, features, cuts = [], primers = [], selected, onSelect, onCentre }: MapProps) {
+/**
+ * The map, with a guard round it: if drawing ever fails, the page stays up
+ * and says so, with a button that draws the map again from the whole-plasmid
+ * view, instead of the editor going blank and taking your work with it.
+ */
+export function PlasmidMap(props: MapProps) {
+  return (
+    <MapGuard>
+      <MapDrawing {...props} />
+    </MapGuard>
+  )
+}
+
+class MapGuard extends Component<{ children: ReactNode }, { failed: boolean; round: number }> {
+  state = { failed: false, round: 0 }
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+  componentDidCatch(error: unknown) {
+    console.error('Plasmid map failed to draw', error)
+  }
+  render() {
+    if (this.state.failed)
+      return (
+        <div className="pmap-box pmap-failed" role="alert">
+          <p>The map could not be drawn at this position. Nothing in the plasmid was changed.</p>
+          <button type="button" className="btn" onClick={() => this.setState((s) => ({ failed: false, round: s.round + 1 }))}>
+            Draw it again
+          </button>
+        </div>
+      )
+    return <Fragment key={this.state.round}>{this.props.children}</Fragment>
+  }
+}
+
+function MapDrawing({ plasmid, features, cuts = [], primers = [], selected, onSelect, onCentre }: MapProps) {
   const length = plasmidLength(plasmid)
   const label = plasmid.name || 'Plasmid'
   const circular = plasmid.circular
   const svg = useRef<SVGSVGElement>(null)
   const [view, setView] = useState<View>({ zoom: 1, centre: Math.max(1, Math.round(length / 2)) })
-  const drag = useRef<{ x: number; centre: number } | null>(null)
+  const drag = useRef<{ x: number; centre: number; moved?: boolean } | null>(null)
+  /** Set when a drag has just ended, so the click that follows it does not select a feature. */
+  const dragged = useRef(false)
 
   const maxZoom = Math.max(1, length / MIN_WINDOW)
   const zoom = clamp(view.zoom, 1, maxZoom)
@@ -89,6 +126,7 @@ export function PlasmidMap({ plasmid, features, cuts = [], primers = [], selecte
       // A trackpad pinch arrives as ctrl+wheel; a wheel is the same gesture,
       // slower. Either way one notch is a step of about 20 %.
       const step = Math.exp(-(e.deltaY * (e.ctrlKey ? 0.02 : 0.004)))
+      if (!Number.isFinite(e.deltaY) || !box.width) return
       setView((v) => {
         const was = clamp(v.zoom, 1, maxZoom)
         const next = clamp(was * step, 1, maxZoom)
@@ -97,7 +135,8 @@ export function PlasmidMap({ plasmid, features, cuts = [], primers = [], selecte
         const perBase = circular ? (2 * Math.PI * R0 * was) / Math.max(1, length) : (usable / Math.max(MIN_WINDOW, length / was))
         const under = v.centre + (x - W / 2) / perBase
         const perBaseNext = circular ? (2 * Math.PI * R0 * next) / Math.max(1, length) : usable / Math.max(MIN_WINDOW, length / next)
-        return { zoom: next, centre: under - (x - W / 2) / perBaseNext }
+        const centre = under - (x - W / 2) / perBaseNext
+        return Number.isFinite(centre) ? { zoom: next, centre } : { ...v, zoom: next }
       })
     }
     el.addEventListener('wheel', onWheel, { passive: false })
@@ -115,13 +154,20 @@ export function PlasmidMap({ plasmid, features, cuts = [], primers = [], selecte
       const box = el.getBoundingClientRect()
       const scale = W / box.width
       const moved = (clientX - drag.current.x) * scale
-      setView((v) => ({ ...v, centre: drag.current!.centre - moved / pxPerBase }))
+      if (Math.abs(moved) > 4) drag.current.moved = true
+      // Work the new centre out now, while the drag is still known. An updater
+      // that read drag.current later could run after the pointer was let go,
+      // find it empty and take the whole page down (V2.0.1).
+      const next = drag.current.centre - moved / pxPerBase
+      if (!Number.isFinite(next)) return
+      setView((v) => ({ ...v, centre: next }))
     },
     [pxPerBase],
   )
 
   useEffect(() => {
     const up = () => {
+      dragged.current = !!drag.current?.moved
       drag.current = null
     }
     const onMove = (e: PointerEvent) => drag.current && move(e.clientX)
@@ -189,12 +235,24 @@ export function PlasmidMap({ plasmid, features, cuts = [], primers = [], selecte
     centre,
     pxPerBase,
     selected,
-    onSelect,
+    onSelect: onSelect
+      ? (id: string) => {
+          // The end of a drag is not a click on whatever it ended over.
+          if (dragged.current) {
+            dragged.current = false
+            return
+          }
+          onSelect(id)
+        }
+      : undefined,
     label,
     showBases,
     onPointerDown: (e: React.PointerEvent) => {
       if (e.button !== 0) return
-      drag.current = { x: e.clientX, centre: view.centre }
+      // No text selection, no native image drag: the gesture belongs to the map.
+      e.preventDefault()
+      dragged.current = false
+      drag.current = { x: e.clientX, centre: Number.isFinite(view.centre) ? view.centre : centre }
     },
   }
 

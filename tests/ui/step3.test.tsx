@@ -4,7 +4,14 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { CalcListPage, CalcPage } from '../../src/calc/CalcPage'
 import { answerCalc, calcTarget, calcUrl } from '../../src/calc/link'
 import { newModule, type CalculatorModule } from '../../src/domain/modules'
-import { ModuleEditor } from '../../src/protocols/ModuleEditor'
+import { newProtocol } from '../../src/domain/protocols'
+import { Builder } from '../../src/protocols/Builder'
+import { LocalCache } from '../../src/storage/cache'
+import { FolderStore } from '../../src/storage/folder/folderStore'
+import { Storage } from '../../src/storage/storage'
+import { StorageProvider } from '../../src/storage/StorageProvider'
+import { MemoryRemote } from '../../src/storage/sync/memoryRemote'
+import { memoryHandleStore } from '../fakes/fakeFs'
 
 // The calculator screens, and how a protocol step gets its numbers.
 
@@ -77,15 +84,17 @@ describe('opened from a protocol step', () => {
     ch.close()
   })
 
-  it('the builder shows the result and keeps the inputs', async () => {
-    const m = { ...(newModule('calculator', 'mod-2') as CalculatorModule), calc: 'agarose' as const }
-    let latest: CalculatorModule = m
-    const { rerender } = render(
-      <MemoryRouter>
-        <ModuleEditor m={m} onChange={(x) => (latest = x as CalculatorModule)} />
-      </MemoryRouter>,
-    )
-    expect(screen.getByText(/no numbers worked out yet/)).toBeInTheDocument()
+  it('the builder shows the result, keeps the inputs and saves them with the protocol', async () => {
+    // V2.0.1: the answer reached the step, then the builder reset itself to
+    // the protocol as it was loaded, and the numbers never got saved. Here
+    // the answer is already waiting when the builder opens, as it is after
+    // the calculator tab closes, and the protocol has more than three steps,
+    // so the calculator's card starts closed.
+    const storage = new Storage(await LocalCache.open(`ui-step3-${Math.random()}`), new FolderStore(memoryHandleStore(), { supported: false, picker: async () => { throw new Error('no folder') } }), new MemoryRemote())
+    const v = newProtocol('Gel', null)
+    const calc = { ...(newModule('calculator', 'mod-2') as CalculatorModule), calc: 'agarose' as const }
+    v.modules = [newModule('text', 't1'), newModule('text', 't2'), newModule('text', 't3'), calc]
+    const saved = vi.spyOn(storage, 'save').mockResolvedValue(undefined as never)
 
     answerCalc(calcTarget('mod-2'), {
       calc: 'agarose',
@@ -94,15 +103,18 @@ describe('opened from a protocol step', () => {
       rows: [{ label: 'Agarose', value: '1 g' }],
       savedAt: '2026-11-29T18:00:00Z',
     })
-    await waitFor(() => expect(latest.result?.summary).toBe('1 g agarose in 50 ml 1× TAE'))
-    expect(latest.inputs).toEqual({ percent: '2', volume: '50' })
-
-    rerender(
-      <MemoryRouter>
-        <ModuleEditor m={latest} onChange={() => undefined} />
-      </MemoryRouter>,
+    render(
+      <StorageProvider storage={storage}>
+        <MemoryRouter>
+          <Builder version={v} folders={[]} onlyVersion />
+        </MemoryRouter>
+      </StorageProvider>,
     )
-    expect(screen.getByText('1 g agarose in 50 ml 1× TAE')).toBeInTheDocument()
-    expect(screen.getByText('1 g')).toBeInTheDocument()
+    expect((await screen.findAllByText('1 g agarose in 50 ml 1× TAE')).length).toBeGreaterThan(0)
+    await waitFor(() => expect(saved).toHaveBeenCalled(), { timeout: 2000 })
+    const row = saved.mock.calls.at(-1)![1] as unknown as { modules: CalculatorModule[] }
+    const kept = row.modules.find((m) => m.id === 'mod-2')!
+    expect(kept.result?.summary).toBe('1 g agarose in 50 ml 1× TAE')
+    expect(kept.inputs).toEqual({ percent: '2', volume: '50' })
   })
 })

@@ -57,8 +57,7 @@ export function createSupabasePush(supabase: SupabaseClient): PushApi {
       return key
     },
     async saveDevice(d) {
-      const { error } = await supabase.from('devices').upsert(d, { onConflict: 'id' })
-      if (error) throw new Error(error.message)
+      await saveById(supabase, 'devices', d)
     },
     async test(deviceId) {
       const { data, error } = await supabase.functions.invoke<{ ok: boolean; error?: string }>('push/test', { body: { deviceId } })
@@ -76,8 +75,33 @@ export function createSupabasePush(supabase: SupabaseClient): PushApi {
     },
     async saveJobs(jobs) {
       if (!jobs.length) return
-      const { error } = await supabase.from('push_jobs').upsert(jobs, { onConflict: 'id' })
-      if (error) throw new Error(error.message)
+      for (const job of jobs) await saveById(supabase, 'push_jobs', job)
     },
   }
+}
+
+/**
+ * Saves one row by id without an upsert. An upsert through the API becomes
+ * `insert … on conflict (id) do update set id = excluded.id, …`, and Postgres
+ * wants the right to *update* every column in that list, id included. The
+ * devices and push_jobs tables only let you update the columns that may
+ * change, so the upsert was refused with "permission denied for table
+ * devices" (V2.0.1, seen on the iPhone when turning notifications on).
+ * Updating first and inserting only when nothing was there needs no extra
+ * rights and no change to the database.
+ */
+export async function saveById<T extends { id: string }>(supabase: SupabaseClient, table: 'devices' | 'push_jobs', row: T): Promise<void> {
+  const { id, ...rest } = row as { id: string } & Record<string, unknown>
+  const updated = await supabase.from(table).update(rest).eq('id', id).select('id')
+  if (updated.error) throw new Error(updated.error.message)
+  if (updated.data?.length) return
+  const inserted = await supabase.from(table).insert(row)
+  if (!inserted.error) return
+  // Written by another tab in between: it is there now, so update it.
+  if (inserted.error.code === '23505') {
+    const again = await supabase.from(table).update(rest).eq('id', id)
+    if (again.error) throw new Error(again.error.message)
+    return
+  }
+  throw new Error(inserted.error.message)
 }
