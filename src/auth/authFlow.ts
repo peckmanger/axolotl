@@ -11,6 +11,9 @@ import { AuthError, type AuthBackend, type AuthSession, type TotpEnrolment } fro
 //                   │                                      ▲
 //                   └──────▶ challenge_mfa ──code──────────┘
 //
+// A password reset link signs in at aal1 too. After the authenticator code
+// the state is set_password until a new password is chosen (V2.6.1).
+//
 // A signed-in user without a verified TOTP factor must enrol one before
 // anything else. A user with one must enter a code (or spend a recovery
 // code, which removes the lost factor and sends them back to enrolment).
@@ -19,9 +22,19 @@ export type AuthState =
   | { status: 'signed_out' }
   | { status: 'enrol_mfa'; session: AuthSession }
   | { status: 'challenge_mfa'; session: AuthSession; factorId: string }
+  | { status: 'set_password'; session: AuthSession }
   | { status: 'ready'; session: AuthSession }
 
 export const MIN_PASSWORD_LENGTH = 12
+
+const RESET_KEY = 'axolotl:reset-link'
+const tabStore = () => {
+  try {
+    return typeof sessionStorage === 'undefined' ? null : sessionStorage
+  } catch {
+    return null
+  }
+}
 
 export function passwordProblem(password: string): string | null {
   if (password.length < MIN_PASSWORD_LENGTH) return `Use at least ${MIN_PASSWORD_LENGTH} characters.`
@@ -36,30 +49,33 @@ export function normaliseTotpCode(input: string): string {
 export class AuthFlow {
   constructor(private backend: AuthBackend) {}
 
-  /**
-   * A new password chosen with an emailed reset code. It is set only once
-   * two-factor has been passed as well, so the code alone never changes it.
-   */
-  private pendingPassword: string | null = null
-  /** What happened to it, for the app to say once. */
+  /** What happened to a password reset, for the app to say once. */
   private passwordNotice: { ok: boolean; text: string } | null = null
+  /** Why a reset link did not work, for the sign-in screen to say once. */
+  private linkProblem: string | null = null
+
+  /**
+   * Opened from a reset link and no new password chosen yet. Kept for the
+   * tab, so a reload during the authenticator step does not lose it.
+   */
+  private get resetting() {
+    return tabStore()?.getItem(RESET_KEY) === '1'
+  }
+  private set resetting(on: boolean) {
+    if (on) tabStore()?.setItem(RESET_KEY, '1')
+    else tabStore()?.removeItem(RESET_KEY)
+  }
 
   async state(): Promise<AuthState> {
+    const link = this.backend.takeResetLink()
+    if (link?.ok) this.resetting = true
+    else if (link) this.linkProblem = link.message
     const session = await this.backend.getSession()
     if (!session) return { status: 'signed_out' }
     const verified = (await this.backend.listTotpFactors()).filter((f) => f.status === 'verified')
     if (verified.length === 0) return { status: 'enrol_mfa', session }
     if (session.aal !== 'aal2') return { status: 'challenge_mfa', session, factorId: verified[0].id }
-    if (this.pendingPassword) {
-      const pw = this.pendingPassword
-      this.pendingPassword = null
-      try {
-        await this.backend.updatePassword(pw)
-        this.passwordNotice = { ok: true, text: 'Your new password is set. Use it next time you sign in.' }
-      } catch (e) {
-        this.passwordNotice = { ok: false, text: `Your new password was not saved (${e instanceof Error ? e.message : String(e)}). Set it in Settings → Security.` }
-      }
-    }
+    if (this.resetting) return { status: 'set_password', session }
     return { status: 'ready', session }
   }
 
@@ -70,21 +86,33 @@ export class AuthFlow {
     return n
   }
 
-  /** Forgot password, step 1: a code to the address (sent whether or not it has an account). */
+  /** Why the reset link did not work, once. */
+  takeLinkProblem() {
+    const p = this.linkProblem
+    this.linkProblem = null
+    return p
+  }
+
+  /** Forgot password: a link to the address (the same answer whether or not it has an account). */
   async requestPasswordReset(email: string) {
     const e = email.trim().toLowerCase()
     if (!/^\S+@\S+\.\S+$/.test(e)) throw new AuthError('unknown', 'Enter the email address you sign in with.')
-    await this.backend.sendPasswordResetCode(e)
+    await this.backend.sendPasswordResetLink(e)
   }
 
-  /** Forgot password, step 2: the code and the new password. Two-factor follows, then the password is set. */
-  async resetPassword(email: string, code: string, password: string): Promise<AuthState> {
+  /** After the reset link and the authenticator code: the new password. */
+  async setNewPassword(password: string): Promise<AuthState> {
     const problem = passwordProblem(password)
     if (problem) throw new AuthError('weak_password', problem)
-    const digits = normaliseTotpCode(code)
-    if (digits.length < 6) throw new AuthError('invalid_code', 'Enter the code from the email.')
-    await this.backend.verifyPasswordResetCode(email.trim().toLowerCase(), digits)
-    this.pendingPassword = password
+    await this.backend.updatePassword(password)
+    this.resetting = false
+    this.passwordNotice = { ok: true, text: 'Your new password is set. Use it next time you sign in.' }
+    return this.state()
+  }
+
+  /** Keeps the old password and goes on into the app. */
+  async keepOldPassword(): Promise<AuthState> {
+    this.resetting = false
     return this.state()
   }
 
@@ -114,6 +142,7 @@ export class AuthFlow {
 
   async signOut() {
     forgetSignIn()
+    this.resetting = false
     await this.backend.signOut()
   }
 

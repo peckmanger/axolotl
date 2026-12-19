@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './auth/AuthProvider'
-import { ChallengeScreen, EnrolScreen, RecoveryCodesScreen, SignInScreen } from './auth/AuthScreens'
+import { ChallengeScreen, SetPasswordScreen, EnrolScreen, RecoveryCodesScreen, SignInScreen } from './auth/AuthScreens'
 import { config } from './lib/config'
 import { createServices, type Services } from './lib/services'
 import { AppShell } from './shell/AppShell'
@@ -97,6 +97,8 @@ export function Gate({ services }: { services: Services }) {
       return <EnrolScreen />
     case 'challenge_mfa':
       return <ChallengeScreen factorId={state.factorId} />
+    case 'set_password':
+      return <SetPasswordScreen email={state.session.email} />
     case 'ready':
       return (
         <>

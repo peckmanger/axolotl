@@ -12,9 +12,11 @@ interface AuthCtx {
   /** Fresh recovery codes waiting to be shown once. Shown before anything else. */
   recoveryCodes: string[] | null
   setRecoveryCodes(codes: string[] | null): void
-  /** What became of a password set with a reset code, shown once. */
+  /** What became of a password reset, shown once. */
   passwordNotice: { ok: boolean; text: string } | null
   clearPasswordNotice(): void
+  /** Why a reset link did not work, for the sign-in screen. */
+  linkProblem: string | null
   /** Runs a multi-step auth action without the screen switching halfway through. */
   hold<T>(fn: () => Promise<T>): Promise<T>
 }
@@ -26,6 +28,7 @@ export function AuthProvider({ backend, children }: { backend: AuthBackend; chil
   const [state, setState] = useState<AuthState | null>(null)
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null)
   const [passwordNotice, setPasswordNotice] = useState<{ ok: boolean; text: string } | null>(null)
+  const [linkProblem, setLinkProblem] = useState<string | null>(null)
 
   const held = useRef(0)
 
@@ -37,6 +40,9 @@ export function AuthProvider({ backend, children }: { backend: AuthBackend; chil
       setState(next)
       const n = flow.takePasswordNotice()
       if (n) setPasswordNotice(n)
+      const p = flow.takeLinkProblem()
+      if (p) setLinkProblem(p)
+      if (next.status !== 'signed_out') setLinkProblem(null)
     } catch (e) {
       // No connection (e.g. the app opened at the bench, offline, with an
       // expired access token): stay signed in on this device and work from
@@ -72,7 +78,7 @@ export function AuthProvider({ backend, children }: { backend: AuthBackend; chil
     return backend.onChange(() => void refresh())
   }, [backend, refresh])
 
-  return <Ctx.Provider value={{ state, flow, backend, refresh, recoveryCodes, setRecoveryCodes, hold, passwordNotice, clearPasswordNotice: () => setPasswordNotice(null) }}>{children}</Ctx.Provider>
+  return <Ctx.Provider value={{ state, flow, backend, refresh, recoveryCodes, setRecoveryCodes, hold, passwordNotice, clearPasswordNotice: () => setPasswordNotice(null), linkProblem }}>{children}</Ctx.Provider>
 }
 
 export function useAuth() {

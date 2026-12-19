@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import type { AuthBackend } from '../auth/backend'
 import { MemoryAuthBackend } from '../auth/memoryBackend'
-import { createSupabaseAuthBackend } from '../auth/supabaseBackend'
+import { createSupabaseAuthBackend, readResetLink } from '../auth/supabaseBackend'
 import { LocalCache } from '../storage/cache'
 import { FolderStore } from '../storage/folder/folderStore'
 import { browserPicker, folderAccessSupported, type DirHandleLike, type DirectoryPicker } from '../storage/folder/fsTypes'
@@ -39,10 +39,11 @@ export function createServices(cfg: Exclude<typeof config, { ok: false }> = conf
     })
     remote = new MemoryRemote()
   } else {
+    const resetLink = readResetLink()
     const supabase = createClient(cfg.supabase.url, cfg.supabase.key, {
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
     })
-    auth = createSupabaseAuthBackend(supabase)
+    auth = createSupabaseAuthBackend(supabase, resetLink)
     remote = createSupabaseRemote(supabase)
     push = createSupabasePush(supabase)
   }
