@@ -258,7 +258,9 @@ export function TimelineView({
           <div className="tl-track">
             {ticks.map((t) => (
               <span key={t} className="tl-tick num" style={{ left: pct(t) }}>
-                {clock(t)}
+                {/* On the phone the hours read 09, not 09:00, so they do not run into each other. */}
+                <span className="tl-tick-long">{clock(t)}</span>
+                <span className="tl-tick-short">{clock(t).slice(0, 2)}</span>
               </span>
             ))}
           </div>

@@ -17,6 +17,7 @@ import { Renumber } from '../projects/Renumber'
 import { CultureReminders } from '../cultures/CultureReminders'
 import { ScrollTop } from './ScrollTop'
 import { NavIcon, type IconName } from './NavIcons'
+import { createPortal } from 'react-dom'
 import { desktopEntries, phoneEntries, useNavPrefs } from './navPrefs'
 import { WorkingHoursSync } from '../lib/workingHoursStore'
 
@@ -174,18 +175,24 @@ function SideMore({ items }: { items: typeof NAV }) {
   return (
     <div className="side-more" onMouseEnter={show} onMouseLeave={hide}>
       <button ref={btn} type="button" className={`side-more-btn${here ? ' here' : ''}${open ? ' open' : ''}`} aria-expanded={open} aria-haspopup="menu" onClick={() => (open ? setOpen(false) : show())}>
-        <span>More</span>
+        <NavIcon name="more" />
+        <span className="grow">More</span>
         <span aria-hidden="true">›</span>
       </button>
-      {open && (
-        <div className="side-more-panel" role="menu" aria-label="More places" style={{ top }}>
+      {open &&
+        // Drawn at the top of the page, not inside the sidebar: inside it, the
+        // page's own sticky parts (tabs, calendar days, hour labels) were
+        // painted over the menu and showed through it.
+        createPortal(
+        <div className="side-more-panel" role="menu" aria-label="More places" style={{ top }} onMouseEnter={show} onMouseLeave={hide}>
           {items.map((n) => (
             <NavLink key={n.to} role="menuitem" to={n.to} end={n.to === '/'} onClick={() => setOpen(false)}>
               <NavIcon name={n.icon} />
               {n.label}
             </NavLink>
           ))}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   )
@@ -215,15 +222,17 @@ export function AppShell() {
         </div>
         <nav className="nav">
           {nav.map((n) => (
-            <NavLink key={n.to} to={n.to} end={n.to === '/'}>
-              {n.label}
+            <NavLink key={n.to} to={n.to} end={n.to === '/'} className="nav-place">
+              <NavIcon name={n.icon} />
+              <span className="grow">{n.label}</span>
             </NavLink>
           ))}
           <SideMore items={navMore} />
           <Pinned />
           <div className="navlbl">This device</div>
-          <NavLink to="/settings">
-            Settings
+          <NavLink to="/settings" className="nav-place">
+            <NavIcon name="settings" />
+            <span className="grow">Settings</span>
             {storage.role === 'master' && folder.state !== 'ready' && <em>!</em>}
           </NavLink>
         </nav>

@@ -562,7 +562,7 @@ export function PlasmidPage() {
                 className="btn"
                 disabled={busy}
                 onClick={() => {
-                  if (confirm(`Archive “${plasmid.name}”? It leaves the repository and waits in Settings → Repositories until you restore it or delete it for good.`))
+                  if (confirm(`Archive “${plasmid.name}”? It leaves the repository and waits in Settings → Archive until you restore it or delete it for good.`))
                     void archive()
                 }}
               >

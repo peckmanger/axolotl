@@ -81,9 +81,9 @@ describe('settings', () => {
       'Protocol editor',
       'Restriction enzymes',
       'Security',
-      'Repositories',
+      'Archive',
     ])
-    await user.click(within(nav).getByRole('link', { name: 'Repositories' }))
+    await user.click(within(nav).getByRole('link', { name: 'Archive' }))
     expect(await screen.findByRole('heading', { name: 'Protocol archive' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Plasmid and primer archive' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Purge a project' })).toBeInTheDocument()
@@ -107,7 +107,7 @@ describe('the protocol archive', () => {
     await waitFor(async () => expect(toVersion((await storage.cache.get('protocol_versions', v.id))!.data).archived_at).toBeTruthy())
     view.unmount()
 
-    app(storage, '/settings/repositories')
+    app(storage, '/settings/archive')
     const archive = (await screen.findByRole('heading', { name: 'Protocol archive' })).closest('section')!
     await user.click(await within(archive).findByRole('button', { name: 'Restore' }))
     await waitFor(async () => expect(toVersion((await storage.cache.get('protocol_versions', v.id))!.data).archived_at).toBeNull())
@@ -134,7 +134,7 @@ describe('purging a project', () => {
     await storage.save('runs', run as unknown as Row)
 
     const user = userEvent.setup()
-    app(storage, '/settings/repositories')
+    app(storage, '/settings/archive')
     await screen.findByRole('option', { name: /Knock-outs/ })
     await user.selectOptions(screen.getByLabelText('Project'), project.id)
     expect(screen.getByText(/1 experiment \(all of them/)).toBeInTheDocument()

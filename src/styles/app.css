@@ -305,8 +305,12 @@ input.input[type='date'], input.input[type='time'], input.input[type='datetime-l
 }
 .side-more-btn:hover, .side-more-btn.open { background: var(--wash); }
 .side-more-btn.here { font-weight: 800; box-shadow: inset 3px 0 0 var(--signal); }
+/* The desktop sidebar shows the same icons as the More menu and the phone bar. */
+.nav a.nav-place, .side-more-btn { justify-content: flex-start; align-items: center; gap: 10px; }
+.nav a.nav-place svg, .side-more-btn svg { width: 18px; height: 18px; flex: none; }
+.nav a.nav-place .grow, .side-more-btn .grow { flex: 1; min-width: 0; }
 .side-more-panel {
-  position: fixed; left: calc(var(--side) - 1px); z-index: 60; min-width: 220px; padding: 4px 0;
+  position: fixed; left: calc(var(--side) - 1px); z-index: 200; min-width: 220px; padding: 4px 0;
   background: var(--paper); box-shadow: inset 0 0 0 2px var(--ink), 6px 6px 0 var(--ink);
   display: flex; flex-direction: column;
 }
@@ -654,7 +658,11 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 
 .calc { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 28px; align-items: start; }
 .calc-form { display: flex; flex-direction: column; gap: 14px; }
-.calc-out { position: sticky; top: calc(var(--chrome-h, 0px) + 12px); display: flex; flex-direction: column; gap: 14px; }
+.calc-out { display: flex; flex-direction: column; gap: 14px; align-self: stretch; }
+/* The answer stays beside the inputs as you scroll; the tables follow below it. */
+.calc-sum { position: sticky; top: calc(var(--chrome-h, 0px) + 12px); z-index: 2; display: flex; flex-direction: column; gap: 10px; background: var(--paper); padding-bottom: 4px; }
+.calc-detail { display: flex; flex-direction: column; gap: 12px; }
+.calc-detail:empty { display: none; }
 .calc-result { border: var(--rule); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
 .calc-summary { font-family: var(--f-display); font-weight: 900; font-size: clamp(18px, 2.4vw, 24px); line-height: 1.15; letter-spacing: -.02em; margin: 0; }
 .calc-result .kv, .calc-saved .kv { grid-template-columns: minmax(0, 1fr) auto; }
@@ -705,6 +713,7 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
   .calc-grid { grid-template-columns: minmax(0, 1fr); }
   .calc { grid-template-columns: minmax(0, 1fr); }
   .calc-out { position: static; }
+  .calc-sum { position: static; }
   .list-row { flex-wrap: wrap; }
   .list-cell { min-width: 90px; }
   .grid2, .grid3, .meta-grid { grid-template-columns: minmax(0, 1fr); }
@@ -1273,11 +1282,16 @@ details.section > summary::marker { color: var(--signal); }
 .calc-zone.out { border-bottom-color: var(--signal); color: var(--signal); }
 .calc-zone.out .calc-zone-mark, .calc-peek .calc-zone-mark { background: var(--signal); color: var(--on-signal); border-color: var(--signal); font-weight: 900; }
 .calc-form .input::placeholder { color: var(--grey); font-weight: 500; font-style: italic; }
-.calc-result { background: var(--tint-signal); border-top: 6px solid var(--signal); }
-.calc-result .tbl td { background: var(--paper); }
+.calc-result { background: var(--wash); border-top: 4px solid var(--ink); }
+/* A field that has to be filled in: a small dot by its name, nothing louder. */
+.need-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--ink); margin-left: 6px; vertical-align: middle; position: relative; top: -1px; }
+.calc-needed { display: flex; align-items: center; gap: 6px; margin: 0; }
+.calc-needed .need-dot { margin-left: 0; }
+.calc-form .input:focus { box-shadow: inset 0 -3px 0 var(--ink); }
+.calc-result .tbl td, .calc-detail .tbl td { background: var(--paper); }
 .calc-result .tbl th { background: var(--wash); }
 .calc-saved { border-left: 4px solid var(--signal); padding-left: 12px; }
-.tbl td.span { vertical-align: middle; text-align: center; font-weight: 900; font-size: 16px; color: var(--signal); background: var(--tint-signal) !important; }
+.tbl td.span { vertical-align: middle; text-align: center; font-weight: 900; font-size: 16px; color: var(--ink); background: var(--wash) !important; }
 .calc-peek { display: none; }
 @media (max-width: 899px) {
   .calc-peek {
@@ -1377,7 +1391,10 @@ details.section > summary::marker { color: var(--signal); }
 .hg-task { display: flex; gap: 6px; align-items: flex-start; font-size: 12px; color: var(--soft); padding: 1px 4px; text-transform: none; letter-spacing: 0; font-weight: 500; }
 .hg-task input { margin: 2px 0 0; accent-color: var(--signal); }
 .hg-task.done span { text-decoration: line-through; color: var(--grey); }
-.hg-scroll { overflow-y: auto; max-height: min(68vh, 760px); position: relative; }
+.hg-scroll { position: relative; }
+.hg-head { position: sticky; top: 0; z-index: 4; background: var(--paper); }
+.hg-night { border: 0; border-bottom: var(--hair); background: var(--wash); font: inherit; font-size: 12px; font-weight: 700; color: var(--soft); padding: 6px 10px; text-align: left; cursor: pointer; }
+.hg-night:hover { color: var(--ink); }
 .hg-body { position: relative; }
 .hg-gutter { position: relative; }
 .hg-head .hg-gutter { border: 0; }
@@ -1546,18 +1563,21 @@ details.section > summary::marker { color: var(--signal); }
 .step-est { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; font-size: 12px; }
 .step-est .input.sm { width: 96px; min-height: 28px; padding: 3px 8px; font-size: 12.5px; }
 
+/* The protocol timeline's hour labels: 09:00 on the Mac, 09 on the phone. */
+.tl-tick-short { display: none; }
 @media (max-width: 860px) {
+  .tl-tick-long { display: none; }
+  .tl-tick-short { display: inline; }
   .hg { --gut: 40px; }
-  .hg-scroll { max-height: 62vh; }
-  /* Week on a phone: one scroller for both directions, so the day row and the
-     hour grid move together; the day row sticks to the top, the hours to the left. */
-  .hg:not(.one) { display: block; overflow: auto; max-height: 62vh; overscroll-behavior: contain; }
+  /* Week on a phone: the page scrolls down, the week scrolls sideways, and
+     the hours stay at the left. */
+  .hg:not(.one) { display: block; overflow-x: auto; overflow-y: hidden; }
   .hg:not(.one) .hg-head, .hg:not(.one) .hg-body {
     grid-template-columns: var(--gut) repeat(var(--cols), minmax(64px, 1fr));
     width: max(100%, calc(var(--gut) + var(--cols) * 64px));
   }
   .hg:not(.one) .hg-scroll { overflow: visible; max-height: none; }
-  .hg:not(.one) .hg-head { position: sticky; top: 0; z-index: 4; background: var(--paper); }
+  .hg:not(.one) .hg-head { position: static; }
   .hg:not(.one) .hg-gutter { position: sticky; left: 0; z-index: 3; background: var(--paper); box-shadow: inset -1px 0 0 var(--checks); }
   .hg-hint { display: none; }
   .cal-mcell { min-height: 64px; padding: 2px; }
@@ -1633,6 +1653,7 @@ details.section > summary::marker { color: var(--signal); }
    pans a linear plasmid or turns a circular one, and the bases appear on the
    track once there is room for them. */
 .pmap-box { border: var(--hair); margin-top: 8px; background: var(--paper); }
+.pmap-failed { padding: 24px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
 .pmap { width: 100%; height: auto; display: block; overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .pmap.zoomed .pmap-grab { cursor: grab; }
 .pmap.zoomed .pmap-grab:active { cursor: grabbing; }

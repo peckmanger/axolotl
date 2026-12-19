@@ -129,7 +129,7 @@ export function ProtocolsPage() {
         )}
         {archived > 0 && (
           <p className="hint">
-            {archived} protocol{archived === 1 ? ' is' : 's are'} in the archive: <Link to="/settings/repositories">Settings → Repositories</Link>.
+            {archived} protocol{archived === 1 ? ' is' : 's are'} in the archive: <Link to="/settings/archive">Settings → Archive</Link>.
           </p>
         )}
       </div>
@@ -208,7 +208,7 @@ export function ProtocolPage() {
   // restored or deleted for good from there.
   const archive = (when: string | null) =>
     run(async () => {
-      if (when && !confirm(`Move “${t.latest.name}” to the archive? It leaves the library and the protocol pickers, and waits in Settings → Repositories until you restore it or delete it for good. Experiments and runs that use it are not affected.`)) return
+      if (when && !confirm(`Move “${t.latest.name}” to the archive? It leaves the library and the protocol pickers, and waits in Settings → Archive until you restore it or delete it for good. Experiments and runs that use it are not affected.`)) return
       for (const v of archiveTemplate(t, when)) await storage.save('protocol_versions', versionRow(v))
       if (when) navigate('/protocols')
     })

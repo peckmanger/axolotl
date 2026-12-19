@@ -19,6 +19,7 @@ export function CalcForm({ def, initial, onResult, children }: { def: CalcDef; i
   const result = useMemo(() => def.compute(values), [def, values, settings])
   const set = (key: string, value: string) => setValues((v) => ({ ...v, [key]: value }))
   const shown = def.fields.filter((f) => !f.showIf || f.showIf(values))
+  const needed = useMemo(() => requiredFields(def, values), [def, values])
   void onResult
 
   // On the phone the result is below the inputs; a bar along the bottom
@@ -40,15 +41,25 @@ export function CalcForm({ def, initial, onResult, children }: { def: CalcDef; i
           <span className="calc-zone-mark">✎</span> Your inputs
         </div>
         {shown.map((f) => (
-          <FieldInput key={f.key} f={f} values={values} set={set} setList={(rows) => setValues((v) => ({ ...v, [f.key]: rows }))} />
+          <FieldInput key={f.key} f={f} values={values} set={set} needed={needed.has(f.key)} setList={(rows) => setValues((v) => ({ ...v, [f.key]: rows }))} />
         ))}
+        {needed.size > 0 && (
+          <p className="hint calc-needed">
+            <span className="need-dot" aria-hidden="true" /> must be filled in
+          </p>
+        )}
       </section>
       <section className="calc-out" aria-label="Result" ref={out}>
         <div className="calc-zone out" aria-hidden="true">
           <span className="calc-zone-mark">=</span> Result · worked out for you
         </div>
-        <ResultView def={def} result={result} />
-        {children?.(result, values)}
+        {/* The headline numbers stay in view beside the inputs while you
+            scroll; the tables and notes follow under them. */}
+        <div className="calc-sum">
+          <SummaryView result={result} />
+          {children?.(result, values)}
+        </div>
+        <ResultView def={def} result={result} details />
       </section>
       {!outSeen && (
         <button type="button" className="calc-peek" onClick={() => out.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
@@ -61,25 +72,85 @@ export function CalcForm({ def, initial, onResult, children }: { def: CalcDef; i
   )
 }
 
-export function ResultView({ def, result }: { def: CalcDef; result: CalcResult }) {
+/**
+ * The fields that have to be filled in for this calculator to give an answer,
+ * found by asking the calculator itself: with every other field filled, does
+ * leaving this one empty stop it? So the dots never drift from the maths.
+ */
+export function requiredFields(def: CalcDef, values: Values): Set<string> {
+  const plain = def.fields.filter((f): f is NumberField | Extract<Field, { kind: 'text' }> => (f.kind === 'number' || f.kind === 'text') && (!f.showIf || f.showIf(values)))
+  const filled: Values = { ...values }
+  for (const f of plain) if (String(filled[f.key] ?? '').trim() === '') filled[f.key] = f.kind === 'number' ? '1' : 'x'
+  const out = new Set<string>()
+  let base: CalcResult
+  try {
+    base = def.compute(filled)
+  } catch {
+    return out
+  }
+  if (base.error) return out
+  for (const f of plain) {
+    try {
+      if (def.compute({ ...filled, [f.key]: '' }).error) out.add(f.key)
+    } catch {
+      out.add(f.key)
+    }
+  }
+  return out
+}
+
+/** The answer in one line and its headline numbers. */
+function SummaryView({ result }: { result: CalcResult }) {
   if (result.error)
     return (
+      <div className="calc-result">
+        <p className="notice" role="status">{result.error}</p>
+      </div>
+    )
+  const strong = result.rows.filter((r) => r.strong)
+  return (
+    <div className="calc-result">
+      <p className="calc-summary" role="status">{result.summary}</p>
+      {strong.length > 0 && (
+        <dl className="kv">
+          {strong.map((r) => (
+            <div key={r.label} className="kv-row">
+              <dt className={caseOf(r.label)}>{r.label}</dt>
+              <dd className="num strong big">{r.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </div>
+  )
+}
+
+export function ResultView({ def, result, details = false }: { def: CalcDef; result: CalcResult; details?: boolean }) {
+  if (result.error)
+    return details ? (
+      result.table ? (
+        <div className="calc-detail">
+          <ResultTable table={result.table} />
+        </div>
+      ) : null
+    ) : (
       <div className="calc-result">
         <p className="notice" role="status">{result.error}</p>
         {result.table && <ResultTable table={result.table} />}
       </div>
     )
+  const rows = details ? result.rows.filter((r) => !r.strong) : result.rows
   return (
-    <div className="calc-result">
-      <p className="calc-summary" role="status">{result.summary}</p>
-      <dl className="kv">
-        {result.rows.map((r) => (
+    <div className={details ? 'calc-detail' : 'calc-result'}>
+      {!details && <p className="calc-summary" role="status">{result.summary}</p>}
+      {rows.length > 0 && <dl className="kv">
+        {rows.map((r) => (
           <div key={r.label} className="kv-row">
             <dt className={caseOf(r.label)}>{r.label}</dt>
             <dd className={r.strong ? 'num strong big' : ''}>{r.value}</dd>
           </div>
         ))}
-      </dl>
+      </dl>}
       {[...(result.table ? [result.table] : []), ...(result.tables ?? [])].map((t, i) => (
         <ResultTable table={t} key={t.title ?? i} />
       ))}
@@ -145,7 +216,17 @@ export function ResultTable({ table }: { table: NonNullable<CalcResult['table']>
   )
 }
 
-function FieldInput({ f, values, set, setList }: { f: Field; values: Values; set: (k: string, v: string) => void; setList: (rows: Record<string, string>[]) => void }) {
+/** A field's name, with the small dot when it has to be filled in. */
+function Name({ f, htmlFor, needed }: { f: Field; htmlFor?: string; needed?: boolean }) {
+  return (
+    <label htmlFor={htmlFor} className={caseOf(f.label)}>
+      {f.label}
+      {needed && <span className="need-dot" title="Must be filled in" aria-label="(must be filled in)" />}
+    </label>
+  )
+}
+
+function FieldInput({ f, values, set, setList, needed }: { f: Field; values: Values; set: (k: string, v: string) => void; setList: (rows: Record<string, string>[]) => void; needed?: boolean }) {
   const id = `f-${f.key}`
   if (f.kind === 'select')
     return (
@@ -161,20 +242,20 @@ function FieldInput({ f, values, set, setList }: { f: Field; values: Values; set
         {f.hint && <p className="hint">{f.hint}</p>}
       </div>
     )
-  if (f.kind === 'text' && f.lookup === 'mw') return <MwLookup f={f} values={values} set={set} />
+  if (f.kind === 'text' && f.lookup === 'mw') return <MwLookup f={f} values={values} set={set} needed={needed} />
   if (f.kind === 'text')
     return (
       <div className="field">
-        <label htmlFor={id} className={caseOf(f.label)}>{f.label}</label>
+        <Name f={f} htmlFor={id} needed={needed} />
         <input id={id} className="input" value={String(values[f.key] ?? '')} onChange={(e) => set(f.key, e.target.value)} />
       </div>
     )
   if (f.kind === 'list') return <ListInput f={f} rows={Array.isArray(values[f.key]) ? (values[f.key] as Record<string, string>[]) : []} setRows={setList} />
-  return <NumberInput f={f} values={values} set={set} />
+  return <NumberInput f={f} values={values} set={set} needed={needed} />
 }
 
 /** A compound name that finds its molar mass: your reagents first, then the built-in library. */
-function MwLookup({ f, values, set }: { f: Extract<Field, { kind: 'text' }>; values: Values; set: (k: string, v: string) => void }) {
+function MwLookup({ f, values, set, needed }: { f: Extract<Field, { kind: 'text' }>; values: Values; set: (k: string, v: string) => void; needed?: boolean }) {
   const id = `f-${f.key}`
   const { reagents } = useReagents()
   const text = String(values[f.key] ?? '')
@@ -182,7 +263,7 @@ function MwLookup({ f, values, set }: { f: Extract<Field, { kind: 'text' }>; val
   const fmt = (h: MwHit) => `${h.approx ? '≈ ' : ''}${h.mw >= 1000 ? Math.round(h.mw).toLocaleString('en-GB') : h.mw.toFixed(2)}`
   return (
     <div className="field">
-      <label htmlFor={id} className={caseOf(f.label)}>{f.label}</label>
+      <Name f={f} htmlFor={id} needed={needed} />
       <Suggest<MwHit>
         id={id}
         value={text}
@@ -205,13 +286,13 @@ function MwLookup({ f, values, set }: { f: Extract<Field, { kind: 'text' }>; val
   )
 }
 
-function NumberInput({ f, values, set }: { f: NumberField; values: Values; set: (k: string, v: string) => void }) {
+function NumberInput({ f, values, set, needed }: { f: NumberField; values: Values; set: (k: string, v: string) => void; needed?: boolean }) {
   const id = `f-${f.key}`
   const raw = String(values[f.key] ?? '')
   const bad = raw.trim() !== '' && Number.isNaN(num(raw))
   return (
     <div className="field">
-      <label htmlFor={id} className={caseOf(f.label)}>{f.label}</label>
+      <Name f={f} htmlFor={id} needed={needed} />
       <div className="with-unit">
         <input
           id={id}

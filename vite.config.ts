@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vitest/config'
 import { loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
@@ -26,7 +27,9 @@ function csp(): Plugin {
 const base = process.env.BASE_PATH ?? '/'
 
 // Shown on the sign-in and settings screens, so you can tell which version is running.
-const build = `${(process.env.GITHUB_SHA ?? 'local').slice(0, 7)} · ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC`
+// The release (V2.0.1, …) comes from package.json and leads, as it is what a bug report names.
+const release = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version
+const build = `V${release} · ${(process.env.GITHUB_SHA ?? 'local').slice(0, 7)} · ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC`
 
 export default defineConfig({
   base,

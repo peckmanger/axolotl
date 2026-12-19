@@ -170,7 +170,7 @@ export function ModuleEditor({ m, onChange }: { m: Module; onChange: Change }) {
           </div>
           <CalcResultView result={m.result} calc={m.calc} />
           <div className="actions tight">
-            <OpenCalculator m={m} label={m.result ? 'Open calculator again' : 'Open calculator'} onResult={(result) => set({ result, inputs: result.inputs, calc: result.calc })} />
+            <OpenCalculator m={m} listen={false} label={m.result ? 'Open calculator again' : 'Open calculator'} onResult={(result) => set({ result, inputs: result.inputs, calc: result.calc })} />
             {m.result && (
               <button type="button" className="linkbtn" onClick={() => set({ result: undefined })}>
                 Clear result

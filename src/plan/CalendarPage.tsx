@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   addDays,
@@ -47,6 +47,18 @@ const readShowTodos = () => {
   }
 }
 
+const NIGHT_KEY = 'axolotl:calendar-night'
+const readNight = () => {
+  try {
+    return localStorage.getItem(NIGHT_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+/** The night, 22:00 to 06:00, is left off the week and day grids unless you ask for it. */
+export const DAY_FROM = 6
+export const DAY_TO = 22
+
 type View = 'month' | 'week' | 'day'
 const VIEWS: { id: View; label: string }[] = [
   { id: 'month', label: 'Month' },
@@ -85,6 +97,15 @@ export function CalendarPage() {
     setShowTodosState(on)
     try {
       localStorage.setItem(TODOS_KEY, on ? '1' : '0')
+    } catch {
+      // private window: for this visit only
+    }
+  }
+  const [night, setNightState] = useState(readNight)
+  const setNight = (on: boolean) => {
+    setNightState(on)
+    try {
+      localStorage.setItem(NIGHT_KEY, on ? '1' : '0')
     } catch {
       // private window: for this visit only
     }
@@ -145,6 +166,11 @@ export function CalendarPage() {
           <label className="checkline cal-todos">
             <input type="checkbox" checked={showTodos} onChange={(e) => setShowTodos(e.target.checked)} /> To-dos
           </label>
+          {view !== 'month' && (
+            <label className="checkline">
+              <input type="checkbox" checked={night} onChange={(e) => setNight(e.target.checked)} /> Night hours
+            </label>
+          )}
         </div>
 
         {view === 'month' ? (
@@ -156,6 +182,8 @@ export function CalendarPage() {
             tasks={tasks}
             projects={projects}
             hours={hours}
+            night={night}
+            onShowNight={() => setNight(true)}
             canAuthor={canWrite}
             busy={busy}
             onOpen={open}
@@ -259,6 +287,8 @@ function HourGrid({
   tasks,
   projects,
   hours,
+  night,
+  onShowNight,
   canAuthor,
   busy,
   onOpen,
@@ -272,6 +302,9 @@ function HourGrid({
   tasks: Task[]
   projects: ProjectLite[]
   hours: WorkingHours
+  /** Draw the whole 24 hours, rather than 06:00 to 22:00. */
+  night: boolean
+  onShowNight: () => void
   canAuthor: boolean
   busy: boolean
   onOpen: (e: CalendarEvent) => void
@@ -280,20 +313,15 @@ function HourGrid({
   onToggle: (t: Task) => void
   onPickDay: (day: string) => void
 }) {
-  const scroller = useRef<HTMLDivElement>(null)
   const now = today()
   const perDay = days.map((d) => ({ day: d, list: eventsOn(events, d) }))
-  const earliest = Math.min(Math.max(0, startMinutes(hours) - 60), ...perDay.flatMap((x) => layoutDay(x.list).map((p) => p.start)))
-  const key = days.join()
-
-  // Open an hour before your working day starts (or at the first entry, if that is earlier), not at midnight.
-  useLayoutEffect(() => {
-    // On a phone the week grid scrolls as a whole (see .hg in app.css), so set both.
-    const top = Math.max(0, (Math.floor(earliest / 60) - 0.25) * HOUR)
-    if (scroller.current) scroller.current.scrollTop = top
-    if (scroller.current?.parentElement) scroller.current.parentElement.scrollTop = top
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key])
+  // The grid is drawn at full height and the page scrolls, as the month does;
+  // there is no scrolling box of its own to get caught in. The night is cut
+  // off unless "Night hours" is ticked, and anything in it is counted.
+  const from = night ? 0 : DAY_FROM * 60
+  const to = night ? 24 * 60 : DAY_TO * 60
+  const y = (minute: number) => ((minute - from) / 60) * HOUR
+  const hidden = night ? 0 : perDay.reduce((n, x) => n + layoutDay(x.list).filter((p) => p.end <= from || p.start >= to).length, 0)
 
   const [minute, setMinute] = useState(() => new Date().getHours() * 60 + new Date().getMinutes())
   useEffect(() => {
@@ -333,12 +361,17 @@ function HourGrid({
           )
         })}
       </div>
-      <div className="hg-scroll" ref={scroller}>
-        <div className="hg-body" style={{ height: 24 * HOUR }}>
+      {hidden > 0 && (
+        <button type="button" className="hg-night" onClick={onShowNight}>
+          {hidden} {hidden === 1 ? 'entry is' : 'entries are'} between 22:00 and 06:00 · show night hours
+        </button>
+      )}
+      <div className="hg-scroll">
+        <div className="hg-body" style={{ height: ((to - from) / 60) * HOUR }}>
           <div className="hg-gutter">
-            {Array.from({ length: 24 }, (_, h) => (
-              <span key={h} className="hg-hour num" style={{ top: h * HOUR }}>
-                {h ? `${String(h).padStart(2, '0')}:00` : ''}
+            {Array.from({ length: (to - from) / 60 }, (_, i) => from / 60 + i).map((h) => (
+              <span key={h} className="hg-hour num" style={{ top: y(h * 60) }}>
+                {h * 60 > from ? `${String(h).padStart(2, '0')}:00` : ''}
               </span>
             ))}
           </div>
@@ -350,27 +383,27 @@ function HourGrid({
               onClick={(ev) => {
                 if (!canAuthor || ev.target !== ev.currentTarget) return
                 const y = ev.clientY - ev.currentTarget.getBoundingClientRect().top
-                const m = Math.max(0, Math.min(23 * 60 + 30, Math.floor(y / HOUR / 0.5) * 30))
+                const m = Math.max(from, Math.min(to - 30, from + Math.floor(y / HOUR / 0.5) * 30))
                 onCreate(day, clock(m))
               }}
             >
               {/* Outside working hours, shaded; a day off is shaded all day. Clicks go through. */}
               {isWorkDay(day, hours) ? (
                 <>
-                  <div className="hg-off" style={{ top: 0, height: (startMinutes(hours) / 60) * HOUR }} aria-hidden="true" />
-                  <div className="hg-off" style={{ top: (endMinutes(hours) / 60) * HOUR, bottom: 0 }} aria-hidden="true" />
+                  {startMinutes(hours) > from && <div className="hg-off" style={{ top: 0, height: y(startMinutes(hours)) }} aria-hidden="true" />}
+                  {endMinutes(hours) < to && <div className="hg-off" style={{ top: Math.max(0, y(endMinutes(hours))), bottom: 0 }} aria-hidden="true" />}
                 </>
               ) : (
                 <div className="hg-off" style={{ top: 0, bottom: 0 }} aria-hidden="true" />
               )}
-              {layoutDay(list).map((p) => (
+              {layoutDay(list).filter((p) => p.end > from && p.start < to).map((p) => (
                 <div
                   key={p.event.id}
                   className={`hg-ev${p.end - p.start <= 40 ? ' short' : ''}`}
                   style={{
                     ['--k' as string]: colourOf(p.event, projects),
-                    top: (p.start / 60) * HOUR,
-                    height: Math.max(18, ((p.end - p.start) / 60) * HOUR - 2),
+                    top: y(Math.max(from, p.start)),
+                    height: Math.max(18, y(Math.min(to, p.end)) - y(Math.max(from, p.start)) - 2),
                     left: `calc(${(p.lane / p.lanes) * 100}% + 2px)`,
                     width: `calc(${100 / p.lanes}% - 4px)`,
                   }}
@@ -392,7 +425,7 @@ function HourGrid({
                   )}
                 </div>
               ))}
-              {day === now && <div className="hg-now" style={{ top: (minute / 60) * HOUR }} aria-hidden="true" />}
+              {day === now && minute >= from && minute < to && <div className="hg-now" style={{ top: y(minute) }} aria-hidden="true" />}
             </div>
           ))}
         </div>

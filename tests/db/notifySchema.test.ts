@@ -132,3 +132,38 @@ describe('cultures', () => {
     await expect(as(db, A2, () => q(`update culture_lines set max_parasitaemia = 150 where id = $1`, [id]))).rejects.toThrow(/max_parasitaemia_check/)
   })
 })
+
+// V2.0.1: turning notifications on failed on the iPhone with "permission
+// denied for table devices". The API turned the save into an upsert, which
+// asks to update the id column too, and nobody may update a device's id.
+describe('saving a device the way the app does', () => {
+  it('an upsert that sets every column is refused, which was the bug', async () => {
+    const id = uuid()
+    await expect(
+      as(db, A2, () =>
+        q(`insert into devices (id, name) values ($1, 'iPhone') on conflict (id) do update set id = excluded.id, name = excluded.name`, [id]),
+      ),
+    ).rejects.toThrow(/permission denied/)
+  })
+
+  it('update first, insert when nothing was there, works for a new and a known device', async () => {
+    const id = uuid()
+    const save = async (name: string) => {
+      const n = await as(db, A2, () => q(`update devices set name = $2, last_seen_at = now() where id = $1 returning id`, [id, name]))
+      if (!n.rows.length) await as(db, A2, () => q(`insert into devices (id, name, platform, timezone, prefs) values ($1, $2, 'ios', 'Europe/Berlin', '{}')`, [id, name]))
+    }
+    await save('iPhone')
+    await save('Paul’s iPhone')
+    expect((await as(db, A2, () => q('select name from devices'))).rows).toEqual([{ name: 'Paul’s iPhone' }])
+  })
+
+  it('push jobs save the same way', async () => {
+    const id = uuid()
+    await expect(
+      as(db, A2, () => q(`insert into push_jobs (id, fire_at, title) values ($1, now(), 'x') on conflict (id) do update set id = excluded.id, title = excluded.title`, [id])),
+    ).rejects.toThrow(/permission denied/)
+    await as(db, A2, () => q(`insert into push_jobs (id, fire_at, title) values ($1, now(), 'Timer')`, [id]))
+    await as(db, A2, () => q(`update push_jobs set cancelled = true where id = $1`, [id]))
+    expect((await as(db, A2, () => q('select cancelled from push_jobs'))).rows).toEqual([{ cancelled: true }])
+  })
+})
