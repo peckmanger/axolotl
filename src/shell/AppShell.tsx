@@ -21,9 +21,11 @@ import { createPortal } from 'react-dom'
 import { desktopEntries, phoneEntries, useNavPrefs } from './navPrefs'
 import { WorkingHoursSync } from '../lib/workingHoursStore'
 import { usePlanLabel } from '../domain/planView'
+import { Shortcuts } from './shortcuts'
 
 export const NAV: { to: string; label: string; short: string; icon: IconName; phone?: boolean }[] = [
   { to: '/', label: 'Today', short: 'Today', icon: 'today', phone: true },
+  { to: '/search', label: 'Search', short: 'Search', icon: 'search' },
   { to: '/projects', label: 'Projects', short: 'Proj', icon: 'projects' },
   { to: '/experiments', label: 'Experiments', short: 'Exp', icon: 'experiments', phone: true },
   { to: '/protocols', label: 'Protocols', short: 'Proto', icon: 'protocols' },
@@ -268,6 +270,7 @@ export function AppShell() {
           )}
           <TimerBar />
           <TabStrip />
+          <Shortcuts />
         </div>
         <FolderBanner />
         <Renumber />

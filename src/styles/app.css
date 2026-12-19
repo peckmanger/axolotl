@@ -1827,3 +1827,24 @@ input[readonly].input, .input[readonly] { background: var(--wash); }
   .plan-seg { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 .week-day .row:last-child { border-bottom: 0; }
+
+/* V2.4.0 · search and shortcuts */
+.search-bar .input { width: 100%; font-size: 18px; padding: 14px 16px; border-width: 2px; }
+.search-filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin: 12px 0 8px; }
+.search-filters .tagpicks { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.search-filters .tagpick .num { margin-left: 4px; font-weight: 600; }
+.search-hit { align-items: flex-start; gap: 12px; }
+.search-kind { flex: none; min-width: 84px; text-align: center; margin-top: 2px; }
+.search-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.search-title { all: unset; cursor: pointer; font-weight: 700; font-size: 15px; }
+.search-title:hover, .search-title:focus-visible { text-decoration: underline; text-decoration-color: var(--signal); text-decoration-thickness: 2px; }
+.search-snippet { color: var(--soft); overflow-wrap: anywhere; }
+.search-hit mark { background: color-mix(in srgb, var(--signal) 28%, transparent); color: inherit; padding: 0 1px; }
+.tabstrip-search svg { width: 16px; height: 16px; }
+kbd { font-family: var(--f-mono); font-size: 12px; border: 1.5px solid var(--ink); border-bottom-width: 3px; padding: 1px 6px; white-space: nowrap; }
+.shortcut-table.off { opacity: .45; }
+@media (max-width: 720px) {
+  .search-kind { min-width: 0; }
+  .search-hit .btn.sm { display: none; }
+}
+.search-sort { width: auto; flex: none; padding-right: 34px; }

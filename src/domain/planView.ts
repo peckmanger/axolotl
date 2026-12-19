@@ -6,7 +6,7 @@ import { addDays, today, weekdayOf, weekOf } from './calendar'
 // rolls over to next week late in the week, are settings kept on this device;
 // the tab is named after the view it opens on.
 
-export type PlanView = 'yesterday' | 'today' | 'tomorrow' | 'thisweek' | 'nextweek'
+export type PlanView = 'yesterday' | 'today' | 'tomorrow' | 'thisweek' | 'nextweek' | 'lastweek'
 
 /** `bar` is the label on the phone's view bar, where five full names do not fit. */
 export const PLAN_VIEWS: { id: PlanView; label: string; short: string; bar: string }[] = [
@@ -16,6 +16,10 @@ export const PLAN_VIEWS: { id: PlanView; label: string; short: string; bar: stri
   { id: 'thisweek', label: 'This week', short: 'Week', bar: 'This wk' },
   { id: 'nextweek', label: 'Next week', short: 'Week', bar: 'Next wk' },
 ]
+
+/** Not on the bar, but Search offers it ("last week"). */
+const LAST_WEEK = { id: 'lastweek' as const, label: 'Last week', short: 'Week', bar: 'Last wk' }
+const ALL_VIEWS = [...PLAN_VIEWS, LAST_WEEK]
 
 export interface PlanSettings {
   /** The view the first tab opens on. */
@@ -70,7 +74,7 @@ export function openingView(s: PlanSettings, day = today()): PlanView {
   return s.start === 'thisweek' && s.rollover && lateInWeek(day) ? 'nextweek' : s.start
 }
 
-export const viewInfo = (v: PlanView) => PLAN_VIEWS.find((x) => x.id === v) ?? PLAN_VIEWS[1]
+export const viewInfo = (v: PlanView) => ALL_VIEWS.find((x) => x.id === v) ?? PLAN_VIEWS[1]
 
 /** The tab's name: whichever view it opens on. */
 export function planLabel(s: PlanSettings, day = today()): { label: string; short: string } {
@@ -95,7 +99,9 @@ export function daysOf(v: PlanView, day = today()): string[] {
       return weekOf(day)
     case 'nextweek':
       return weekOf(addDays(day, 7))
+    case 'lastweek':
+      return weekOf(addDays(day, -7))
   }
 }
 
-export const isPlanView = (v: string | null | undefined): v is PlanView => PLAN_VIEWS.some((x) => x.id === v)
+export const isPlanView = (v: string | null | undefined): v is PlanView => ALL_VIEWS.some((x) => x.id === v)

@@ -81,6 +81,7 @@ describe('settings', () => {
       'Notifications',
       'Protocol editor',
       'Restriction enzymes',
+      'Keyboard shortcuts',
       'Security',
       'Archive',
     ])

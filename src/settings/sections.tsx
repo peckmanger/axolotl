@@ -12,6 +12,7 @@ import { NavSettings } from './NavSettings'
 import { SequenceArchive } from './SequenceArchive'
 import { WorkingHoursSettings } from './WorkingHoursSettings'
 import { PlanSettings } from './PlanSettings'
+import { ShortcutSettings } from './ShortcutSettings'
 
 // The parts of Settings, in the order the side list shows them. A new part is
 // one entry here: an id (it is the address, /settings/<id>), a name, one line
@@ -43,6 +44,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   },
   { id: 'editor', label: 'Protocol editor', blurb: '# commands, chained calculators, incubators, ladders', render: () => <EditorSettings /> },
   { id: 'enzymes', label: 'Restriction enzymes', blurb: 'The enzymes a plasmid map offers', render: () => <EnzymeSettings /> },
+  { id: 'shortcuts', label: 'Keyboard shortcuts', blurb: 'Option + Space for Search, tabs from the keyboard', render: () => <ShortcutSettings /> },
   { id: 'security', label: 'Security', blurb: 'Account, two-factor and recovery codes', render: () => <SecuritySettings /> },
   {
     id: 'archive',
