@@ -22,6 +22,7 @@ import { desktopEntries, phoneEntries, useNavPrefs } from './navPrefs'
 import { WorkingHoursSync } from '../lib/workingHoursStore'
 import { usePlanLabel } from '../domain/planView'
 import { Shortcuts } from './shortcuts'
+import { AccountChip, AvatarAssign } from '../account/Avatar'
 
 export const NAV: { to: string; label: string; short: string; icon: IconName; phone?: boolean }[] = [
   { to: '/', label: 'Today', short: 'Today', icon: 'today', phone: true },
@@ -249,6 +250,7 @@ export function AppShell() {
           </NavLink>
         </nav>
         <div className="status">
+          <AccountChip />
           <SyncLine />
           {storage.role === 'master' && (
             <NavLink to="/settings/storage">
@@ -274,6 +276,7 @@ export function AppShell() {
           <TimerBar />
           <TabStrip />
           <Shortcuts />
+          <AvatarAssign />
         </div>
         <FolderBanner />
         <Renumber />

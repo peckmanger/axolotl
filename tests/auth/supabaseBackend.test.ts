@@ -74,7 +74,7 @@ describe('Supabase auth adapter', () => {
 
   it('reads the assurance level from Supabase', async () => {
     const { client } = fakeClient({ aal: { data: { currentLevel: 'aal2' }, error: null } })
-    expect(await createSupabaseAuthBackend(client).getSession()).toEqual({ userId: 'u1', email: 'p@x.org', aal: 'aal2' })
+    expect(await createSupabaseAuthBackend(client).getSession()).toEqual({ userId: 'u1', email: 'p@x.org', aal: 'aal2', avatar: null })
     const none = fakeClient({ getSession: { data: { session: null }, error: null } })
     expect(await createSupabaseAuthBackend(none.client).getSession()).toBeNull()
   })

@@ -45,7 +45,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'editor', label: 'Protocol editor', blurb: '# commands, chained calculators, incubators, ladders', render: () => <EditorSettings /> },
   { id: 'enzymes', label: 'Restriction enzymes', blurb: 'The enzymes a plasmid map offers', render: () => <EnzymeSettings /> },
   { id: 'shortcuts', label: 'Keyboard shortcuts', blurb: 'Option + Space for Search, tabs from the keyboard', render: () => <ShortcutSettings /> },
-  { id: 'security', label: 'Security', blurb: 'Account, two-factor and recovery codes', render: () => <SecuritySettings /> },
+  { id: 'security', label: 'Security', blurb: 'Profile picture, password, two-factor, recovery codes', render: () => <SecuritySettings /> },
   {
     id: 'archive',
     label: 'Archive',

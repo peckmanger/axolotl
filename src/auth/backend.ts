@@ -7,6 +7,8 @@ export interface AuthSession {
   userId: string
   email: string
   aal: Aal
+  /** The profile picture (V2.6.0), from the account's metadata. Missing until first chosen or assigned. */
+  avatar?: { animal: string; colour: string } | null
 }
 
 export interface TotpFactor {
@@ -64,6 +66,18 @@ export interface AuthBackend {
   /** Spends a recovery code: removes all TOTP factors so a new one can be enrolled. */
   redeemRecoveryCode(code: string): Promise<void>
   remainingRecoveryCodes(): Promise<number>
+  /** Signed out: emails a 6-digit code that lets the owner of the address set a new password. */
+  sendPasswordResetCode(email: string): Promise<void>
+  /** Spends that code: signs in at aal1, so two-factor still follows. */
+  verifyPasswordResetCode(email: string, code: string): Promise<void>
+  /** Signed in: emails a 6-digit code that confirms a password change. */
+  sendReauthenticationCode(): Promise<void>
+  /** Sets a new password. `code` is the emailed confirmation code, when one was asked for. */
+  updatePassword(password: string, code?: string): Promise<void>
+  /** Stores the profile picture on the account. */
+  setAvatar(avatar: { animal: string; colour: string }): Promise<void>
+  /** Demo mode only: the last email the fake server "sent", so the demo can show it. */
+  demoInbox?(): string | null
   /** Called after any change to the session. Returns an unsubscribe function. */
   onChange(listener: () => void): () => void
 }
