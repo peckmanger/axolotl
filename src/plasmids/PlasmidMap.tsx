@@ -254,6 +254,8 @@ function MapDrawing({ plasmid, features, cuts = [], primers = [], selected, onSe
     label,
     showBases,
     complement,
+    viewFrom: from,
+    viewTo: to,
     onPointerDown: (e: React.PointerEvent) => {
       if (e.button !== 0) return
       // No text selection, no native image drag: the gesture belongs to the map.
@@ -363,6 +365,8 @@ interface PartProps {
   label: string
   showBases: boolean
   complement: boolean
+  viewFrom: number
+  viewTo: number
   onPointerDown: (e: React.PointerEvent) => void
 }
 
@@ -379,7 +383,7 @@ function baseLetters(sequence: string, from: number, to: number, length: number)
 
 // ------------------------------------------------------------------ circular
 
-function Circular({ drawn, cuts, primers, letters, length, centre, pxPerBase, selected, onSelect, label, showBases, complement, onPointerDown }: PartProps) {
+function Circular({ drawn, cuts, primers, letters, length, centre, pxPerBase, selected, onSelect, label, showBases, complement, viewFrom, viewTo, onPointerDown }: PartProps) {
   const R = (pxPerBase * length) / (2 * Math.PI)
   const cx = W / 2
   // The ring grows as it is zoomed; keeping its top edge where it was means
@@ -403,6 +407,19 @@ function Circular({ drawn, cuts, primers, letters, length, centre, pxPerBase, se
   const deg = (base: number) => (angle(base) * 180) / Math.PI
   const tickIn = R + RING_WIDTH / 2 + 4
   const nameCuts = cuts.length <= 30
+
+  if (showBases)
+    return (
+      <g className="pmap-grab" onPointerDown={onPointerDown}>
+        <rect x={0} y={0} width={W} height={H} fill="transparent" />
+        <SequenceTrack
+          {...{ drawn, cuts, primers, letters, complement, pxPerBase, selected, onSelect, viewFrom, viewTo, length }}
+          pos={(base, off) => point(R + off, base)}
+          rot={(base) => deg(base)}
+          band={(from, to, a, b) => band(from, to, R + Math.min(a, b), R + Math.max(a, b))}
+        />
+      </g>
+    )
 
   return (
     <g className="pmap-grab" onPointerDown={onPointerDown}>
@@ -504,10 +521,31 @@ function Circular({ drawn, cuts, primers, letters, length, centre, pxPerBase, se
 
 // ------------------------------------------------------------------ linear
 
-function Linear({ drawn, cuts, primers, letters, length, centre, pxPerBase, selected, onSelect, label, showBases, complement, onPointerDown }: PartProps) {
+function Linear({ drawn, cuts, primers, letters, length, centre, pxPerBase, selected, onSelect, label, showBases, complement, viewFrom, viewTo, onPointerDown }: PartProps) {
   const x = (base: number) => W / 2 + (base - centre) * pxPerBase
   const y = LINEAR_Y
   const nameCuts = cuts.length <= 30
+  if (showBases)
+    return (
+      <g className="pmap-grab" onPointerDown={onPointerDown}>
+        <rect x={0} y={0} width={W} height={LINEAR_H} fill="transparent" />
+        <SequenceTrack
+          {...{ drawn, cuts, primers, letters, complement, pxPerBase, selected, onSelect, length }}
+          viewFrom={Math.max(viewFrom, 0.5)}
+          viewTo={Math.min(viewTo, length + 0.5)}
+          pos={(base, off) => ({ x: x(base), y: y - off })}
+          rot={() => 0}
+          band={(from, to, a, b) => {
+            const top = y - Math.max(a, b)
+            const h = Math.abs(a - b)
+            return `M ${x(from)} ${top} H ${x(to)} V ${top + h} H ${x(from)} Z`
+          }}
+        />
+        <text className="pmap-size" x={W / 2} y={LINEAR_H - 18} textAnchor="middle">
+          {label} · {length} bp, linear
+        </text>
+      </g>
+    )
   return (
     <g className="pmap-grab" onPointerDown={onPointerDown}>
       <rect x={0} y={0} width={W} height={LINEAR_H} fill="transparent" />
@@ -649,4 +687,141 @@ export function placeLabels(items: LabelIn[], point: (r: number, base: number) =
     out.push({ key: it.key, name: it.name, cut: it.cut, from: edge, hinge, text, anchor: (right ? 'start' : 'end') as 'start' | 'end' })
   }
   return out
+}
+
+// ------------------------------------------------------------------ sequence
+
+/** Offsets from the middle of the DNA, in px: outward on a ring, up on a line. */
+const SEQ = { letter: 10, pair: 3.5, rail: 19, feat: [25, 36] as const, primer: [40, 45] as const, cutName: 56 }
+
+interface TrackProps {
+  drawn: Drawn[]
+  cuts: Cut[]
+  primers: PrimerBar[]
+  letters: { base: number; letter: string; other: string }[]
+  complement: boolean
+  pxPerBase: number
+  selected?: string | null
+  onSelect?: (id: string) => void
+  viewFrom: number
+  viewTo: number
+  length: number
+  /** Where a point sits: at a base, a distance off the middle of the DNA. */
+  pos: (base: number, off: number) => { x: number; y: number }
+  /** How far text at a base is turned, in degrees. */
+  rot: (base: number) => number
+  /** A filled band between two bases and two offsets. */
+  band: (from: number, to: number, a: number, b: number) => string
+}
+
+/**
+ * Zoomed in far enough to read: the DNA as a sequence editor draws it. Both
+ * strands, each base facing its partner with a pair mark between them, thin
+ * rails along the outside, features as arrows on their own strand (forward
+ * above, reverse below) with the name on the arrow, primers beyond them and
+ * cut sites as a line through both strands.
+ */
+function SequenceTrack({ drawn, cuts, primers, letters, complement, pxPerBase, selected, onSelect, viewFrom, viewTo, pos, rot, band }: TrackProps) {
+  const lo = viewFrom - 1
+  const hi = viewTo
+  const top = complement ? SEQ.letter : 0
+  const line = (base: number, a: number, b: number) => {
+    const p = pos(base, a)
+    const q = pos(base, b)
+    return { x1: p.x, y1: p.y, x2: q.x, y2: q.y }
+  }
+  const text = (base: number, off: number) => {
+    const p = pos(base, off)
+    return { x: p.x, y: p.y, transform: `rotate(${rot(base)}, ${p.x}, ${p.y})` }
+  }
+  /** An arrow from `from` to `to` (bases; `to` below `from` points backwards) between two offsets. */
+  const arrow = (from: number, to: number, a: number, b: number) => {
+    const fwd = to >= from
+    const low = Math.min(from, to)
+    const high = Math.max(from, to)
+    const head = Math.min(9 / pxPerBase, (high - low) / 2)
+    const tip = fwd ? high : low
+    const neck = fwd ? high - head : low + head
+    const s0 = Math.max(lo, fwd ? low : neck)
+    const s1 = Math.min(hi, fwd ? neck : high)
+    const body = s1 > s0 ? band(s0, s1, a, b) : ''
+    const headShown = head > 0 && tip >= lo && tip <= hi
+    if (!body && !headShown) return null
+    if (!headShown) return { body, head: '' }
+    const p1 = pos(neck, a - 2)
+    const p2 = pos(neck, b + 2)
+    const p3 = pos(tip, (a + b) / 2)
+    return { body, head: `M ${p1.x} ${p1.y} L ${p2.x} ${p2.y} L ${p3.x} ${p3.y} Z` }
+  }
+  const mid = (a: number, b: number) => (a + b) / 2
+  return (
+    <g className="pmap-seq">
+      {/* the rails, outside both strands */}
+      <path d={band(lo, hi, SEQ.rail, SEQ.rail + 0.8)} className="pmap-rail" />
+      {complement && <path d={band(lo, hi, -SEQ.rail - 0.8, -SEQ.rail)} className="pmap-rail" />}
+
+      {letters.map((l) => (
+        <Fragment key={l.base}>
+          <text className="pmap-base" textAnchor="middle" dominantBaseline="central" {...text(l.base - 0.5, top)}>
+            {l.letter}
+          </text>
+          {complement && (
+            <>
+              <line className="pmap-pair" {...line(l.base - 0.5, -SEQ.pair, SEQ.pair)} />
+              <text className="pmap-base comp" textAnchor="middle" dominantBaseline="central" {...text(l.base - 0.5, -SEQ.letter)}>
+                {l.other}
+              </text>
+            </>
+          )}
+        </Fragment>
+      ))}
+
+      {drawn.map((d) => {
+        const rev = d.f.strand === -1 && complement
+        const [a, b] = rev ? [-SEQ.feat[1], -SEQ.feat[0]] : SEQ.feat
+        const shape = d.site ? { body: band(d.from - 1, d.from, a, b), head: '' } : d.f.strand === -1 ? arrow(d.to, d.from - 1, a, b) : d.f.strand === 1 ? arrow(d.from - 1, d.to, a, b) : { body: band(Math.max(lo, d.from - 1), Math.min(hi, d.to), a, b), head: '' }
+        if (!shape) return null
+        const shown = Math.min(hi, d.to) - Math.max(lo, d.from - 1)
+        const half = (d.f.name.length * 6 + 12) / 2 / pxPerBase
+        const at = clamp(mid(d.from - 1, d.to), Math.max(lo, d.from - 1) + half, Math.min(hi, d.to) - half)
+        const room = shown * pxPerBase
+        return (
+          <g key={d.key} className={`pmap-feature${selected === d.f.id ? ' on' : ''}`} onClick={() => onSelect?.(d.f.id)}>
+            <path d={shape.body} fill={d.f.colour} />
+            {shape.head && <path d={shape.head} fill={d.f.colour} />}
+            {!d.site && room > d.f.name.length * 6 + 16 && (
+              <text className="pmap-feat-name" textAnchor="middle" dominantBaseline="central" {...text(at, mid(a, b))}>
+                {d.f.name}
+              </text>
+            )}
+            <title>{`${d.f.name} · ${d.f.start}–${d.f.end}${d.f.strand === -1 ? ' (reverse)' : ''}`}</title>
+          </g>
+        )
+      })}
+
+      {primers.map((p, i) => {
+        const rev = p.strand === -1 && complement
+        const [a, b] = rev ? [-SEQ.primer[1], -SEQ.primer[0]] : SEQ.primer
+        const shape = rev ? arrow(p.at + p.length - 1, p.at - 1, a, b) : arrow(p.at - 1, p.at + p.length - 1, a, b)
+        if (!shape) return null
+        return (
+          <g key={`${p.id}-${p.at}-${i}`} className="pmap-primer">
+            <path d={shape.body} fill="var(--k-table)" />
+            {shape.head && <path d={shape.head} fill="var(--k-table)" />}
+            <title>{`${p.name} binds at ${p.at}${p.strand === -1 ? ' on the reverse strand' : ''}`}</title>
+          </g>
+        )
+      })}
+
+      {cuts.map((c, i) => (
+        <g key={`${c.enzyme}-${c.at}-${i}`} className="pmap-cut seq">
+          <line {...line(c.at - 0.5, complement ? -SEQ.rail : -2, SEQ.cutName - 8)} />
+          <text className="pmap-cut-name" textAnchor="middle" dominantBaseline="central" {...text(c.at - 0.5, SEQ.cutName)}>
+            {c.enzyme}
+          </text>
+          <title>{`${c.enzyme} cuts after ${c.at - 1}`}</title>
+        </g>
+      ))}
+    </g>
+  )
 }

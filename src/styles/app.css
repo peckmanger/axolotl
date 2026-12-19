@@ -1660,7 +1660,7 @@ details.section > summary::marker { color: var(--signal); }
 .pmap { width: 100%; height: auto; display: block; overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .pmap.zoomed .pmap-grab { cursor: grab; }
 .pmap.zoomed .pmap-grab:active { cursor: grabbing; }
-.pmap-base { font-family: var(--f-mono); font-size: 10px !important; fill: var(--ink); }
+.pmap-base { font-family: var(--f-mono); font-size: 11.5px !important; font-weight: 500; fill: var(--ink); }
 .pmap-base.comp { fill: var(--soft); }
 .pmap-primer { opacity: .85; }
 .pmap-tools { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-top: var(--hair); background: var(--wash); }
@@ -1848,3 +1848,11 @@ kbd { font-family: var(--f-mono); font-size: 12px; border: 1.5px solid var(--ink
   .search-hit .btn.sm { display: none; }
 }
 .search-sort { width: auto; flex: none; padding-right: 34px; }
+
+/* V2.4.1 · the zoomed map as a sequence editor draws it */
+.pmap-rail { fill: var(--line); }
+.pmap-pair { stroke: var(--line); stroke-width: 1; }
+.pmap .pmap-feat-name { font-family: var(--f-sans); font-size: 9.5px !important; font-weight: 800; fill: #fff !important; pointer-events: none; }
+.pmap-cut.seq line { stroke: var(--signal); stroke-width: 1.2; stroke-dasharray: 3 2; }
+.pmap-cut-name { font-size: 10px !important; font-weight: 800; fill: var(--signal); }
+.pmap-seq .pmap-feature.on path { stroke: var(--ink); stroke-width: 1.5; }
