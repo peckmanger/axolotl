@@ -16,6 +16,7 @@ import {
   bindings,
   cleanSequence,
   FEATURE_KINDS,
+  FEATURE_PALETTE,
   featureBp,
   gcPercent,
   isSiteKind,
@@ -39,6 +40,7 @@ import {
 } from '../domain/plasmids'
 import { PlasmidMap } from './PlasmidMap'
 import { ordered, selectionLength, SequenceView, type PrimerBar, type Selection } from './SequenceView'
+import { NavIcon } from '../shell/NavIcons'
 import { useChosenEnzymes, useEnzymes } from './useEnzymes'
 
 // The plasmid repository and the plasmid editor.
@@ -618,13 +620,13 @@ export function PlasmidPage() {
             </div>
             <div className="toggles" role="group" aria-label="What to show">
               {([
-                { k: 'features' as const, mark: '▭', label: 'Features' },
-                { k: 'cuts' as const, mark: '✂', label: 'Enzymes' },
-                { k: 'primers' as const, mark: '➤', label: 'Primers' },
-                ...(tab === 'sequence' ? [{ k: 'complement' as const, mark: '⇅', label: 'Other strand' }] : []),
+                { k: 'features' as const, icon: 'features' as const, label: 'Features' },
+                { k: 'cuts' as const, icon: 'cuts' as const, label: 'Enzymes' },
+                { k: 'primers' as const, icon: 'primers' as const, label: 'Primers' },
+                ...(tab === 'sequence' ? [{ k: 'complement' as const, icon: 'strands' as const, label: 'Other strand' }] : []),
               ]).map((t) => (
                 <button key={t.k} type="button" className="toggle" aria-pressed={show[t.k]} aria-label={`Show ${t.label.toLowerCase()}`} title={t.label} onClick={() => toggle(t.k)}>
-                  <span aria-hidden="true">{t.mark}</span>
+                  <NavIcon name={t.icon} />
                 </button>
               ))}
             </div>
@@ -1414,10 +1416,7 @@ function FeatureFields({ draft, features, length, onChange }: { draft: Feature; 
             ))}
           </div>
         </div>
-        <div className="field">
-          <label htmlFor="pf-colour">Colour</label>
-          <input id="pf-colour" className="input" type="color" value={draft.colour} onChange={(e) => set({ colour: e.target.value })} />
-        </div>
+        <ColourPicker value={draft.colour} onChange={(colour) => set({ colour })} />
       </div>
       {!site && length > 0 && draft.end < draft.start && <p className="hint">This feature runs over position 1, which is how a feature that crosses the origin is written.</p>}
       <div className="field">
@@ -1510,6 +1509,43 @@ function PrimerPicker({ primers, picked, plasmid, onChange }: { primers: Primer[
           </div>
         </>
       )}
+    </div>
+  )
+}
+
+/**
+ * Twelve colours from the app's own palette, and Custom for anything else.
+ * Custom opens the system colour picker; a colour that is not one of the
+ * twelve shows Custom as chosen.
+ */
+function ColourPicker({ value, onChange }: { value: string; onChange: (colour: string) => void }) {
+  const [custom, setCustom] = useState(() => !FEATURE_PALETTE.some((c) => c.hex.toLowerCase() === value.toLowerCase()))
+  const isCustom = custom || !FEATURE_PALETTE.some((c) => c.hex.toLowerCase() === value.toLowerCase())
+  return (
+    <div className="field">
+      <label id="pf-colour">Colour</label>
+      <div className="swatches" role="radiogroup" aria-labelledby="pf-colour">
+        {FEATURE_PALETTE.map((c) => (
+          <button
+            key={c.hex}
+            type="button"
+            role="radio"
+            aria-checked={!isCustom && c.hex.toLowerCase() === value.toLowerCase()}
+            aria-label={c.name}
+            title={c.name}
+            className="swatch"
+            style={{ background: c.hex }}
+            onClick={() => {
+              setCustom(false)
+              onChange(c.hex)
+            }}
+          />
+        ))}
+        <button type="button" role="radio" aria-checked={isCustom} className="btn sm" onClick={() => setCustom(true)}>
+          Custom
+        </button>
+      </div>
+      {isCustom && <input className="input" type="color" aria-label="Custom colour" value={value} onChange={(e) => onChange(e.target.value)} />}
     </div>
   )
 }

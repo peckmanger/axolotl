@@ -1,4 +1,4 @@
-import { Component, Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Component, Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { bpLabel, type Cut } from '../domain/enzymes'
 import { featureBp, isSiteKind, plasmidLength, spans, type Feature, type Plasmid } from '../domain/plasmids'
 import type { PrimerBar } from './SequenceView'
@@ -14,7 +14,7 @@ import type { PrimerBar } from './SequenceView'
 // every other map in the field is drawn.
 
 const W = 1000
-const H = 440
+const H = 540
 const R0 = 150
 const RING_WIDTH = 22
 const LINEAR_Y = 150
@@ -224,6 +224,8 @@ function MapDrawing({ plasmid, features, cuts = [], primers = [], selected, onSe
     (p) => `${p.id}-${(((p.at - 1) % length) + length) % length}`,
     (p) => p.at,
   )
+  // The scrollbar along the plasmid: its thumb is the part on screen.
+  const shownFraction = Math.min(1, Math.max(0, to - from) / length)
   const letters = showBases && plasmid.sequence ? baseLetters(plasmid.sequence, Math.floor(from), Math.ceil(to), length) : []
 
   const common = {
@@ -267,6 +269,14 @@ function MapDrawing({ plasmid, features, cuts = [], primers = [], selected, onSe
       >
         {circular ? <Circular {...common} /> : <Linear {...common} />}
       </svg>
+      {zoom > 1 && shownFraction < 1 && (
+        <MapScrollbar
+          fraction={shownFraction}
+          start={clamp((from - 1) / length, 0, 1 - shownFraction)}
+          onScroll={(startFraction) => setView((v) => ({ ...v, centre: 1 + startFraction * length + (to - from) / 2 }))}
+          label={`Position along ${label}`}
+        />
+      )}
       <div className="pmap-tools">
         <button className="iconbtn" aria-label="Zoom out" title="Zoom out" onClick={() => step(1 / 1.6)} disabled={zoom <= 1}>
           −
@@ -284,6 +294,45 @@ function MapDrawing({ plasmid, features, cuts = [], primers = [], selected, onSe
           {circular && zoom > 1 ? 'drag to turn it' : zoom > 1 ? 'drag to move along' : 'scroll or pinch to zoom in'}
         </span>
       </div>
+    </div>
+  )
+}
+
+/**
+ * A plain horizontal scrollbar under the map, as long as the plasmid; the
+ * thumb is the stretch on screen. Scrolling it moves along a linear plasmid
+ * and turns a circular one.
+ */
+function MapScrollbar({ fraction, start, onScroll, label }: { fraction: number; start: number; onScroll: (start: number) => void; label: string }) {
+  const bar = useRef<HTMLDivElement>(null)
+  const startRef = useRef(start)
+  startRef.current = start
+  // Follow the map: when it moves, so does the thumb.
+  useLayoutEffect(() => {
+    const el = bar.current
+    if (!el) return
+    const want = start * el.scrollWidth
+    if (Math.abs(el.scrollLeft - want) > 2) el.scrollLeft = want
+  }, [start, fraction])
+  return (
+    <div
+      ref={bar}
+      className="pmap-scroll"
+      role="scrollbar"
+      aria-label={label}
+      aria-orientation="horizontal"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(start * 100)}
+      onScroll={(e) => {
+        const el = e.currentTarget
+        if (!el.scrollWidth) return
+        // A scroll that only echoes where the map already is changes nothing.
+        if (Math.abs(el.scrollLeft - startRef.current * el.scrollWidth) <= 2) return
+        onScroll(el.scrollLeft / el.scrollWidth)
+      }}
+    >
+      <div style={{ width: `${100 / Math.max(0.001, fraction)}%`, height: 1 }} />
     </div>
   )
 }
@@ -390,23 +439,33 @@ function Circular({ drawn, cuts, primers, letters, length, centre, pxPerBase, se
       {cuts.map((c, i) => {
         const a = point(tickIn, c.at - 0.5)
         const b = point(tickIn + 10, c.at - 0.5)
-        const text = point(tickIn + 14, c.at - 0.5)
-        const right = Math.sin(angle(c.at)) >= 0
         return (
           <g key={`${c.enzyme}-${c.at}-${i}`} className="pmap-cut">
             <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="var(--ink)" strokeWidth={1.2} />
-            {nameCuts && (
-              <text x={text.x} y={text.y} textAnchor={right ? 'start' : 'end'} dominantBaseline="middle" transform={`rotate(${deg(c.at) - (right ? 90 : 270)}, ${text.x}, ${text.y})`}>
-                {c.enzyme} {((c.at - 1 + length) % length) + 1}
-              </text>
-            )}
             <title>{`${c.enzyme} cuts at ${((c.at - 1 + length) % length) + 1}`}</title>
           </g>
         )
       })}
-      {labelsFor(drawn, (base) => point(R + 46, base), (base) => point(R + RING_WIDTH / 2 + 2, base), cx, centre).map((l) => (
-        <g key={l.key} className="pmap-label">
-          <line x1={l.from.x} y1={l.from.y} x2={l.to.x} y2={l.to.y} stroke="var(--line)" strokeWidth={1} />
+      {placeLabels(
+        [
+          ...featureLabels(drawn, centre).map((l) => ({ ...l, from: R + RING_WIDTH / 2 + 2, first: R + RING_WIDTH / 2 + 22 })),
+          ...(nameCuts
+            ? cuts.map((c, i) => ({
+                key: `cut-${c.enzyme}-${c.at}-${i}`,
+                name: `${c.enzyme} ${((c.at - 1 + length) % length) + 1}`,
+                base: c.at - 0.5,
+                from: tickIn + 10,
+                first: tickIn + 18,
+                cut: true,
+              }))
+            : []),
+        ],
+        point,
+        cx,
+        circularHeight(R),
+      ).map((l) => (
+        <g key={l.key} className={`pmap-label${l.cut ? ' cut' : ''}`}>
+          <polyline points={`${l.from.x},${l.from.y} ${l.hinge.x},${l.hinge.y} ${l.text.x - (l.anchor === 'start' ? 3 : -3)},${l.text.y}`} fill="none" stroke="var(--line)" strokeWidth={1} />
           <text x={l.text.x} y={l.text.y} textAnchor={l.anchor} dominantBaseline="middle">
             {l.name}
           </text>
@@ -483,46 +542,87 @@ function Linear({ drawn, cuts, primers, letters, length, centre, pxPerBase, sele
 const clampX = (x: number) => clamp(x, 70, W - 70)
 
 /**
- * Feature names outside the ring, nudged apart so two neighbours do not sit
- * on top of each other. Only the largest dozen get a name; the rest are in
- * the table under the map.
+ * The features worth naming: the largest dozen; the rest are in the table
+ * under the map. A view wide enough to take in the whole ring holds the same
+ * feature twice, once per turn; only the copy nearest the middle is named.
  */
-function labelsFor(
-  drawn: Drawn[],
-  out: (base: number) => { x: number; y: number },
-  edge: (base: number) => { x: number; y: number },
-  cx: number,
-  centre: number,
-) {
-  // A view wide enough to take in the whole ring holds the same feature twice,
-  // once per turn. Both copies are drawn, so the ring is whole wherever it is
-  // turned to, but only the copy nearest the middle of the view is named.
+function featureLabels(drawn: Drawn[], centre: number) {
   const once = new Map<string, Drawn>()
   for (const d of drawn) {
     const here = Math.abs((d.from + d.to) / 2 - centre)
     const kept = once.get(d.f.id)
     if (!kept || here < Math.abs((kept.from + kept.to) / 2 - centre)) once.set(d.f.id, d)
   }
-  const chosen = [...once.values()]
+  return [...once.values()]
     .sort((a, b) => b.to - b.from - (a.to - a.from))
     .slice(0, 12)
-    .map((d) => ({ d, middle: (d.from + d.to) / 2 }))
-    .sort((a, b) => a.middle - b.middle)
-  const used: number[] = []
-  return chosen.map(({ d, middle }) => {
-    const hinge = out(middle)
-    let y = hinge.y
-    while (used.some((u) => Math.abs(u - y) < 15)) y += 15
-    used.push(y)
-    const right = hinge.x >= cx
-    const x = right ? Math.max(hinge.x, cx + 60) : Math.min(hinge.x, cx - 60)
-    return {
+    .map((d) => ({
       key: d.key,
       name: `${d.f.name}${d.site ? '' : ` · ${bpLabel(Math.max(1, Math.round(d.to - d.from + 1)))}`}`,
-      from: edge(middle),
-      to: { x, y },
-      text: { x: x + (right ? 6 : -6), y },
-      anchor: (right ? 'start' : 'end') as 'start' | 'end',
+      base: (d.from + d.to) / 2,
+      cut: false,
+    }))
+}
+
+interface LabelIn {
+  key: string
+  name: string
+  /** Where on the ring it belongs. */
+  base: number
+  /** Radius the leader line starts at, and the nearest the text may sit. */
+  from: number
+  first: number
+  cut: boolean
+}
+
+/** How far out each try puts a label, beyond its nearest place. */
+const TIERS = [0, 24, 48, 72, 96]
+const LABEL_H = 14
+/** Roughly how wide a label is: the map text is 10.5 px Inter. */
+const labelWidth = (name: string) => name.length * 5.9 + 8
+
+/**
+ * Names round the ring, always horizontal. Each sits at the nearest of a few
+ * distances from the ring where it collides with nothing already placed, and
+ * its leader line runs from the ring all the way to the start of its text.
+ * Only when every distance is taken does a name move down to the next free
+ * line.
+ */
+export function placeLabels(items: LabelIn[], point: (r: number, base: number) => { x: number; y: number }, cx: number, height: number) {
+  const boxes: { x0: number; x1: number; y0: number; y1: number }[] = []
+  const hits = (b: { x0: number; x1: number; y0: number; y1: number }) => boxes.some((o) => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0)
+  // Features first, then cuts, each in ring order, so neighbours settle in turn.
+  const ordered = [...items].sort((a, b) => Number(a.cut) - Number(b.cut) || a.base - b.base)
+  const out = []
+  for (const it of ordered) {
+    const edge = point(it.from, it.base)
+    const right = edge.x >= cx
+    const w = labelWidth(it.name)
+    const boxAt = (x: number, y: number) => (right ? { x0: x, x1: x + w, y0: y - LABEL_H / 2, y1: y + LABEL_H / 2 } : { x0: x - w, x1: x, y0: y - LABEL_H / 2, y1: y + LABEL_H / 2 })
+    let hinge = point(it.first, it.base)
+    let text = { x: hinge.x + (right ? 8 : -8), y: hinge.y }
+    let placed = false
+    for (const t of TIERS) {
+      const h = point(it.first + t, it.base)
+      const tx = h.x + (right ? 8 : -8)
+      const b = boxAt(tx, h.y)
+      if (b.y0 < 2 || b.y1 > height - 2 || b.x0 < 2 || b.x1 > W - 2) continue
+      if (!hits(b)) {
+        hinge = h
+        text = { x: tx, y: h.y }
+        placed = true
+        break
+      }
     }
-  })
+    if (!placed) {
+      // Every distance taken: the first distance, moved down a line at a time.
+      let y = hinge.y
+      for (let i = 0; i < 40 && hits(boxAt(text.x, y)); i++) y += LABEL_H
+      text = { x: text.x, y }
+      hinge = { x: hinge.x, y }
+    }
+    boxes.push(boxAt(text.x, text.y))
+    out.push({ key: it.key, name: it.name, cut: it.cut, from: edge, hinge, text, anchor: (right ? 'start' : 'end') as 'start' | 'end' })
+  }
+  return out
 }
