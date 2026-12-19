@@ -129,7 +129,7 @@ export function toPlainText(doc: ExportDoc): string {
 
 // ------------------------------------------------------------------ A4 print
 
-function htmlBlock(b: Block): string {
+export function htmlBlock(b: Block): string {
   switch (b.kind) {
     case 'heading':
       return `<h${b.level + 1}>${inlineToHtml(esc(b.text))}</h${b.level + 1}>`

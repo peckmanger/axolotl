@@ -6,6 +6,8 @@ import { allFolders, allTags, archiveTemplate, filterTemplates, inLibrary, newPr
 import { useAction } from '../lib/useAction'
 import { protocolDoc } from '../export/document'
 import { ExportButton } from '../export/ExportPanel'
+import { SheetButton } from '../export/SheetButton'
+import { sheetDoc } from '../export/sheet'
 import { Empty, PageHead } from '../pages/Page'
 import { useTemplates } from '../projects/ProjectsPages'
 import { useCanAuthor, useStorage } from '../storage/StorageProvider'
@@ -222,6 +224,7 @@ export function ProtocolPage() {
         actions={
           <span className="actions tight" style={{ paddingTop: 0 }}>
             <ExportButton make={() => protocolDoc(shown)} />
+            <SheetButton make={() => sheetDoc(shown)} label="Print sheet" />
             {shown.locked && (
               <button
                 className="btn dark"

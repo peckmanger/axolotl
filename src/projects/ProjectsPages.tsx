@@ -37,6 +37,8 @@ import { experimentDoc } from '../export/document'
 import { toPlainText } from '../export/render'
 import { RichText } from '../notes/RichText'
 import { ExportButton } from '../export/ExportPanel'
+import { SheetButton } from '../export/SheetButton'
+import { sheetDoc } from '../export/sheet'
 import { Editor } from '../notes/Editor'
 import { GelSourcesProvider } from '../notes/RichEditor'
 import { offersOf, RunSettingsFields } from '../experiments/RunSettings'
@@ -835,7 +837,7 @@ export function ExperimentPage() {
         <section className="section">
           <h2 className="h2">Take it with you</h2>
           <p className="hint">
-            The whole experiment: why you did it, how it was set up, the protocol it followed, what the runs recorded, and the results.
+            The whole experiment: why you did it, how it was set up, the protocol it followed, what the runs recorded, and the results. The bench sheet is just the protocol on A4, with room beside each step to write on.
           </p>
           <div className="actions">
             <ExportButton
@@ -850,6 +852,9 @@ export function ExperimentPage() {
                 })
               }
             />
+            {template && (
+              <SheetButton make={() => sheetDoc(template.runnable ?? template.latest, { experiment: x, project })} />
+            )}
             <CopyPlainText
               make={() =>
                 experimentDoc({
