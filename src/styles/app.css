@@ -1990,3 +1990,47 @@ kbd { font-family: var(--f-mono); font-size: 12px; border: 1.5px solid var(--ink
 .side.pinning { box-shadow: inset -3px 0 0 0 var(--signal); }
 .side.pinning .navlbl { color: var(--signal); }
 .pinned.dropping { box-shadow: inset 0 3px 0 0 var(--signal); }
+
+/* --------------------------------------------- project overview (V2.12.0) */
+
+/* Fewer, larger regions with a reading order: the bar across the top, then
+   what you would do next, then the lists. Outlines only where a box really is
+   separate — Next up — so the page reads as one page, not nine cards. */
+.ov { display: flex; flex-direction: column; gap: 20px; padding-top: 14px; }
+
+.ov-status { display: grid; grid-template-columns: minmax(0, auto) minmax(220px, 1fr); gap: 20px 32px; align-items: end; border-bottom: var(--rule); padding-bottom: 14px; }
+.ov-figs { display: flex; gap: 28px; flex-wrap: wrap; }
+.ov-fig { display: flex; flex-direction: column; gap: 2px; }
+.ov-fig .big-num { line-height: 1; }
+.ov-fig .eyebrow { color: var(--grey); }
+.ov-bar-wrap { display: flex; flex-direction: column; gap: 8px; }
+.ov-bar { display: flex; height: 10px; background: var(--wash); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.ov-bar i { display: block; height: 100%; }
+.ov-bar i.done { background: var(--ink); }
+.ov-bar i.running { background: var(--signal); }
+.ov-bar i.planned { background: color-mix(in srgb, var(--ink) 22%, transparent); }
+.ov-due { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 13.5px; }
+.ov-due .late { color: var(--danger); }
+
+.ov-cols { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 20px 28px; align-items: start; }
+.ov-main, .ov-side { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+
+.ov-region { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ov-head { display: flex; align-items: baseline; gap: 10px; border-bottom: var(--rule); padding-bottom: 6px; margin-bottom: 2px; }
+.ov-head .h3 { margin: 0; }
+.ov-head .btn, .ov-head .hint { margin-left: auto; }
+.ov-region .row { padding: 7px 0; font-size: 13.5px; }
+.ov-region .row:last-child { border-bottom: 0; }
+.ov-sub { display: flex; flex-direction: column; gap: 2px; padding-top: 12px; }
+.ov-sub > .eyebrow { color: var(--grey); padding-bottom: 2px; }
+
+.ov .t-next { gap: 8px; }
+.ov .t-todo-add { margin-top: 10px; }
+
+@media (max-width: 1000px) {
+  .ov-cols { grid-template-columns: minmax(0, 1fr); }
+}
+/* The old free-text box is a leftover, not the page's main event: it keeps
+   its own height instead of stretching down the column. */
+.ov-region .older-notes { flex: 0 0 auto; }
+.ov-region .notes-input { min-height: 90px; max-height: 220px; }
