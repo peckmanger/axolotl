@@ -9,7 +9,7 @@ import { SyncLine } from './SyncLine'
 import { TimerBar } from '../runs/TimerBar'
 import { TabStrip } from './tabs'
 import { ContextMenu } from './ContextMenu'
-import { usePins, unpin } from './pins'
+import { usePins, unpin, pin as addPin, movePin, pinOfPath, type PinKind } from './pins'
 import { useExperiments, useProjects, useTemplates } from '../projects/ProjectsPages'
 import { useNotes } from '../notes/NotesPages'
 import { noteTitle } from '../domain/notes'
@@ -25,6 +25,7 @@ import { Shortcuts } from './shortcuts'
 import { AccountChip, AvatarAssign } from '../account/Avatar'
 import { Alerts } from './Alerts'
 import { SelectMenus } from './SelectMenu'
+import { hasDrag, readDrag, useLinkDragging } from './dragDrop'
 
 export const NAV: { to: string; label: string; short: string; icon: IconName; phone?: boolean }[] = [
   { to: '/', label: 'Today', short: 'Today', icon: 'today', phone: true },
@@ -78,12 +79,48 @@ function Pinned() {
       }
     })
     .filter((x) => !!x)
+  const [over, setOver] = useState<number | null>(null)
+  // V2.11.0: a pin can be dragged up or down the list, and something dropped
+  // between two pins is pinned there.
+  const takeDrop = (e: React.DragEvent, at: number) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setOver(null)
+    const moving = e.dataTransfer.getData('application/x-axolotl-pin')
+    if (moving) {
+      const [kind, ...rest] = moving.split(':')
+      movePin(kind as PinKind, rest.join(':'), at)
+      return
+    }
+    const item = readDrag(e.dataTransfer)
+    const p = item && pinOfPath(item.path)
+    if (p) {
+      addPin(p.kind, p.id)
+      movePin(p.kind, p.id, at)
+    }
+  }
+  const takeOver = (e: React.DragEvent, at: number) => {
+    if (!hasDrag(e.dataTransfer) && !e.dataTransfer.types.includes('application/x-axolotl-pin')) return
+    e.preventDefault()
+    e.stopPropagation()
+    setOver(at)
+  }
   if (!items.length) return null
   return (
     <>
       <div className="navlbl">Pinned</div>
-      {items.map((i) => (
-        <NavLink key={`${i.kind}:${i.id}`} to={i.to} className="pinned">
+      {items.map((i, at) => (
+        <NavLink
+          key={`${i.kind}:${i.id}`}
+          to={i.to}
+          className={`pinned${over === at ? ' dropping' : ''}`}
+          draggable
+          data-drag-title={`${i.code} ${i.name}`}
+          onDragStart={(e) => e.dataTransfer.setData('application/x-axolotl-pin', `${i.kind}:${i.id}`)}
+          onDragOver={(e) => takeOver(e, at)}
+          onDragLeave={() => setOver(null)}
+          onDrop={(e) => takeDrop(e, at)}
+        >
           <span className="pin-dot" style={{ ['--k' as string]: i.colour }} aria-hidden="true" />
           <span className="pin-name">
             <b className="num">{i.code}</b> {i.name}
@@ -217,6 +254,10 @@ export function AppShell() {
   const { storage, folder } = useStorage()
   const { main: nav, more: navMore } = desktopEntries(useNav(), useNavPrefs())
   const [update, setUpdate] = useState(false)
+  // V2.11.0: anything with a link can be dragged; the sidebar lights up while
+  // something that can be pinned is over it.
+  const [pinning, setPinning] = useState(false)
+  useLinkDragging()
   useEffect(() => onUpdate(setUpdate), [])
   // Things that stick to the top of the page (the calculator's result, the
   // builder's palette) sit just under the tabs, so they need their height.
@@ -230,7 +271,27 @@ export function AppShell() {
   }, [])
   return (
     <div className="shell">
-      <aside className="side" aria-label="Main navigation">
+      <aside
+        className={`side${pinning ? ' pinning' : ''}`}
+        aria-label="Main navigation"
+        onDragOver={(e) => {
+          if (!hasDrag(e.dataTransfer)) return
+          e.preventDefault()
+          e.dataTransfer.dropEffect = 'copy'
+          setPinning(true)
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setPinning(false)
+        }}
+        onDrop={(e) => {
+          setPinning(false)
+          const item = readDrag(e.dataTransfer)
+          const p = item && pinOfPath(item.path)
+          if (!p) return
+          e.preventDefault()
+          addPin(p.kind, p.id)
+        }}
+      >
         <div className="brand">
           <Mark />
           {APP_NAME}

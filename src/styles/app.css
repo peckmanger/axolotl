@@ -1970,3 +1970,23 @@ kbd { font-family: var(--f-mono); font-size: 12px; border: 1.5px solid var(--ink
    segmented rows (V2.10.0). */
 .todo-seg { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .todo-seg button[aria-checked='true'] { background: var(--ink); color: var(--paper); }
+
+/* ------------------------------------------------------- drag and drop (V2.11.0) */
+
+/* What follows the pointer: the app's own pill, not a washed-out copy of the row. */
+.dragpill {
+  position: fixed; top: -1000px; left: -1000px; pointer-events: none;
+  background: var(--ink); color: var(--paper); padding: 7px 12px; font-weight: 800;
+  font-size: 12px; letter-spacing: .02em; max-width: 280px; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; box-shadow: 0 6px 18px rgba(0, 0, 0, .28);
+}
+
+/* The gap a drop would go into: a line, drawn before anything moves. */
+.tabstrip-tab.dropping { box-shadow: inset 3px 0 0 0 var(--signal); }
+.tabstrip-end { width: 0; align-self: stretch; }
+.tabstrip-end.dropping { width: 3px; background: var(--signal); }
+.tabstrip-tab[draggable='true'] > button { cursor: grab; }
+
+.side.pinning { box-shadow: inset -3px 0 0 0 var(--signal); }
+.side.pinning .navlbl { color: var(--signal); }
+.pinned.dropping { box-shadow: inset 0 3px 0 0 var(--signal); }

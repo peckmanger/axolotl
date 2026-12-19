@@ -45,6 +45,21 @@ export function togglePin(kind: PinKind, id: string) {
   write(isPinned(kind, id) ? now.filter((p) => !(p.kind === kind && p.id === id)) : [...now, { kind, id }])
 }
 
+/** Pins it if it is not pinned already (V2.11.0: dropped on the sidebar). */
+export function pin(kind: PinKind, id: string) {
+  if (!isPinned(kind, id)) write([...read(), { kind, id }])
+}
+
+/** Moves a pin to a place in the list, so the sidebar reads the way you want. */
+export function movePin(kind: PinKind, id: string, at: number) {
+  const now = read()
+  const from = now.findIndex((p) => p.kind === kind && p.id === id)
+  if (from < 0) return
+  const rest = now.filter((_, i) => i !== from)
+  const to = Math.max(0, Math.min(from < at ? at - 1 : at, rest.length))
+  write([...rest.slice(0, to), now[from], ...rest.slice(to)])
+}
+
 export const unpin = (kind: PinKind, id: string) => write(read().filter((p) => !(p.kind === kind && p.id === id)))
 
 function subscribe(fn: () => void) {
