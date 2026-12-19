@@ -260,3 +260,53 @@ export function setExperimentCulture(s: ExperimentSettings, lineId: string, on: 
   const { cultureIds: _drop, ...rest } = s
   return ids.length ? { ...rest, cultureIds: ids } : rest
 }
+
+// ------------------------------------------------------------------ list filters (V2.3.0)
+
+export type ProjectFilter = 'all' | 'open' | ProjectStatus
+export type ProjectSort = 'code' | 'name' | 'due' | 'experiments' | 'next'
+export const PROJECT_SORTS: { id: ProjectSort; label: string }[] = [
+  { id: 'code', label: 'Number' },
+  { id: 'name', label: 'Name' },
+  { id: 'due', label: 'Due date' },
+  { id: 'next', label: 'Next experiment' },
+  { id: 'experiments', label: 'Most experiments' },
+]
+
+/**
+ * The project list as filtered and sorted. Sorted by number it stays a tree,
+ * and a sub-project that matches keeps its parents in view so it is not shown
+ * out of context; any other order is a flat list.
+ */
+export function listProjects(
+  projects: Project[],
+  experiments: Experiment[],
+  opts: { search: string; filter: ProjectFilter; sort: ProjectSort },
+  day: string,
+): { project: Project; depth: number }[] {
+  const q = opts.search.trim().toLowerCase()
+  const statusOk = (p: Project) => opts.filter === 'all' || (opts.filter === 'open' ? p.status !== 'done' : p.status === opts.filter)
+  const textOk = (p: Project) => !q || p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q) || (p.notes ?? '').toLowerCase().includes(q)
+  const match = projects.filter((p) => statusOk(p) && textOk(p))
+  const count = (p: Project) => experiments.filter((x) => x.project_id === p.id).length
+  const next = (p: Project) =>
+    experiments
+      .filter((x) => x.project_id === p.id && x.planned_date && x.planned_date >= day && x.status !== 'done' && x.status !== 'cancelled')
+      .map((x) => x.planned_date!)
+      .sort()[0] ?? '9999'
+  if (opts.sort === 'code') {
+    const byId = new Map(projects.map((p) => [p.id, p]))
+    const keep = new Set<string>()
+    for (const p of match) {
+      for (let x: Project | undefined = p; x && !keep.has(x.id); x = x.parent_id ? byId.get(x.parent_id) : undefined) keep.add(x.id)
+    }
+    return projectTree(projects.filter((p) => keep.has(p.id)))
+  }
+  const by: Record<Exclude<ProjectSort, 'code'>, (a: Project, b: Project) => number> = {
+    name: (a, b) => a.name.localeCompare(b.name),
+    due: (a, b) => (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999'),
+    next: (a, b) => next(a).localeCompare(next(b)),
+    experiments: (a, b) => count(b) - count(a),
+  }
+  return match.sort((a, b) => by[opts.sort as Exclude<ProjectSort, 'code'>](a, b) || compareCodes(a.code, b.code)).map((project) => ({ project, depth: 0 }))
+}

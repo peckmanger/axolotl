@@ -75,6 +75,7 @@ describe('settings', () => {
     expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual([
       'Appearance',
       'Sidebar',
+      'Plan overview',
       'Working hours',
       'Storage',
       'Notifications',
