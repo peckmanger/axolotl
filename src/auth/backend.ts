@@ -66,10 +66,17 @@ export interface AuthBackend {
   /** Spends a recovery code: removes all TOTP factors so a new one can be enrolled. */
   redeemRecoveryCode(code: string): Promise<void>
   remainingRecoveryCodes(): Promise<number>
-  /** Signed out: emails a 6-digit code that lets the owner of the address set a new password. */
-  sendPasswordResetCode(email: string): Promise<void>
-  /** Spends that code: signs in at aal1, so two-factor still follows. */
-  verifyPasswordResetCode(email: string, code: string): Promise<void>
+  /**
+   * Signed out: emails a link that lets the owner of the address set a new
+   * password. Opening it signs in at aal1, so two-factor still follows.
+   * Supabase's default "Reset password" email works as it is (V2.6.1).
+   */
+  sendPasswordResetLink(email: string): Promise<void>
+  /**
+   * Once per page load: whether the app was opened from a reset link.
+   * `ok: false` means the link was used already or has expired.
+   */
+  takeResetLink(): { ok: true } | { ok: false; message: string } | null
   /** Signed in: emails a 6-digit code that confirms a password change. */
   sendReauthenticationCode(): Promise<void>
   /** Sets a new password. `code` is the emailed confirmation code, when one was asked for. */
@@ -78,6 +85,8 @@ export interface AuthBackend {
   setAvatar(avatar: { animal: string; colour: string }): Promise<void>
   /** Demo mode only: the last email the fake server "sent", so the demo can show it. */
   demoInbox?(): string | null
+  /** Demo mode only: "clicks" the link in the last reset email. */
+  demoOpenResetLink?(): Promise<void>
   /** Called after any change to the session. Returns an unsubscribe function. */
   onChange(listener: () => void): () => void
 }

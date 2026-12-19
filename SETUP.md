@@ -1190,27 +1190,24 @@ What it gives you:
   Settings → Repositories → **Plasmid and primer archive** is the only place
   it can be restored or deleted for good.
 
-## Part 21 · Password reset and change by emailed code (V2.6.0, no migration)
+## Part 21 · Password reset and change (V2.6.0, reworked in V2.6.1, no migration)
 
-The app now changes and resets passwords with a 6-digit code sent by email. Supabase sends the emails; two settings in the Supabase dashboard make them carry the code. Everything is clicked in the browser.
+Supabase sends the emails with its own default text. Nothing in the email templates needs editing, so no custom SMTP is needed. Everything is clicked in the browser.
 
-1. Open your project at supabase.com, then **Authentication** in the left bar.
-2. Open **Emails** (in older dashboards: **Email Templates**) and pick **Reset Password**.
-3. Replace the message body with the text below, then **Save**:
+**Forgot password** (sign-in screen → "Forgot your password?") emails a link. The link opens Axolotl, asks for the authenticator code as usual, then asks for the new password. A link works once, for an hour.
 
-   ```html
-   <h2>Reset your Axolotl password</h2>
-   <p>Your code is <strong>{{ .Token }}</strong></p>
-   <p>Type it into Axolotl where it asks for the code from the email. It works once, for an hour. If you did not ask for this, ignore this email.</p>
-   ```
+**Change password** (Settings → Security) emails a 6-digit code. Supabase's default "Reauthentication" email already shows the code.
 
-4. Pick **Reauthentication** in the same list. Its default text already shows `{{ .Token }}`; leave it, or use:
+Check these once:
 
-   ```html
-   <h2>Confirm your new Axolotl password</h2>
-   <p>Your code is <strong>{{ .Token }}</strong></p>
-   ```
+1. Open your project at supabase.com, then **Authentication → URL Configuration**.
+2. **Site URL** must be the app's address, `https://peckmanger.github.io/axolotl/`. The reset link lands there. If it is something else (for example `http://localhost:3000`), change it and **Save**.
+3. Under **Authentication → Sign In / Providers → Email**, **Secure password change** can stay off. If you switch it on, Supabase asks for the emailed code on a change, which the app already does.
 
-5. Under **Authentication → Sign In / Providers → Email**, switch on **Secure password change** and save. With it on, Supabase itself refuses a password change without the emailed code.
+Limits of Supabase's built-in email, without custom SMTP:
+
+- It only sends to addresses that are members of your Supabase organisation (**Organization settings → Team**). Your own address works if it is the one you log in to supabase.com with. Anyone else you invite needs adding to the team, or a custom SMTP.
+- It sends only a few emails an hour for the whole project. If "Send the link again" says to wait, wait an hour.
+- The emails can land in spam. They come from Supabase, called "Reset Your Password" and "Confirm reauthentication".
 
 Profile pictures are kept on each account (its user metadata), so there is nothing to set up for them. Everyone gets a random animal the first time they open the app after this update, and can change it in **Settings → Security**.

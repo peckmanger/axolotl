@@ -118,8 +118,14 @@ export class MemoryAuthBackend implements AuthBackend {
   private mail(u: FakeUser, kind: 'recovery' | 'reauth') {
     const value = String(Math.floor(100000 + Math.random() * 900000))
     u.code = { value, kind, at: this.now() }
-    this.inbox = `${kind === 'recovery' ? 'Reset your password' : 'Confirm it is you'}: your code is ${value}`
+    this.inbox = kind === 'recovery' ? 'Reset Password. Follow this link to reset the password for your user.' : `Confirm reauthentication. Enter the code: ${value}`
+    if (kind === 'recovery') this.resetFor = u.email
   }
+
+  /** Who the last reset email went to, so the demo can "open" its link. */
+  private resetFor: string | null = null
+  /** Set when a reset link was opened, until the app asks. */
+  private openedLink: { ok: true } | { ok: false; message: string } | null = null
 
   private spend(u: FakeUser, kind: 'recovery' | 'reauth', code: string) {
     const ok = u.code && u.code.kind === kind && u.code.value === code.trim() && this.now() - u.code.at < 3600_000
@@ -127,19 +133,31 @@ export class MemoryAuthBackend implements AuthBackend {
     u.code = undefined
   }
 
-  async sendPasswordResetCode(email: string) {
+  async sendPasswordResetLink(email: string) {
     const u = this.users.get(email)
     // Like Supabase: the same answer whether or not the address has an account.
     if (u) this.mail(u, 'recovery')
     this.persist()
   }
 
-  async verifyPasswordResetCode(email: string, code: string) {
-    const u = this.users.get(email)
-    if (!u) throw new AuthError('invalid_code', 'That code is not right, or it has expired. Ask for a new one.')
-    this.spend(u, 'recovery', code)
-    this.session = { userId: u.id, aal: 'aal1' }
+  /** Opens the link in the last reset email: like Supabase, it signs in at aal1, once, within the hour. */
+  async demoOpenResetLink() {
+    const u = this.resetFor ? this.users.get(this.resetFor) : undefined
+    const fresh = u?.code && u.code.kind === 'recovery' && this.now() - u.code.at < 3600_000
+    if (!u || !fresh) {
+      this.openedLink = { ok: false, message: 'That reset link was used already or has expired. Ask for a new one.' }
+    } else {
+      u.code = undefined
+      this.session = { userId: u.id, aal: 'aal1' }
+      this.openedLink = { ok: true }
+    }
     this.persist()
+  }
+
+  takeResetLink() {
+    const l = this.openedLink
+    this.openedLink = null
+    return l
   }
 
   async sendReauthenticationCode() {

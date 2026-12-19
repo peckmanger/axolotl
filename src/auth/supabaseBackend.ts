@@ -43,7 +43,32 @@ async function unwrap<R extends { data: unknown; error: unknown }>(p: PromiseLik
   return res.data as Ok<R>
 }
 
-export function createSupabaseAuthBackend(supabase: SupabaseClient): AuthBackend {
+type ResetLink = ReturnType<AuthBackend['takeResetLink']>
+
+/**
+ * Reads a password reset link from the address bar. Call it before the
+ * Supabase client starts, because the client clears the address once it has
+ * signed in from it. The default email links through Supabase back to the app
+ * with `#access_token…&type=recovery`, or `#error=…` when the link is spent.
+ */
+export function readResetLink(loc: { hash: string; search: string } = window.location): ResetLink {
+  const p = new URLSearchParams(loc.hash.replace(/^#/, ''))
+  const q = new URLSearchParams(loc.search)
+  if (p.get('type') === 'recovery' && p.get('access_token')) return { ok: true }
+  const code = p.get('error_code') ?? q.get('error_code')
+  if (code) {
+    const expired = code === 'otp_expired' || /expired|invalid/i.test(p.get('error_description') ?? q.get('error_description') ?? '')
+    return { ok: false, message: expired ? 'That email link was used already or has expired. Ask for a new one.' : `That email link did not work (${code.replace(/_/g, ' ')}). Ask for a new one.` }
+  }
+  return null
+}
+
+export function createSupabaseAuthBackend(supabase: SupabaseClient, resetLink: ResetLink = null): AuthBackend {
+  let link = resetLink
+  // Backup: the client also announces a reset link when it signs in from one.
+  supabase.auth.onAuthStateChange((event) => {
+    if (event === 'PASSWORD_RECOVERY' && !link) link = { ok: true }
+  })
   return {
     async signUp(email, password) {
       const data = await unwrap(
@@ -121,13 +146,15 @@ export function createSupabaseAuthBackend(supabase: SupabaseClient): AuthBackend
       return count ?? 0
     },
 
-    async sendPasswordResetCode(email) {
-      // The "Reset password" email template must show {{ .Token }} for the code to arrive (SETUP.md).
-      await unwrap(supabase.auth.resetPasswordForEmail(email))
+    async sendPasswordResetLink(email) {
+      // Supabase's default "Reset password" email links back here (SETUP.md Part 21).
+      await unwrap(supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin + import.meta.env.BASE_URL }))
     },
 
-    async verifyPasswordResetCode(email, code) {
-      await unwrap(supabase.auth.verifyOtp({ email, token: code, type: 'recovery' }))
+    takeResetLink() {
+      const l = link
+      link = null
+      return l
     },
 
     async sendReauthenticationCode() {
