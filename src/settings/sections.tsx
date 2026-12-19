@@ -43,9 +43,9 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'enzymes', label: 'Restriction enzymes', blurb: 'The enzymes a plasmid map offers', render: () => <EnzymeSettings /> },
   { id: 'security', label: 'Security', blurb: 'Account, two-factor and recovery codes', render: () => <SecuritySettings /> },
   {
-    id: 'repositories',
-    label: 'Repositories',
-    blurb: 'Protocol archive, plasmid archive, purging a project',
+    id: 'archive',
+    label: 'Archive',
+    blurb: 'Archived protocols, plasmids and primers; purging a project',
     render: () => (
       <>
         <ProtocolArchive />
@@ -56,4 +56,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   },
 ]
 
-export const settingsSection = (id: string | undefined) => SETTINGS_SECTIONS.find((s) => s.id === id)
+/** Old addresses that still lead somewhere: Repositories became Archive in V2.0.2. */
+const RENAMED: Record<string, string> = { repositories: 'archive' }
+
+export const settingsSection = (id: string | undefined) => SETTINGS_SECTIONS.find((s) => s.id === (id && RENAMED[id] ? RENAMED[id] : id))

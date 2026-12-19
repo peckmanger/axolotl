@@ -84,7 +84,7 @@ export function useDeleteItem(): (path: string) => MenuItem | null {
           if (!t || !canProtocols) return null
           return item(
             'Move protocol to the archive',
-            `Move “${t.latest.name}” to the archive? It leaves the library and the protocol pickers, and waits in Settings → Repositories until you restore it or delete it for good. Experiments and runs that use it are not affected.`,
+            `Move “${t.latest.name}” to the archive? It leaves the library and the protocol pickers, and waits in Settings → Archive until you restore it or delete it for good. Experiments and runs that use it are not affected.`,
             async () => {
               for (const v of archiveTemplate(t, now())) await storage.save('protocol_versions', versionRow(v))
             },

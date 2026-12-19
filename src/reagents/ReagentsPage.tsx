@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { CHEMICALS, type Chemical } from '../domain/chemicals'
+import { CHEMICALS, searchMw, type Chemical, type MwHit } from '../domain/chemicals'
 import {
   CATEGORIES,
   DEFAULT_WARN_DAYS,
@@ -29,6 +29,7 @@ import { useRuns } from '../runs/useRuns'
 import { SidePanel, Tabs } from '../shell/SidePanel'
 import { useCanWrite, useStorage } from '../storage/StorageProvider'
 import { useReagents } from './useReagents'
+import { Suggest } from './Suggest'
 
 // The reagent shelf: what you keep, each bottle (lot) of it, and what is
 // about to expire. A lot picked during a run is recorded in the lab book, so
@@ -534,7 +535,22 @@ function ReagentFields({ reagent, busy, onSave, onRetire }: { reagent: Reagent; 
   const set = (patch: Partial<Reagent>) => setD((x) => ({ ...x, ...patch }))
   return (
     <div className="stack">
-      <Text label="Name" value={d.name} onChange={(name) => set({ name: name ?? '' })} />
+      <div className="field">
+        <label htmlFor="rf-name">Name</label>
+        {/* Searches the chemical library as you type; picking a match fills in
+            its molar mass and formula, which you can still change. */}
+        <Suggest<MwHit>
+          id="rf-name"
+          value={d.name}
+          onText={(name) => set({ name })}
+          options={searchMw(d.name)}
+          keyOf={(h) => h.name}
+          render={(h) => ({ title: h.name, detail: [h.formula, h.detail].filter(Boolean).join(' · '), end: <span className="num nowrap keepcase">{mwText(h.mw, h.approx)}</span> })}
+          onPick={(h) => set({ name: h.name, mw: h.mw, formula: h.formula ?? d.formula, ...(h.detail === 'protein' ? { category: 'biological' as ReagentCategory } : {}) })}
+          placeholder="Start typing, e.g. Tris, HEPES, DTT"
+        />
+        <p className="hint">Pick a match from the chemical library and its molar mass is filled in.</p>
+      </div>
       <div className="field">
         <label htmlFor="rf-category">Category</label>
         <select id="rf-category" className="input" value={d.category} onChange={(e) => set({ category: e.target.value as ReagentCategory })}>

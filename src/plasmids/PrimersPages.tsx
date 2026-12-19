@@ -243,7 +243,7 @@ export function PrimerPage() {
               className="btn"
               disabled={busy}
               onClick={() => {
-                if (!confirm(`Archive “${primer.name}”? It leaves the repository and waits in Settings → Repositories until you restore it or delete it for good.`)) return
+                if (!confirm(`Archive “${primer.name}”? It leaves the repository and waits in Settings → Archive until you restore it or delete it for good.`)) return
                 void save({ archived_at: new Date().toISOString() }).then(() => navigate('/primers'))
               }}
             >

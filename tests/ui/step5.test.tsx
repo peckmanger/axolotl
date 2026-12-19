@@ -129,9 +129,27 @@ describe('calendar and to-dos', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }))
     await screen.findByText('Western blot')
     const box = document.querySelector<HTMLElement>('.hg-ev')!
-    expect(box.style.top).toBe(`${13 * 48}px`)
+    // The grid starts at 06:00: the night is cut off unless it is asked for.
+    expect(box.style.top).toBe(`${(13 - 6) * 48}px`)
     expect(box.style.height).toBe(`${1.5 * 48 - 2}px`)
     expect(screen.getByText('13:00–14:30')).toBeInTheDocument()
+  })
+
+  it('the night is cut off, an entry in it is counted, and Night hours shows it', async () => {
+    const m = await mac()
+    const user = userEvent.setup()
+    app(m.storage, '/calendar?view=day')
+    await user.click(await screen.findByRole('button', { name: 'New entry' }))
+    await user.type(screen.getByLabelText('What'), 'Late flask check')
+    fireEvent.change(screen.getByLabelText('Starts'), { target: { value: '23:00' } })
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    const note = await screen.findByRole('button', { name: /1 entry is between 22:00 and 06:00/ })
+    expect(screen.queryByText('Late flask check')).toBeNull()
+    await user.click(note)
+    expect(await screen.findByText('Late flask check')).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Night hours' })).toBeChecked()
+    expect(document.querySelector<HTMLElement>('.hg-ev')!.style.top).toBe(`${23 * 48}px`)
+    await user.click(screen.getByRole('checkbox', { name: 'Night hours' }))
   })
 
   it('the month view shows the whole month and opens a day', async () => {
