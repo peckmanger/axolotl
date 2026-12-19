@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   addDays,
@@ -59,10 +59,16 @@ const readNight = () => {
 export const DAY_FROM = 6
 export const DAY_TO = 22
 
-type View = 'month' | 'week' | 'day'
+type View = 'month' | 'week' | 'two' | 'day'
 const VIEWS: { id: View; label: string }[] = [
   { id: 'month', label: 'Month' },
   { id: 'week', label: 'Week' },
+  { id: 'day', label: 'Day' },
+]
+/** The phone has no room for seven columns: two days side by side instead (V2.5.0). */
+const PHONE_VIEWS: { id: View; label: string }[] = [
+  { id: 'month', label: 'Month' },
+  { id: 'two', label: '2 days' },
   { id: 'day', label: 'Day' },
 ]
 
@@ -81,8 +87,12 @@ export function CalendarPage() {
   const { canWrite } = useCanWrite('calendar_events')
   const { busy, error, run } = useAction()
   const [params, setParams] = useSearchParams()
-  // The phone is the device you run the day from, so it opens on the day.
-  const view: View = (VIEWS.some((v) => v.id === params.get('view')) ? params.get('view') : isPhone() ? 'day' : 'week') as View
+  // The phone opens on today and tomorrow side by side; the computer on the week.
+  const phone = isPhone()
+  const views = phone ? PHONE_VIEWS : VIEWS
+  const asked = params.get('view')
+  const swapped = phone && asked === 'week' ? 'two' : !phone && asked === 'two' ? 'week' : asked
+  const view: View = (views.some((v) => v.id === swapped) ? swapped : phone ? 'two' : 'week') as View
   const day = /^\d{4}-\d{2}-\d{2}$/.test(params.get('day') ?? '') ? params.get('day')! : today()
   const go = (patch: { view?: View; day?: string }) => {
     const next = new URLSearchParams(params)
@@ -131,8 +141,23 @@ export function CalendarPage() {
   const create = (d: string, time: string | null = null) => canWrite && setEditing(newEvent('', d, time ? { time, minutes: 60 } : {}))
 
   const step = (n: number) => go({ day: view === 'month' ? addMonths(day, n) : addDays(day, view === 'week' ? n * 7 : n) })
-  const days = view === 'week' ? weekOf(day) : [day]
-  const label = view === 'month' ? monthName(day) : view === 'week' ? `${niceDay(days[0])} – ${niceDay(days[6])}` : niceLongDay(day)
+  const days = view === 'week' ? weekOf(day) : view === 'two' ? [day, addDays(day, 1)] : [day]
+  const label = view === 'month' ? monthName(day) : view === 'week' ? `${niceDay(days[0])} – ${niceDay(days[6])}` : view === 'two' ? `${niceDay(days[0])} – ${niceDay(days[1])}` : niceLongDay(day)
+  // On the phone, a sideways swipe over the days moves a day (a month in month view).
+  const swipe = useRef<{ x: number; y: number } | null>(null)
+  const swipeProps = phone
+    ? {
+        onTouchStart: (e: React.TouchEvent) => (swipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }),
+        onTouchEnd: (e: React.TouchEvent) => {
+          const s0 = swipe.current
+          swipe.current = null
+          if (!s0) return
+          const dx = e.changedTouches[0].clientX - s0.x
+          const dy = e.changedTouches[0].clientY - s0.y
+          if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) step(dx < 0 ? 1 : -1)
+        },
+      }
+    : {}
 
   return (
     <>
@@ -149,15 +174,15 @@ export function CalendarPage() {
           ) : undefined
         }
       />
-      <Tabs tabs={VIEWS} value={view} onChange={(v) => go({ view: v })} />
+      <Tabs tabs={views} value={view} onChange={(v) => go({ view: v })} />
       <div className="page wide">
         {error && <p className="error" role="alert">{error}</p>}
         <div className="cal-head">
-          <button className="btn sm" onClick={() => step(-1)} aria-label={`Previous ${view}`}>
+          <button className="btn sm" onClick={() => step(-1)} aria-label={`Previous ${view === 'two' ? 'day' : view}`}>
             ‹
           </button>
           <strong className="cal-range">{label}</strong>
-          <button className="btn sm" onClick={() => step(1)} aria-label={`Next ${view}`}>
+          <button className="btn sm" onClick={() => step(1)} aria-label={`Next ${view === 'two' ? 'day' : view}`}>
             ›
           </button>
           <button className="btn sm" onClick={() => go({ day: today() })}>
@@ -173,6 +198,7 @@ export function CalendarPage() {
           )}
         </div>
 
+        <div className="cal-swipe" {...swipeProps}>
         {view === 'month' ? (
           <MonthView day={day} events={events} tasks={tasks} projects={projects} onPick={(d) => go({ view: 'day', day: d })} onOpen={open} />
         ) : (
@@ -193,6 +219,7 @@ export function CalendarPage() {
             onPickDay={(d) => go({ view: 'day', day: d })}
           />
         )}
+        </div>
         <p className="hint" style={{ paddingTop: 12 }}>
           To-dos live under <Link to="/todos">To-dos</Link>. Tick “To-dos” above to see the open ones on the days they are due.
         </p>
