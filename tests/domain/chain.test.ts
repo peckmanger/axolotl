@@ -118,3 +118,12 @@ describe('conditions', () => {
     expect(reactionCount(s)).toBe(6)
   })
 })
+
+describe('the vehicle arm in per-condition text', () => {
+  it('reads "solvent only" instead of 0 µM, and keeps its other values', () => {
+    const s = withVehicle(set({ vehicle: 'DMSO', variables: [{ id: 'c', name: 'Concentration', kind: 'number', unit: 'µM' }, { id: 't', name: 'Time', kind: 'number', unit: 'h' }] }), true)
+    s.arms[0].values.t = '24'
+    expect(textForArm('Add {Concentration} for {Time}', s, 0)).toBe('Add solvent only for 24 h')
+    expect(textForArm('Add {Concentration} for {Time}', s, 1)).toBe('Add 1 µM for —')
+  })
+})

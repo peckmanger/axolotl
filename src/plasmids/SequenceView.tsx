@@ -107,7 +107,7 @@ export function SequenceView({ plasmid, features, cuts, primers, show, selection
       }
     }
     return byRow
-  }, [features, length, show.features])
+  }, [features, length, show.features, wrap])
 
   const primerRows = useMemo(() => {
     if (!show.primers || !length) return new Map<number, { p: PrimerBar; from: number; to: number }[]>()
@@ -127,7 +127,7 @@ export function SequenceView({ plasmid, features, cuts, primers, show, selection
       }
     }
     return byRow
-  }, [primers, length, show.primers])
+  }, [primers, length, show.primers, wrap])
 
   const cutRows = useMemo(() => {
     if (!show.cuts) return new Map<number, Cut[]>()
@@ -139,7 +139,7 @@ export function SequenceView({ plasmid, features, cuts, primers, show, selection
       byRow.set(row, list)
     }
     return byRow
-  }, [cuts, show.cuts])
+  }, [cuts, show.cuts, wrap])
 
   const baseAt = useCallback(
     (row: number, clientX: number, element: HTMLElement): number => {

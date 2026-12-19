@@ -11,6 +11,8 @@ import { EnzymeSettings } from './EnzymeSettings'
 import { NavSettings } from './NavSettings'
 import { SequenceArchive } from './SequenceArchive'
 import { WorkingHoursSettings } from './WorkingHoursSettings'
+import { PlanSettings } from './PlanSettings'
+import { ShortcutSettings } from './ShortcutSettings'
 
 // The parts of Settings, in the order the side list shows them. A new part is
 // one entry here: an id (it is the address, /settings/<id>), a name, one line
@@ -26,6 +28,7 @@ export interface SettingsSection {
 export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'appearance', label: 'Appearance', blurb: 'Theme and how numbers are written', render: () => <Appearance /> },
   { id: 'sidebar', label: 'Sidebar', blurb: 'Which places show, their order, the phone bar', render: () => <NavSettings /> },
+  { id: 'plan', label: 'Plan overview', blurb: 'Which view the first tab opens on', render: () => <PlanSettings /> },
   { id: 'hours', label: 'Working hours', blurb: 'When you are in the lab, for planning', render: () => <WorkingHoursSettings /> },
   { id: 'storage', label: 'Storage', blurb: 'The lab book folder and sync', render: () => <StorageSettings /> },
   {
@@ -39,8 +42,9 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
       </>
     ),
   },
-  { id: 'editor', label: 'Protocol editor', blurb: '# commands, incubators, microscopes, ladders', render: () => <EditorSettings /> },
+  { id: 'editor', label: 'Protocol editor', blurb: '# commands, chained calculators, incubators, ladders', render: () => <EditorSettings /> },
   { id: 'enzymes', label: 'Restriction enzymes', blurb: 'The enzymes a plasmid map offers', render: () => <EnzymeSettings /> },
+  { id: 'shortcuts', label: 'Keyboard shortcuts', blurb: 'Option + Space for Search, tabs from the keyboard', render: () => <ShortcutSettings /> },
   { id: 'security', label: 'Security', blurb: 'Account, two-factor and recovery codes', render: () => <SecuritySettings /> },
   {
     id: 'archive',

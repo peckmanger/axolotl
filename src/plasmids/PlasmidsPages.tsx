@@ -623,7 +623,7 @@ export function PlasmidPage() {
                 { k: 'features' as const, icon: 'features' as const, label: 'Features' },
                 { k: 'cuts' as const, icon: 'cuts' as const, label: 'Enzymes' },
                 { k: 'primers' as const, icon: 'primers' as const, label: 'Primers' },
-                ...(tab === 'sequence' ? [{ k: 'complement' as const, icon: 'strands' as const, label: 'Other strand' }] : []),
+                ...(tab === 'sequence' || tab === 'map' ? [{ k: 'complement' as const, icon: 'strands' as const, label: 'Other strand' }] : []),
               ]).map((t) => (
                 <button key={t.k} type="button" className="toggle" aria-pressed={show[t.k]} aria-label={`Show ${t.label.toLowerCase()}`} title={t.label} onClick={() => toggle(t.k)}>
                   <NavIcon name={t.icon} />
@@ -700,6 +700,7 @@ export function PlasmidPage() {
               primers={show.primers ? primerBars : []}
               selected={selected}
               onSelect={(fid) => editFeature(features.find((f) => f.id === fid) ?? features[0])}
+              complement={show.complement}
             />
             <div className="plasmid-under">
               <dl className="kv">

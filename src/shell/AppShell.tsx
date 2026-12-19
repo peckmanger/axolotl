@@ -20,9 +20,12 @@ import { NavIcon, type IconName } from './NavIcons'
 import { createPortal } from 'react-dom'
 import { desktopEntries, phoneEntries, useNavPrefs } from './navPrefs'
 import { WorkingHoursSync } from '../lib/workingHoursStore'
+import { usePlanLabel } from '../domain/planView'
+import { Shortcuts } from './shortcuts'
 
 export const NAV: { to: string; label: string; short: string; icon: IconName; phone?: boolean }[] = [
   { to: '/', label: 'Today', short: 'Today', icon: 'today', phone: true },
+  { to: '/search', label: 'Search', short: 'Search', icon: 'search' },
   { to: '/projects', label: 'Projects', short: 'Proj', icon: 'projects' },
   { to: '/experiments', label: 'Experiments', short: 'Exp', icon: 'experiments', phone: true },
   { to: '/protocols', label: 'Protocols', short: 'Proto', icon: 'protocols' },
@@ -36,6 +39,12 @@ export const NAV: { to: string; label: string; short: string; icon: IconName; ph
   { to: '/todos', label: 'To-dos', short: 'To-do', icon: 'todos', phone: true },
   { to: '/calc', label: 'Calculators', short: 'Calc', icon: 'calc' },
 ]
+
+/** NAV with the first place named after the view it opens on (Settings → Plan overview). */
+function useNav(): typeof NAV {
+  const { label, short } = usePlanLabel()
+  return NAV.map((n) => (n.to === '/' ? { ...n, label, short } : n))
+}
 
 /** What you pinned, in the order you pinned it. Anything deleted or archived drops out. */
 function Pinned() {
@@ -103,7 +112,7 @@ function PhoneBar() {
   const [more, setMore] = useState(false)
   const needsFolder = storage.role === 'master' && folder.state !== 'ready'
   // What is on the bar and what is under More are yours to choose (Settings → Sidebar).
-  const { bar, more: rest } = phoneEntries(NAV, useNavPrefs())
+  const { bar, more: rest } = phoneEntries(useNav(), useNavPrefs())
   return (
     <>
       {more && (
@@ -200,7 +209,7 @@ function SideMore({ items }: { items: typeof NAV }) {
 
 export function AppShell() {
   const { storage, folder } = useStorage()
-  const { main: nav, more: navMore } = desktopEntries(NAV, useNavPrefs())
+  const { main: nav, more: navMore } = desktopEntries(useNav(), useNavPrefs())
   const [update, setUpdate] = useState(false)
   useEffect(() => onUpdate(setUpdate), [])
   // Things that stick to the top of the page (the calculator's result, the
@@ -261,6 +270,7 @@ export function AppShell() {
           )}
           <TimerBar />
           <TabStrip />
+          <Shortcuts />
         </div>
         <FolderBanner />
         <Renumber />

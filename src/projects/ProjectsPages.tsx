@@ -11,6 +11,10 @@ import {
   PROJECT_STATUSES,
   projectRow,
   projectTree,
+  listProjects,
+  PROJECT_SORTS,
+  type ProjectFilter,
+  type ProjectSort,
   subtreeIds,
   toExperiment,
   toProject,
@@ -136,7 +140,10 @@ export function ProjectsPage() {
   const experiments = useExperiments().live
   const [adding, setAdding] = useState(false)
   const navigate = useNavigate()
-  const tree = projectTree(live)
+  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState<ProjectFilter>('all')
+  const [sort, setSort] = useState<ProjectSort>('code')
+  const tree = listProjects(live, experiments, { search, filter, sort }, today())
 
   return (
     <>
@@ -160,7 +167,28 @@ export function ProjectsPage() {
               : `Projects you create on the ${COMPUTER} appear here.`}
           </Empty>
         ) : (
-          <section className="section rule-top" aria-label="Projects">
+          <section className="section" aria-label="Projects">
+            <div className="filters">
+              <div className="filterbar">
+                <input className="input sm grow" type="search" placeholder="Search name, number or notes" aria-label="Search projects" value={search} onChange={(e) => setSearch(e.target.value)} />
+                <select className="input sm" aria-label="Show" value={filter} onChange={(e) => setFilter(e.target.value as ProjectFilter)}>
+                  <option value="all">All projects</option>
+                  <option value="open">Not done</option>
+                  <option value="active">Active</option>
+                  <option value="paused">Paused</option>
+                  <option value="done">Done</option>
+                </select>
+                <select className="input sm" aria-label="Sort projects" value={sort} onChange={(e) => setSort(e.target.value as ProjectSort)}>
+                  {PROJECT_SORTS.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      Sort: {o.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="rule-top">
+            {tree.length === 0 && <div className="row muted">Nothing matches.</div>}
             {tree.map(({ project: p, depth }) => {
               const n = experiments.filter((e) => e.project_id === p.id).length
               return (
@@ -181,6 +209,7 @@ export function ProjectsPage() {
                 </Link>
               )
             })}
+            </div>
           </section>
         )}
       </div>

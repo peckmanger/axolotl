@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { NavIcon } from './NavIcons'
 
 // Tabs inside the app, not in the browser.
 //
@@ -228,6 +229,9 @@ export function TabStrip() {
       ))}
       <button className="tabstrip-new" aria-label="New tab" title="New tab (opens Today)" onClick={() => openTab('/', 'Today')}>
         +
+      </button>
+      <button className="tabstrip-new tabstrip-search" aria-label="Search in a new tab" title="Search, in a new tab" onClick={() => openTab('/search', 'Search')}>
+        <NavIcon name="search" />
       </button>
     </div>
   )

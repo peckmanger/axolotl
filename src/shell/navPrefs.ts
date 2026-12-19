@@ -33,7 +33,7 @@ export interface NavEntry {
 export const PHONE_SLOTS = 4
 
 /** What the computer's sidebar lists before More, until you choose: Today and six more. */
-export const DESKTOP_MAIN = ['/', '/projects', '/experiments', '/protocols', '/cultures', '/calendar', '/todos']
+export const DESKTOP_MAIN = ['/', '/search', '/projects', '/experiments', '/protocols', '/cultures', '/calendar', '/todos']
 
 const KEY = 'axolotl:nav'
 const listeners = new Set<() => void>()
