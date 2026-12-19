@@ -63,6 +63,8 @@ export const reactionCount = (c: ConditionSet) => c.arms.length * Math.max(1, Ma
 export function armValue(arm: ConditionArm, v: ConditionVariable): string {
   const raw = (arm.values[v.id] ?? '').trim()
   if (!raw) return ''
+  // The vehicle arm gets no compound, only the solvent it is dissolved in.
+  if (arm.control === 'vehicle' && v.kind === 'number' && Number(raw) === 0) return 'solvent only'
   return v.kind === 'number' && v.unit ? `${raw} ${v.unit}` : raw
 }
 

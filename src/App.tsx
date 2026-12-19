@@ -26,6 +26,7 @@ import { CulturePage, CulturesPage } from './cultures/CulturesPage'
 import { ReagentPage, ReagentsPage } from './reagents/ReagentsPage'
 import { PlasmidPage, PlasmidsPage } from './plasmids/PlasmidsPages'
 import { PrimerPage, PrimersPage } from './plasmids/PrimersPages'
+import { SearchPage } from './search/SearchPage'
 
 function SignedIn({ services, userId }: { services: Services; userId: string }) {
   const [storage, setStorage] = useState<Storage | null>(null)
@@ -70,6 +71,7 @@ function SignedIn({ services, userId }: { services: Services; userId: string }) 
               <Route path="plasmids/:id" element={<PlasmidPage />} />
               <Route path="primers" element={<PrimersPage />} />
               <Route path="primers/:id" element={<PrimerPage />} />
+              <Route path="search" element={<SearchPage />} />
               <Route path="calc" element={<CalcListPage />} />
               <Route path="calc/:id" element={<CalcPage />} />
               <Route path="settings" element={<SettingsPage />} />
