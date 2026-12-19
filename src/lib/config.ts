@@ -7,7 +7,7 @@ export interface SupabaseSettings {
 }
 
 export type ConfigResult =
-  | { ok: true; demo: true }
+  | { ok: true; demo: true; site?: boolean }
   | { ok: true; demo: false; supabase: SupabaseSettings }
   | { ok: false; problems: string[] }
 
@@ -36,6 +36,9 @@ export function normaliseSupabaseUrl(raw: string | undefined): { url: string } |
 }
 
 export function readConfig(env: Record<string, string | undefined>): ConfigResult {
+  // VITE_DEMO_SITE is the public demo (V2.7.0): demo data, signed in already,
+  // and nothing can be changed. VITE_DEMO alone is the development sandbox.
+  if (env.VITE_DEMO_SITE === '1') return { ok: true, demo: true, site: true }
   if (env.VITE_DEMO === '1') return { ok: true, demo: true }
   const problems: string[] = []
   const url = normaliseSupabaseUrl(env.VITE_SUPABASE_URL)

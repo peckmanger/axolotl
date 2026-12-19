@@ -52,6 +52,18 @@ jobs:
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
           VITE_DEMO: '0'
         run: npm run build
+      # The public demo (V2.7.0): the same app with made-up data, already
+      # signed in and unable to save, served from /axolotl/demo/.
+      - name: Build the demo site
+        env:
+          BASE_PATH: /${{ github.event.repository.name }}/demo/
+          VITE_DEMO: '1'
+          VITE_DEMO_SITE: '1'
+        run: |
+          npm run build -- --outDir dist-demo
+          mkdir -p dist/demo
+          cp -R dist-demo/. dist/demo/
+          cp dist/demo/index.html dist/demo/404.html
       # GitHub Pages answers unknown paths with 404.html. Making it a copy of the
       # app means a reload on e.g. /axolotl/settings still opens the app.
       - run: cp dist/index.html dist/404.html
