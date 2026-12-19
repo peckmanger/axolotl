@@ -26,6 +26,7 @@ export interface CalcAnswer {
   rows: { label: string; value: string }[]
   table?: CalcResult['table']
   tables?: CalcResult['tables']
+  outputs?: CalcResult['outputs']
   savedAt: string
 }
 
@@ -38,10 +39,16 @@ export const calcTarget = (moduleId: string, runId?: string) => (runId ? `run:${
 export const experimentCalcTarget = (experimentId: string, calcId: string) => `exp:${experimentId}:${calcId}`
 
 /** The in-app path for a calculator, with who asked and what they had typed. */
-export function calcUrl(calc: string, target: string, label: string, inputs?: Values): string {
+export function calcUrl(calc: string, target: string, label: string, inputs?: Values, locked?: Record<string, string>): string {
   const q = new URLSearchParams({ for: target, label })
   if (inputs && Object.keys(inputs).length) q.set('inputs', encodeURIComponent(JSON.stringify(inputs)))
+  if (locked && Object.keys(locked).length) q.set('locked', encodeURIComponent(JSON.stringify(locked)))
   return `/calc/${calc}?${q}`
+}
+
+/** A calculator on its own, opened with some fields already filled (a result handed on). */
+export function plainCalcUrl(calc: string, inputs: Values): string {
+  return `/calc/${calc}?${new URLSearchParams({ inputs: encodeURIComponent(JSON.stringify(inputs)) })}`
 }
 
 /** Answers waiting for a step that is not on screen at the moment. */

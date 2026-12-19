@@ -13,6 +13,7 @@ import { ExportButton } from '../export/ExportPanel'
 import { useAction } from '../lib/useAction'
 import { Empty, PageHead } from '../pages/Page'
 import { ModuleView, TypeMark } from '../protocols/ModuleView'
+import { ProtocolModules } from '../protocols/Conditions'
 import { useCanAuthor, useRecords, useStorage } from '../storage/StorageProvider'
 import { askNotifications, primeAudio } from './alarm'
 import { CalcResultView, OpenCalculator } from '../calc/CalcModule'
@@ -226,11 +227,13 @@ function RunScreen({ run, state, entries }: { run: Run; state: RunState; entries
             </span>
             {done && <span className="tag ok">Done</span>}
           </div>
-          {step.modules.map((m) => (
-            <section key={m.id} className="run-module">
-              <RunModule run={run} state={state} step={m} stepKey={step.key} open={open} log={log} />
-            </section>
-          ))}
+          <ProtocolModules.Provider value={v.modules}>
+            {step.modules.map((m) => (
+              <section key={m.id} className="run-module">
+                <RunModule run={run} state={state} step={m} stepKey={step.key} open={open} log={log} />
+              </section>
+            ))}
+          </ProtocolModules.Provider>
 
           {extraCalcs(state).length > 0 && (
             <details className="xextras">
@@ -386,7 +389,7 @@ function RunModule({ run, state, step, stepKey, open, log }: { run: Run; state: 
     case 'table':
       return step.editableAtRun ? <RunTable m={step} state={state} open={open} log={log} /> : <ModuleView m={step} />
     case 'calculator':
-      return <RunCalculator m={step} run={run} state={state} open={open} log={log} />
+      return step.perCondition && step.armResults ? <ModuleView m={step} /> : <RunCalculator m={step} run={run} state={state} open={open} log={log} />
     case 'reagent':
       return <RunReagent m={step} run={run} state={state} open={open} stepKey={stepKey} />
     case 'incubation':

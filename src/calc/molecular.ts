@@ -90,7 +90,7 @@ export const sdsPage: CalcDef = {
 
 const pcrFields = (): Field[] => [
   { key: 'polymerase', label: 'Polymerase', kind: 'select', default: 'taq', options: polymerases().map((p) => ({ id: p.id, label: p.name })), hint: 'Add your own, or change the conditions, with "Polymerases" above' },
-  { key: 'pcrs', label: 'Number of PCRs', kind: 'number', default: '1', hint: 'Different reactions pipetted from the one master mix' },
+  { key: 'pcrs', label: 'Number of PCRs', kind: 'number', count: true, default: '1', hint: 'Different reactions pipetted from the one master mix' },
   {
     key: 'type',
     label: 'Type of PCR',
@@ -359,7 +359,7 @@ const MIX_UNITS = [
 ]
 
 const mixFields: Field[] = [
-  { key: 'reactions', label: 'Number of reactions', kind: 'number', default: '12' },
+  { key: 'reactions', label: 'Number of reactions', kind: 'number', count: true, default: '12' },
   { key: 'excess', label: 'Extra mix to make', kind: 'number', default: '10', unit: '%', hint: 'So the last tube is not short' },
   { key: 'unit', label: 'Volumes are in', kind: 'select', default: 'ul', options: MIX_UNITS.map((u) => ({ id: u.id, label: u.label })) },
   {

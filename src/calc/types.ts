@@ -26,6 +26,8 @@ interface FieldBase {
 
 export interface NumberField extends FieldBase {
   kind: 'number'
+  /** A how-many field (reactions, PCRs, conditions) that conditions can fill: arms × replicates. */
+  count?: true
   default: string
   unit?: string
   units?: Unit[]
@@ -78,6 +80,23 @@ export interface CalcResult {
   warnings: string[]
   /** Set when the inputs can't give a sensible answer. */
   error?: string
+  /** Numbers another calculator can take as an input (V2.2.0 chaining). */
+  outputs?: CalcOutput[]
+}
+
+/** What a result can hand on: a concentration, a volume or a mass. */
+export type Quantity = 'conc' | 'volume' | 'mass'
+
+export interface CalcOutput {
+  key: string
+  label: string
+  quantity: Quantity
+  /** In base units: molar (or mg/mL, %, ×), litres, grams. */
+  value: number
+  /** The unit it reads best in, e.g. 'mM'. */
+  unit: string
+  /** For a concentration: molar, mass, percent or fold. Only the same family can be handed on. */
+  family?: string
 }
 
 export interface CalcDef {
@@ -152,3 +171,26 @@ export const str = (v: Values, key: string) => String(v[key] ?? '')
 
 /** pmol of double-stranded DNA: ng ÷ (bp × 0.65). */
 export const pmol = (ng: number, bp: number) => ng / (bp * 0.65)
+
+/** What a number field takes, judged by its units: a concentration, a volume or a mass. */
+export function quantityOf(f: Field): { quantity: Quantity; families?: string[] } | null {
+  if (f.kind !== 'number' || !f.units?.length) return null
+  if (f.units.some((u) => VOL.some((x) => x.id === u.id && x.factor === u.factor))) return { quantity: 'volume' }
+  if (f.units.some((u) => MASS.some((x) => x.id === u.id && x.factor === u.factor))) return { quantity: 'mass' }
+  return { quantity: 'conc', families: [...new Set(f.units.map((u) => u.family ?? 'molar'))] }
+}
+
+/** Whether an output can go into a field. */
+export function fits(o: CalcOutput, f: Field): boolean {
+  const q = quantityOf(f)
+  if (!q || q.quantity !== o.quantity) return false
+  return o.quantity !== 'conc' || (q.families ?? ['molar']).includes(o.family ?? 'molar')
+}
+
+/** The field's new value and unit for an output, in the output's own unit when the field has it. */
+export function valueFor(o: CalcOutput, f: NumberField): { value: string; unit: string } {
+  const units = (f.units ?? []).filter((u) => o.quantity !== 'conc' || (u.family ?? 'molar') === (o.family ?? 'molar'))
+  const u = units.find((x) => x.id === o.unit) ?? units.find((x) => o.value / x.factor >= 1 && o.value / x.factor < 1000) ?? units[0]
+  const n = o.value / u.factor
+  return { value: String(Number(n.toPrecision(6))), unit: u.id }
+}

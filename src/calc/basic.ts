@@ -1,5 +1,7 @@
 import { mass, molar, num, sig, vol } from './format'
-import { base, CONC, fail, MASS, MOLAR, str, unitOf, VOL, type CalcDef, type Field } from './types'
+import { base, CONC, fail, MASS, MOLAR, str, unitOf, VOL, type CalcDef, type CalcOutput, type Field, type Quantity } from './types'
+
+export const out = (key: string, label: string, quantity: Quantity, value: number, unit: string, family?: string): CalcOutput => ({ key, label, quantity, value, unit, ...(family ? { family } : {}) })
 
 // The everyday calculators: molarity, dilution, weight/volume %, agarose gels
 // and RCF ↔ RPM.
@@ -49,16 +51,31 @@ export const molarity: CalcDef = {
     if (v.solve === 'mass') {
       if (!(c > 0 && V > 0)) return fail('Enter concentration and volume.')
       const g = c * V * mw
-      return { summary: `Weigh ${mass(g)}${of}, make up to ${vol(V)}`, rows: [{ label: 'Weigh', value: mass(g), strong: true }], warnings: [] }
+      return {
+        summary: `Weigh ${mass(g)}${of}, make up to ${vol(V)}`,
+        rows: [{ label: 'Weigh', value: mass(g), strong: true }],
+        warnings: [],
+        outputs: [out('conc', 'Concentration made', 'conc', c, unitOf(molarityFields, v, 'conc').id, 'molar'), out('volume', 'Volume made', 'volume', V, unitOf(molarityFields, v, 'volume').id)],
+      }
     }
     if (v.solve === 'conc') {
       if (!(m > 0 && V > 0)) return fail('Enter mass and volume.')
       const M = m / mw / V
-      return { summary: `${mass(m)}${of} in ${vol(V)} is ${molar(M)}`, rows: [{ label: 'Concentration', value: molar(M), strong: true }], warnings: [] }
+      return {
+        summary: `${mass(m)}${of} in ${vol(V)} is ${molar(M)}`,
+        rows: [{ label: 'Concentration', value: molar(M), strong: true }],
+        warnings: [],
+        outputs: [out('conc', 'Concentration', 'conc', M, 'mM', 'molar'), out('volume', 'Volume made', 'volume', V, unitOf(molarityFields, v, 'volume').id)],
+      }
     }
     if (!(m > 0 && c > 0)) return fail('Enter mass and concentration.')
     const L = m / mw / c
-    return { summary: `Dissolve ${mass(m)}${of} in ${vol(L)} for ${molar(c)}`, rows: [{ label: 'Make up to', value: vol(L), strong: true }], warnings: [] }
+    return {
+      summary: `Dissolve ${mass(m)}${of} in ${vol(L)} for ${molar(c)}`,
+      rows: [{ label: 'Make up to', value: vol(L), strong: true }],
+      warnings: [],
+      outputs: [out('conc', 'Concentration made', 'conc', c, unitOf(molarityFields, v, 'conc').id, 'molar'), out('volume', 'Volume made', 'volume', L, 'ml')],
+    }
   },
 }
 
@@ -128,6 +145,7 @@ export const dilution: CalcDef = {
         { label: 'Dilution', value: `1:${sig(c1 / c2)}` },
       ],
       warnings: v1 < 0.5e-6 ? ['Under 0.5 µL of stock is hard to pipette accurately. Consider an intermediate dilution.'] : [],
+      outputs: [out('c2', 'Final concentration', 'conc', c2, u2.id, u2.family), out('v2', 'Final volume', 'volume', v2, unitOf(dilutionFields, v, 'v2').id), out('v1', 'Stock (V1)', 'volume', v1, 'ul')],
     }
   },
 }

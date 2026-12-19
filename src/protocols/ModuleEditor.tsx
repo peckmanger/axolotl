@@ -14,6 +14,9 @@ import {
 import { PlateGrid } from './PlateGrid'
 import { ReagentEditor } from '../reagents/ReagentStep'
 import { CalcResultView, OpenCalculator } from '../calc/CalcModule'
+import { CalcChain, lockedFields } from './CalcChain'
+import { ConditionsEditor, PerConditionView } from './Conditions'
+import { conditionsFor } from '../domain/conditions'
 import { HashInput } from './HashInput'
 import { GelEditor } from '../gels/GelEditor'
 import { instruments, rememberInstrument, type InstrumentKind } from '../domain/instruments'
@@ -21,7 +24,23 @@ import { instruments, rememberInstrument, type InstrumentKind } from '../domain/
 type Change = (m: Module) => void
 
 /** The form for one module in the builder. Every edit calls onChange with the whole new module. */
-export function ModuleEditor({ m, onChange }: { m: Module; onChange: Change }) {
+export function ModuleEditor({ m, onChange, modules, onChangeOther }: { m: Module; onChange: Change; modules?: Module[]; onChangeOther?: Change }) {
+  const body = <ModuleFields m={m} onChange={onChange} modules={modules} onChangeOther={onChangeOther} />
+  const conds = modules ? conditionsFor(modules, m.id) : null
+  const canSplit = !!conds && (m.type === 'text' || m.type === 'callout' || m.type === 'checklist' || m.type === 'calculator')
+  if (!canSplit) return body
+  return (
+    <div className="stack-s">
+      {body}
+      <label className="check per-cond-toggle">
+        <input type="checkbox" checked={!!m.perCondition} onChange={(e) => onChange({ ...m, perCondition: e.target.checked || undefined } as Module)} />
+        Per condition: one column for each of the {conds.arms.length} conditions above
+      </label>
+    </div>
+  )
+}
+
+function ModuleFields({ m, onChange, modules, onChangeOther }: { m: Module; onChange: Change; modules?: Module[]; onChangeOther?: Change }) {
   const set = <T extends Module>(patch: Partial<T>) => onChange({ ...m, ...patch } as Module)
   const fid = (k: string) => `${m.id}-${k}`
 
@@ -168,9 +187,13 @@ export function ModuleEditor({ m, onChange }: { m: Module; onChange: Change }) {
             <label htmlFor={fid('note')}>Note (optional)</label>
             <input id={fid('note')} className="input sm" value={m.note ?? ''} onChange={(e) => set({ note: e.target.value || undefined })} />
           </div>
-          <CalcResultView result={m.result} calc={m.calc} />
+          <CalcChain m={m} modules={modules ?? []} onChange={onChange} onChangeOther={onChangeOther} fid={fid} />
+          {(() => {
+            const conds = m.perCondition && m.armResults && modules ? conditionsFor(modules, m.id) : null
+            return conds ? <PerConditionView m={m} set={conds} /> : <CalcResultView result={m.result} calc={m.calc} />
+          })()}
           <div className="actions tight">
-            <OpenCalculator m={m} listen={false} label={m.result ? 'Open calculator again' : 'Open calculator'} onResult={(result) => set({ result, inputs: result.inputs, calc: result.calc })} />
+            <OpenCalculator m={m} listen={false} locked={lockedFields(m, modules ?? [])} label={m.result ? 'Open calculator again' : 'Open calculator'} onResult={(result) => set({ result, inputs: result.inputs, calc: result.calc })} />
             {m.result && (
               <button type="button" className="linkbtn" onClick={() => set({ result: undefined })}>
                 Clear result
@@ -277,6 +300,14 @@ export function ModuleEditor({ m, onChange }: { m: Module; onChange: Change }) {
             <label htmlFor={fid('note')}>Note (optional)</label>
             <input id={fid('note')} className="input sm" value={m.note ?? ''} onChange={(e) => set({ note: e.target.value || undefined })} />
           </div>
+        </div>
+      )
+
+    case 'conditions':
+      return (
+        <div className="stack-s">
+          {title}
+          <ConditionsEditor set={m.set} fid={fid} onChange={(next) => set({ set: next })} />
         </div>
       )
 

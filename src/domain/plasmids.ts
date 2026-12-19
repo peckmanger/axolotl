@@ -54,6 +54,22 @@ export const FEATURE_KINDS: { id: FeatureKind; label: string; colour: string; si
 const KIND_IDS = FEATURE_KINDS.map((k) => k.id) as string[]
 export const isSiteKind = (k: FeatureKind) => !!FEATURE_KINDS.find((f) => f.id === k)?.site
 export const kindLabel = (k: FeatureKind) => FEATURE_KINDS.find((f) => f.id === k)?.label ?? 'Feature'
+/** The twelve colours offered for a feature, from the app's palette. Custom covers the rest. */
+export const FEATURE_PALETTE: { name: string; hex: string }[] = [
+  { name: 'Signal orange', hex: '#ff5000' },
+  { name: 'Amber', hex: '#f59e0b' },
+  { name: 'Yellow', hex: '#eab308' },
+  { name: 'Lime', hex: '#84cc16' },
+  { name: 'Green', hex: '#10b981' },
+  { name: 'Teal', hex: '#14b8a6' },
+  { name: 'Sky', hex: '#0ea5e9' },
+  { name: 'Blue', hex: '#3b82f6' },
+  { name: 'Violet', hex: '#8b5cf6' },
+  { name: 'Pink', hex: '#ec4899' },
+  { name: 'Red', hex: '#ef4444' },
+  { name: 'Graphite', hex: '#6b7280' },
+]
+
 export const kindColour = (k: FeatureKind) => FEATURE_KINDS.find((f) => f.id === k)?.colour ?? '#9ca3af'
 
 export interface Feature {

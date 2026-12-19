@@ -12,6 +12,7 @@ import { useCanAuthor, useStorage } from '../storage/StorageProvider'
 import { Builder } from './Builder'
 import { ProtocolTimeline } from '../plan/Timeline'
 import { ModuleView, TypeMark } from './ModuleView'
+import { ProtocolModules } from './Conditions'
 import { startRun } from '../runs/startRun'
 
 // ------------------------------------------------------------------ library
@@ -306,6 +307,7 @@ export function ProtocolReader({ v }: { v: ProtocolVersion }) {
   return (
     <>
     <ProtocolTimeline modules={v.modules} name={v.name} />
+    <ProtocolModules.Provider value={v.modules}>
     <ol className="reader" aria-label="Protocol steps">
       {groupSteps(v.modules).map((g) => {
         const first = g.modules[0]
@@ -331,6 +333,7 @@ export function ProtocolReader({ v }: { v: ProtocolVersion }) {
         )
       })}
     </ol>
+    </ProtocolModules.Provider>
     </>
   )
 }

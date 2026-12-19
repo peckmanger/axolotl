@@ -5,7 +5,7 @@
 
 const box = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
 
-export type IconName = 'today' | 'projects' | 'experiments' | 'protocols' | 'notes' | 'book' | 'plan' | 'todos' | 'calc' | 'cultures' | 'plasmids' | 'primers' | 'reagents' | 'settings' | 'more'
+export type IconName = 'today' | 'projects' | 'experiments' | 'protocols' | 'notes' | 'book' | 'plan' | 'todos' | 'calc' | 'cultures' | 'plasmids' | 'primers' | 'reagents' | 'settings' | 'more' | 'features' | 'cuts' | 'strands'
 
 export function NavIcon({ name }: { name: IconName }) {
   switch (name) {
@@ -113,6 +113,30 @@ export function NavIcon({ name }: { name: IconName }) {
           {/* A gear: eight teeth round a hub. */}
           <path d="M9.71 5.39 L10.03 3.01 L13.97 3.01 L14.29 5.39 L15.05 5.70 L16.96 4.25 L19.75 7.04 L18.30 8.95 L18.61 9.71 L20.99 10.03 L20.99 13.97 L18.61 14.29 L18.30 15.05 L19.75 16.96 L16.96 19.75 L15.05 18.30 L14.29 18.61 L13.97 20.99 L10.03 20.99 L9.71 18.61 L8.95 18.30 L7.04 19.75 L4.25 16.96 L5.70 15.05 L5.39 14.29 L3.01 13.97 L3.01 10.03 L5.39 9.71 L5.70 8.95 L4.25 7.04 L7.04 4.25 L8.95 5.70Z" />
           <circle cx="12" cy="12" r="3" />
+        </svg>
+      )
+    case 'features':
+      // A stretch of a sequence marked as a feature, with an arrowhead for its direction.
+      return (
+        <svg {...box} aria-hidden="true">
+          <path d="M3 12h18" />
+          <path d="M6 8.5h10l3 3.5-3 3.5H6z" />
+        </svg>
+      )
+    case 'cuts':
+      // Scissors: where an enzyme cuts.
+      return (
+        <svg {...box} aria-hidden="true">
+          <circle cx="6.5" cy="7" r="2.5" />
+          <circle cx="6.5" cy="17" r="2.5" />
+          <path d="M8.6 8.4 20 17M8.6 15.6 20 7" />
+        </svg>
+      )
+    case 'strands':
+      // The two strands, read in opposite directions.
+      return (
+        <svg {...box} aria-hidden="true">
+          <path d="M3.5 9h17l-2.5-2.5M20.5 15h-17L6 17.5" />
         </svg>
       )
     case 'more':

@@ -7,6 +7,9 @@ import { ModuleEditor } from './ModuleEditor'
 import { calcTarget, onAnyCalcAnswer, takeCalcAnswer, type CalcAnswer } from '../calc/link'
 import { TypeMark } from './ModuleView'
 import { HashScopeProvider } from './HashInput'
+import { ProtocolModules } from './Conditions'
+import { reflow } from '../calc/chain'
+import { chainSettings } from '../domain/chainRules'
 import { ProtocolTimeline, type TimelineEdit } from '../plan/Timeline'
 import { formatMinutes, keepProtocolStart, parseMinutes, setProtocolStart, stepCost, type TimelineItem } from '../domain/schedule'
 
@@ -108,7 +111,11 @@ export function Builder({ version, folders, onlyVersion, onDiscarded }: { versio
     clearTimeout(timer.current)
     timer.current = setTimeout(() => void flush(), SAVE_AFTER_MS)
   }
-  const setModules = (modules: Module[]) => update({ ...latest.current, modules: keepProtocolStart(normaliseSteps(modules)) })
+  // Chained calculators and condition counts follow whatever changed upstream.
+  const setModules = (modules: Module[]) => {
+    const rules = chainSettings()
+    update({ ...latest.current, modules: keepProtocolStart(normaliseSteps(reflow(modules, { reflow: rules.reflow, countFromConditions: rules.countFromConditions }))) })
+  }
   const mods = () => latest.current.modules
 
   /** Adds a module before position `at`. It joins a step when given its key, or when dropped inside one. */
@@ -297,6 +304,7 @@ export function Builder({ version, folders, onlyVersion, onDiscarded }: { versio
   const hashTexts = () =>
     mods().flatMap((m) => (m.type === 'text' || m.type === 'callout' ? [m.body] : m.type === 'checklist' ? m.items : [m.title ?? '']))
   return (
+    <ProtocolModules.Provider value={draft.modules}>
     <div className="builder">
       <aside className="palette" aria-label="Modules" ref={paletteRef}>
         <div className="eyebrow">Elements · drag or click</div>
@@ -492,7 +500,7 @@ export function Builder({ version, folders, onlyVersion, onDiscarded }: { versio
                         </div>
                         {isOpen && (
                           <div className="mcard-body">
-                            <ModuleEditor m={m} onChange={change} />
+                            <ModuleEditor m={m} onChange={change} modules={draft.modules} onChangeOther={change} />
                           </div>
                         )}
                       </div>
@@ -522,6 +530,7 @@ export function Builder({ version, folders, onlyVersion, onDiscarded }: { versio
         </HashScopeProvider>
       </div>
     </div>
+    </ProtocolModules.Provider>
   )
 }
 
