@@ -14,6 +14,8 @@ import { useEvents } from '../plan/usePlan'
 import { startRun } from '../runs/startRun'
 import { useRuns } from '../runs/useRuns'
 import { useRecords, useStorage } from '../storage/StorageProvider'
+import { useTodoRules } from '../domain/todoRules'
+import { niceDay } from '../plan/Timeline'
 
 // The experiment's protocols, in the order they are run, and the timeline and
 // calendar entries that follow from them. Kept out of ProjectsPages so the
@@ -224,11 +226,16 @@ export function ExperimentTimeline({ x, canAuthor }: { x: Experiment; canAuthor:
   const hours = useWorkingHours()
   const mine = events.filter((e) => e.experiment_ref === x.id && !e.deleted_at)
   const madeTasks = tasks.filter((t) => t.experiment_ref === x.id && /^(Book |Get ready for )/.test(t.title))
+  const rules = useTodoRules()
+  const [ask, setAsk] = useState<{ title: string; falls: string; moveTo: string }[] | null>(null)
 
-  const put = () =>
+  const put = (weekend?: 'move' | 'keep') =>
     run(async () => {
       const now = new Date().toISOString()
-      const p = planExperiment(x, plan.timeline, events, { tasks, equipment: plan.equipment, remindDaysBefore: x.settings.remindDaysBefore, hours })
+      const p = planExperiment(x, plan.timeline, events, { tasks, equipment: plan.equipment, remindDaysBefore: x.settings.remindDaysBefore, hours, weekend: weekend ?? rules.weekendBooking })
+      // A booking lands on a day you do not work: ask once, then carry on (V2.10.0).
+      if (!weekend && rules.weekendBooking === 'ask' && p.weekend.length) return setAsk(p.weekend)
+      setAsk(null)
       for (const old of p.replaces) await storage.save('calendar_events', eventRow({ ...old, deleted_at: now }))
       for (const old of p.retire) await storage.save('tasks', taskRow({ ...old, deleted_at: now }))
       for (const e of p.events) await storage.save('calendar_events', eventRow(e))
@@ -246,8 +253,30 @@ export function ExperimentTimeline({ x, canAuthor }: { x: Experiment; canAuthor:
         </Link>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
+      {ask && (
+        <div className="notice weekend-ask" role="alertdialog" aria-label="A booking falls on a day off">
+          <p>
+            {ask.length === 1
+              ? `“${ask[0].title}” would be booked on ${niceDay(ask[0].falls)}, which is not a working day.`
+              : `${ask.length} bookings fall on days you do not work.`}{' '}
+            Move {ask.length === 1 ? 'it' : 'them'} to the working day before?
+          </p>
+          <div className="actions">
+            <button className="btn primary" disabled={busy} onClick={() => void put('move')}>
+              Move to {ask.length === 1 ? niceDay(ask[0].moveTo) : 'the day before'}
+            </button>
+            <button className="btn" disabled={busy} onClick={() => void put('keep')}>
+              Leave {ask.length === 1 ? 'it' : 'them'} where {ask.length === 1 ? 'it falls' : 'they fall'}
+            </button>
+            <button type="button" className="linkbtn" onClick={() => setAsk(null)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
       <TimelineView
         timeline={plan.timeline}
+        bookings={madeTasks.filter((t) => t.title.startsWith('Book ')).map((t) => ({ title: t.title.replace(/^Book /, ''), due: t.due, done: t.done }))}
         startDay={x.planned_date}
         showProtocols={plan.protocols.length > 1}
         emptyHint={plan.protocols.length ? 'The protocol has no steps yet.' : 'Choose a protocol to see how long this takes.'}

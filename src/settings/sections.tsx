@@ -12,6 +12,7 @@ import { NavSettings } from './NavSettings'
 import { SequenceArchive } from './SequenceArchive'
 import { WorkingHoursSettings } from './WorkingHoursSettings'
 import { PlanSettings } from './PlanSettings'
+import { TodoSettings } from './TodoSettings'
 import { ShortcutSettings } from './ShortcutSettings'
 
 // The parts of Settings, in the order the side list shows them. A new part is
@@ -29,6 +30,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'appearance', label: 'Appearance', blurb: 'Theme and how numbers are written', render: () => <Appearance /> },
   { id: 'sidebar', label: 'Sidebar', blurb: 'Which places show, their order, the phone bar', render: () => <NavSettings /> },
   { id: 'plan', label: 'Plan overview', blurb: 'Which view the first tab opens on', render: () => <PlanSettings /> },
+  { id: 'todos', label: 'To-dos', blurb: 'How long a ticked-off to-do stays, and bookings that fall on a day off', render: () => <TodoSettings /> },
   { id: 'hours', label: 'Working hours', blurb: 'When you are in the lab, for planning', render: () => <WorkingHoursSettings /> },
   { id: 'storage', label: 'Storage', blurb: 'The lab book folder and sync', render: () => <StorageSettings /> },
   {

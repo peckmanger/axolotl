@@ -99,7 +99,8 @@ describe('calendar and to-dos', () => {
     await screen.findByLabelText('Order FBS')
     await user.type(screen.getByLabelText('New to-do for Today'), 'Thaw cells{Enter}')
     await user.click(await screen.findByLabelText('Thaw cells'))
-    await waitFor(() => expect(screen.queryByLabelText('Thaw cells')).not.toBeInTheDocument())
+    // V2.10.0: a to-do ticked off stays on the list, struck through, for a day.
+    await waitFor(() => expect(screen.getByLabelText('Thaw cells').closest('.todo-row')).toHaveClass('done'))
     unmount()
 
     app(m.storage, '/calendar?view=day')

@@ -19,7 +19,13 @@ const SNAP = 5
 const LANE_PX = 26
 const PROTOCOL_COLOURS = ['var(--signal)', 'var(--k-reagent)', 'var(--k-checklist)', 'var(--k-table)', 'var(--k-calc)', 'var(--k-plate)']
 
-const niceDay = (day: string) => dateOf(day).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+/** Whole days from one local day to another, for "2 days ahead". */
+function daysBetweenDays(from: string, to: string): string {
+  const n = Math.round((dateOf(to).getTime() - dateOf(from).getTime()) / 86_400_000)
+  return n === 1 ? '1 day' : `${n} days`
+}
+
+export const niceDay = (day: string) => dateOf(day).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
 
 export interface TimelineEdit {
   /** The step's block moved: `shift` is minutes from where it would start on its own. */
@@ -85,12 +91,15 @@ export function TimelineView({
   showProtocols = false,
   emptyHint,
   edit,
+  bookings = [],
 }: {
   timeline: Timeline
   startDay?: string | null
   showProtocols?: boolean
   emptyHint?: string
   edit?: TimelineEdit
+  /** Kit to book before the work starts, shown on a line of its own above day one (V2.10.0). */
+  bookings?: { title: string; due: string | null; done: boolean }[]
 }) {
   const [drag, setDrag] = useState<Drag | null>(null)
   const dragRef = useRef<Drag | null>(null)
@@ -250,6 +259,24 @@ export function TimelineView({
           No {LUNCH_MIN} min gap for lunch between {LUNCH_FROM} and {LUNCH_TO} on {missing.map((l) => rowName(rows.find((r) => r.n === l.day)!)).join(', ')}.{' '}
           {edit ? 'Drag a step into an incubation to make room, or plan lunch around it.' : 'Plan lunch before or after.'}
         </p>
+      )}
+
+      {bookings.length > 0 && (
+        <div className="tl-booking" role="note">
+          <span className="tl-booking-lbl">Booking</span>
+          <span className="tl-booking-items">
+            {bookings
+              .slice()
+              .sort((a, b) => (a.due ?? '').localeCompare(b.due ?? ''))
+              .map((b) => (
+                <span key={`${b.title}-${b.due}`} className={`tl-book${b.done ? ' done' : ''}`}>
+                  <b>{b.title}</b>
+                  {b.due ? ` · ${niceDay(b.due)}` : ''}
+                  {b.due && startDay && b.due < startDay ? ` (${daysBetweenDays(b.due, startDay)} ahead)` : ''}
+                </span>
+              ))}
+          </span>
+        </div>
       )}
 
       <div className="tl-rows">
