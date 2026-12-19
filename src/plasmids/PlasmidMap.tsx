@@ -1,5 +1,5 @@
 import { Component, Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { bpLabel, type Cut } from '../domain/enzymes'
+import { bpLabel, reverseComplement, type Cut } from '../domain/enzymes'
 import { featureBp, isSiteKind, plasmidLength, spans, type Feature, type Plasmid } from '../domain/plasmids'
 import type { PrimerBar } from './SequenceView'
 
@@ -17,6 +17,8 @@ const W = 1000
 const H = 540
 const R0 = 150
 const RING_WIDTH = 22
+/** How far each strand's letters sit from the middle of the ring. */
+const STRAND_GAP = 5.5
 const LINEAR_Y = 150
 const LINEAR_H = 260
 const PAD = 60
@@ -46,6 +48,8 @@ export interface MapProps {
   onSelect?: (featureId: string) => void
   /** Told the base the map was last centred on, so a caller can follow it. */
   onCentre?: (base: number) => void
+  /** Draw the other strand under the bases once they appear (default on). */
+  complement?: boolean
 }
 
 interface View {
@@ -92,7 +96,7 @@ class MapGuard extends Component<{ children: ReactNode }, { failed: boolean; rou
   }
 }
 
-function MapDrawing({ plasmid, features, cuts = [], primers = [], selected, onSelect, onCentre }: MapProps) {
+function MapDrawing({ plasmid, features, cuts = [], primers = [], selected, onSelect, onCentre, complement = true }: MapProps) {
   const length = plasmidLength(plasmid)
   const label = plasmid.name || 'Plasmid'
   const circular = plasmid.circular
@@ -249,6 +253,7 @@ function MapDrawing({ plasmid, features, cuts = [], primers = [], selected, onSe
       : undefined,
     label,
     showBases,
+    complement,
     onPointerDown: (e: React.PointerEvent) => {
       if (e.button !== 0) return
       // No text selection, no native image drag: the gesture belongs to the map.
@@ -349,7 +354,7 @@ interface PartProps {
   drawn: Drawn[]
   cuts: Cut[]
   primers: PrimerBar[]
-  letters: { base: number; letter: string }[]
+  letters: { base: number; letter: string; other: string }[]
   length: number
   centre: number
   pxPerBase: number
@@ -357,22 +362,24 @@ interface PartProps {
   onSelect?: (id: string) => void
   label: string
   showBases: boolean
+  complement: boolean
   onPointerDown: (e: React.PointerEvent) => void
 }
 
 /** The bases on screen, as letters with the position each one sits at. */
 function baseLetters(sequence: string, from: number, to: number, length: number) {
-  const out: { base: number; letter: string }[] = []
+  const out: { base: number; letter: string; other: string }[] = []
   for (let base = from; base <= to && out.length < MAX_LETTERS; base++) {
     const at = ((base - 1) % length + length) % length
-    out.push({ base, letter: sequence[at] ?? '' })
+    const letter = sequence[at] ?? ''
+    out.push({ base, letter, other: letter ? reverseComplement(letter) : '' })
   }
   return out
 }
 
 // ------------------------------------------------------------------ circular
 
-function Circular({ drawn, cuts, primers, letters, length, centre, pxPerBase, selected, onSelect, label, showBases, onPointerDown }: PartProps) {
+function Circular({ drawn, cuts, primers, letters, length, centre, pxPerBase, selected, onSelect, label, showBases, complement, onPointerDown }: PartProps) {
   const R = (pxPerBase * length) / (2 * Math.PI)
   const cx = W / 2
   // The ring grows as it is zoomed; keeping its top edge where it was means
@@ -429,11 +436,21 @@ function Circular({ drawn, cuts, primers, letters, length, centre, pxPerBase, se
       ))}
       {showBases &&
         letters.map((l) => {
-          const at = point(R, l.base - 0.5)
+          // The top strand on the outer half of the ring, the other strand
+          // on the inner half, each base opposite its partner.
+          const at = point(complement ? R + STRAND_GAP : R, l.base - 0.5)
+          const op = point(R - STRAND_GAP, l.base - 0.5)
           return (
-            <text key={l.base} className="pmap-base" x={at.x} y={at.y} textAnchor="middle" dominantBaseline="central" transform={`rotate(${deg(l.base - 0.5)}, ${at.x}, ${at.y})`}>
-              {l.letter}
-            </text>
+            <Fragment key={l.base}>
+              <text className="pmap-base" x={at.x} y={at.y} textAnchor="middle" dominantBaseline="central" transform={`rotate(${deg(l.base - 0.5)}, ${at.x}, ${at.y})`}>
+                {l.letter}
+              </text>
+              {complement && (
+                <text className="pmap-base comp" x={op.x} y={op.y} textAnchor="middle" dominantBaseline="central" transform={`rotate(${deg(l.base - 0.5)}, ${op.x}, ${op.y})`}>
+                  {l.other}
+                </text>
+              )}
+            </Fragment>
           )
         })}
       {cuts.map((c, i) => {
@@ -487,7 +504,7 @@ function Circular({ drawn, cuts, primers, letters, length, centre, pxPerBase, se
 
 // ------------------------------------------------------------------ linear
 
-function Linear({ drawn, cuts, primers, letters, length, centre, pxPerBase, selected, onSelect, label, showBases, onPointerDown }: PartProps) {
+function Linear({ drawn, cuts, primers, letters, length, centre, pxPerBase, selected, onSelect, label, showBases, complement, onPointerDown }: PartProps) {
   const x = (base: number) => W / 2 + (base - centre) * pxPerBase
   const y = LINEAR_Y
   const nameCuts = cuts.length <= 30
@@ -509,9 +526,16 @@ function Linear({ drawn, cuts, primers, letters, length, centre, pxPerBase, sele
       ))}
       {showBases &&
         letters.map((l) => (
-          <text key={l.base} className="pmap-base" x={x(l.base - 0.5)} y={y} textAnchor="middle" dominantBaseline="central">
-            {l.letter}
-          </text>
+          <Fragment key={l.base}>
+            <text className="pmap-base" x={x(l.base - 0.5)} y={complement ? y - STRAND_GAP : y} textAnchor="middle" dominantBaseline="central">
+              {l.letter}
+            </text>
+            {complement && (
+              <text className="pmap-base comp" x={x(l.base - 0.5)} y={y + STRAND_GAP} textAnchor="middle" dominantBaseline="central">
+                {l.other}
+              </text>
+            )}
+          </Fragment>
         ))}
       {cuts.map((c, i) => (
         <g key={`${c.enzyme}-${c.at}-${i}`} className="pmap-cut">

@@ -1660,7 +1660,8 @@ details.section > summary::marker { color: var(--signal); }
 .pmap { width: 100%; height: auto; display: block; overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .pmap.zoomed .pmap-grab { cursor: grab; }
 .pmap.zoomed .pmap-grab:active { cursor: grabbing; }
-.pmap-base { font-family: var(--f-mono); font-size: 11px !important; fill: var(--ink); }
+.pmap-base { font-family: var(--f-mono); font-size: 10px !important; fill: var(--ink); }
+.pmap-base.comp { fill: var(--soft); }
 .pmap-primer { opacity: .85; }
 .pmap-tools { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-top: var(--hair); background: var(--wash); }
 .pmap-tools .hint { margin: 0; margin-left: auto; text-align: right; }
