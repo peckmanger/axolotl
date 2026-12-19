@@ -1,7 +1,7 @@
 import { NAV } from '../shell/AppShell'
 import { NavIcon } from '../shell/NavIcons'
 import { useEffect, useState } from 'react'
-import { arrange, inSidebar, move, PHONE_SLOTS, resetNavPrefs, saveNavPrefs, setInSidebar, setOnPhoneBar, setShown, useNavPrefs } from '../shell/navPrefs'
+import { arrange, inSidebar, move, PHONE_SLOTS, SIDEBAR_PLACES, resetNavPrefs, saveNavPrefs, setInSidebar, setOnPhoneBar, setShown, useNavPrefs } from '../shell/navPrefs'
 
 // Settings → Sidebar: which places show, in what order, and where. On the
 // computer: which are listed in the sidebar and which sit under its More. On
@@ -30,7 +30,8 @@ export function NavSettings() {
   const hidden = new Set(prefs?.hidden ?? [])
   const phone = prefs ? prefs.phone : NAV.filter((n) => n.phone).map((n) => n.to)
   const barFull = phone.length >= PHONE_SLOTS
-  const shownCount = list.filter((n) => !hidden.has(n.to)).length
+  const inSide = list.filter((n) => !hidden.has(n.to) && inSidebar(prefs, n.to)).length
+  const sideFull = inSide >= SIDEBAR_PLACES
 
   return (
     <section className="section" aria-labelledby="s-nav">
@@ -41,7 +42,7 @@ export function NavSettings() {
         Switch places off that you don&rsquo;t use and move the rest into the order you want.{' '}
         {onPhone
           ? `Up to ${PHONE_SLOTS} go on the bottom bar; everything else is under More.`
-          : 'Choose which are listed in the sidebar; the rest open from More at the end of the list. Point at More to see them.'}{' '}
+          : `The sidebar lists ${SIDEBAR_PLACES}; the rest open from More at the end of the list. Point at More to see them.`}{' '}
         Kept on this device, so the computer and the phone can differ. A switched-off place still opens from links.
       </p>
       <ol className="navprefs" aria-label="Places">
@@ -55,7 +56,7 @@ export function NavSettings() {
                 <NavIcon name={n.icon} />
               </span>
               <label className="navpref-name checkline">
-                <input type="checkbox" checked={!off} disabled={!off && shownCount <= 1} onChange={(e) => saveNavPrefs(setShown(NAV, prefs, n.to, e.target.checked))} />
+                <input type="checkbox" checked={!off} onChange={(e) => saveNavPrefs(setShown(NAV, prefs, n.to, e.target.checked))} />
                 <span>{n.label}</span>
               </label>
               {onPhone ? (
@@ -75,8 +76,8 @@ export function NavSettings() {
                   className={`navpref-bar${listed ? ' on' : ''}`}
                   aria-pressed={listed}
                   aria-label={`${n.label}: ${listed ? 'in the sidebar' : 'under More'}`}
-                  disabled={off}
-                  title={off ? 'Switched off' : listed ? 'Listed in the sidebar. Click to move it under More.' : 'Under More. Click to list it in the sidebar.'}
+                  disabled={off || (!listed && sideFull)}
+                  title={off ? 'Switched off' : listed ? 'Listed in the sidebar. Click to move it under More.' : sideFull ? `The sidebar holds ${SIDEBAR_PLACES}; move one under More first` : 'Under More. Click to list it in the sidebar.'}
                   onClick={() => saveNavPrefs(setInSidebar(NAV, prefs, n.to, !listed))}
                 >
                   {listed ? 'Sidebar' : 'Under More'}
@@ -95,7 +96,7 @@ export function NavSettings() {
         })}
       </ol>
       <p className="hint">
-        {onPhone ? `Phone bar: ${phone.length} of ${PHONE_SLOTS}. ` : ''}
+        {onPhone ? `Phone bar: ${phone.length} of ${PHONE_SLOTS}. ` : `Sidebar: ${inSide} of ${SIDEBAR_PLACES}. `}
         Settings is always there, at the bottom of the sidebar and under More.
       </p>
       {prefs && (

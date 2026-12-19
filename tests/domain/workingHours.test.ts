@@ -119,28 +119,30 @@ describe('the sidebar layout', () => {
     expect(paths(phoneEntries(ALL, p).more)).toEqual(['/calendar'])
   })
 
-  it('never hides the last place', () => {
+  it('lets every place be switched off: Settings is not in this list, so there is always a way back (V2.9.0)', () => {
     let p = null as ReturnType<typeof setShown> | null
     for (const n of ALL) p = setShown(ALL, p, n.to, false)
-    expect(sidebarEntries(ALL, p)).toHaveLength(1)
+    expect(sidebarEntries(ALL, p)).toHaveLength(0)
+    p = setShown(ALL, p, '/calendar', true)
+    expect(paths(sidebarEntries(ALL, p))).toEqual(['/calendar'])
   })
 
   it("the computer's sidebar lists a few places and keeps the rest under More", () => {
     expect(DESKTOP_MAIN).toContain('/')
     let d = desktopEntries(ALL, null)
-    expect(paths(d.main)).toEqual(['/', '/projects', '/experiments', '/calendar', '/todos'])
-    expect(paths(d.more)).toEqual(['/calc'])
+    expect(paths(d.main)).toEqual(['/', '/projects', '/experiments', '/calendar'])
+    expect(paths(d.more)).toEqual(['/todos', '/calc'])
     let p = setInSidebar(ALL, null, '/projects', false)
     p = setInSidebar(ALL, p, '/calc', true)
     d = desktopEntries(ALL, p)
-    expect(paths(d.main)).toEqual(['/', '/experiments', '/calendar', '/todos', '/calc'])
-    expect(paths(d.more)).toEqual(['/projects'])
+    expect(paths(d.main)).toEqual(['/', '/experiments', '/calendar', '/calc'])
+    expect(paths(d.more)).toEqual(['/projects', '/todos'])
     // A switched-off place is in neither.
     p = setShown(ALL, p, '/projects', false)
-    expect(paths(desktopEntries(ALL, p).more)).toEqual([])
+    expect(paths(desktopEntries(ALL, p).more)).toEqual(['/todos'])
     // A place new in a later version goes under More.
     const later = [...ALL, { to: '/primers', label: 'Primers' }]
-    expect(paths(desktopEntries(later, p).more)).toEqual(['/primers'])
+    expect(paths(desktopEntries(later, p).more)).toEqual(['/todos', '/primers'])
   })
 
   it('a place new in this version shows up after the one it follows', () => {

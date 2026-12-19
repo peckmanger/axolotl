@@ -23,6 +23,8 @@ import { WorkingHoursSync } from '../lib/workingHoursStore'
 import { usePlanLabel } from '../domain/planView'
 import { Shortcuts } from './shortcuts'
 import { AccountChip, AvatarAssign } from '../account/Avatar'
+import { Alerts } from './Alerts'
+import { SelectMenus } from './SelectMenu'
 
 export const NAV: { to: string; label: string; short: string; icon: IconName; phone?: boolean }[] = [
   { to: '/', label: 'Today', short: 'Today', icon: 'today', phone: true },
@@ -249,6 +251,7 @@ export function AppShell() {
             {storage.role === 'master' && folder.state !== 'ready' && <em>!</em>}
           </NavLink>
         </nav>
+        <Alerts />
         <div className="status">
           <AccountChip />
           <SyncLine />
@@ -286,6 +289,7 @@ export function AppShell() {
       </div>
       <PhoneBar />
       <ContextMenu />
+      <SelectMenus />
       <WorkingHoursSync />
     </div>
   )
