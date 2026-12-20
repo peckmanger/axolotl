@@ -5,7 +5,7 @@
 
 const box = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
 
-export type IconName = 'today' | 'projects' | 'experiments' | 'protocols' | 'notes' | 'book' | 'plan' | 'todos' | 'calc' | 'cultures' | 'plasmids' | 'primers' | 'reagents' | 'settings' | 'more' | 'features' | 'cuts' | 'strands' | 'search'
+export type IconName = 'today' | 'projects' | 'experiments' | 'protocols' | 'notes' | 'book' | 'plan' | 'todos' | 'calc' | 'cultures' | 'plasmids' | 'primers' | 'reagents' | 'samples' | 'settings' | 'more' | 'features' | 'cuts' | 'strands' | 'search'
 
 export function NavIcon({ name }: { name: IconName }) {
   switch (name) {
@@ -80,6 +80,15 @@ export function NavIcon({ name }: { name: IconName }) {
           <circle cx="9" cy="12" r="1.6" />
           <circle cx="14.5" cy="14.5" r="1.3" />
           <circle cx="14" cy="10.5" r=".6" />
+        </svg>
+      )
+    case 'samples':
+      // A cryobox seen from in front, with a tube standing in it.
+      return (
+        <svg {...box} aria-hidden="true">
+          <path d="M3.5 9.5h17v11h-17z" />
+          <path d="M3.5 9.5 6 5.5h12l2.5 4" />
+          <path d="M9.5 13v4.5a2.5 2.5 0 0 0 5 0V13z" />
         </svg>
       )
     case 'reagents':

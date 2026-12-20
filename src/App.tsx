@@ -25,6 +25,7 @@ import { NotifyRuntime, PushProvider } from './notify/PushContext'
 import { CulturePage, CulturesPage } from './cultures/CulturesPage'
 import { ReagentPage, ReagentsPage } from './reagents/ReagentsPage'
 import { PlasmidPage, PlasmidsPage } from './plasmids/PlasmidsPages'
+import { SamplePage, SamplesPage } from './samples/SamplesPages'
 import { PrimerPage, PrimersPage } from './plasmids/PrimersPages'
 import { SearchPage } from './search/SearchPage'
 
@@ -67,6 +68,8 @@ function SignedIn({ services, userId }: { services: Services; userId: string }) 
               <Route path="cultures/:id" element={<CulturePage />} />
               <Route path="reagents" element={<ReagentsPage />} />
               <Route path="reagents/:id" element={<ReagentPage />} />
+              <Route path="samples" element={<SamplesPage />} />
+              <Route path="samples/:id" element={<SamplePage />} />
               <Route path="plasmids" element={<PlasmidsPage />} />
               <Route path="plasmids/:id" element={<PlasmidPage />} />
               <Route path="primers" element={<PrimersPage />} />

@@ -1227,3 +1227,27 @@ takes over, which happens once no Axolotl page is open. So, once:
 
 A browser that has never opened the app, and every other device, shows the
 demo correctly straight away.
+
+## Part 23 · Personal storage (V2.13.0)
+
+V2.13.0 adds your own freezers, the boxes in them and the samples in the
+boxes, so it needs three new tables. Run the SQL once:
+
+1. Open the Supabase dashboard → your project → **SQL Editor** → **New query**.
+2. Paste the contents of `supabase/migrations/20261220100000_samples.sql`.
+3. Press **Run**. It is safe to run more than once.
+
+What it makes:
+
+* `storage_units` — a freezer, fridge, nitrogen tank or shelf, with the lab's
+  own name ("F3") and a type.
+* `sample_boxes` — one box in one unit, with its grid (9 × 9 is the usual
+  cryobox) and where in the unit it sits.
+* `samples` — one tube. `number` is permanent and never reused, so S-0248
+  means the same tube for ever; `own_ref` is your own label beside it.
+
+Each table is yours alone (row-level security on the owner), needs the second
+factor, and allows no deletes: rows are retired with `deleted_at`, because a
+number that has been handed out must stay handed out. A box can only sit in
+one of your own freezers, a sample only in one of your own boxes, and two
+tubes cannot share a position.

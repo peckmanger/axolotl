@@ -37,6 +37,7 @@ export const NAV: { to: string; label: string; short: string; icon: IconName; ph
   { to: '/book', label: 'Lab book', short: 'Book', icon: 'book' },
   { to: '/cultures', label: 'Cultures', short: 'Cult', icon: 'cultures' },
   { to: '/reagents', label: 'Reagents', short: 'Reag', icon: 'reagents' },
+  { to: '/samples', label: 'Samples', short: 'Samp', icon: 'samples' },
   { to: '/plasmids', label: 'Plasmids', short: 'DNA', icon: 'plasmids' },
   { to: '/primers', label: 'Primers', short: 'Prim', icon: 'primers' },
   { to: '/calendar', label: 'Calendar', short: 'Cal', icon: 'plan', phone: true },
