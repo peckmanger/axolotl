@@ -36,6 +36,11 @@ export class DemoReadOnlyError extends Error {
 export class Storage {
   /** Set on the demo site: every save and delete is refused. */
   readOnly = false
+
+  /** False when the cache lives only in this tab (V2.13.1). */
+  get persistent() {
+    return this.cache.persistent
+  }
   readonly sync: SyncEngine
   readonly mirror: FolderMirror
   readonly offloader: Offloader

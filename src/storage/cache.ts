@@ -1,6 +1,58 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { inCloud, RULES, stripServerColumns, type Kind, type Row } from './kinds'
 
+/** Rejects if the promise has not settled in time, so a hung open cannot hang the app. */
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(`IndexedDB did not open in ${ms} ms`)), ms)
+    p.then(
+      (v) => {
+        clearTimeout(t)
+        resolve(v)
+      },
+      (e: unknown) => {
+        clearTimeout(t)
+        reject(e instanceof Error ? e : new Error(String(e)))
+      },
+    )
+  })
+}
+
+/**
+ * Puts an IndexedDB that lives in memory in place of the browser's, for this
+ * tab. Loaded only when the real one is refused, so it costs nothing
+ * otherwise.
+ *
+ * `idb` reaches for the globals, and decides what to wrap with `instanceof`
+ * against the global classes, so every one of them is replaced and not only
+ * the factory.
+ */
+async function useMemoryIndexedDB(): Promise<void> {
+  const fake = (await import('fake-indexeddb')) as unknown as Record<string, unknown>
+  const swap: [string, string][] = [
+    ['IDBKeyRange', 'IDBKeyRange'],
+    ['IDBRequest', 'IDBRequest'],
+    ['IDBOpenDBRequest', 'IDBOpenDBRequest'],
+    ['IDBDatabase', 'IDBDatabase'],
+    ['IDBTransaction', 'IDBTransaction'],
+    ['IDBObjectStore', 'IDBObjectStore'],
+    ['IDBIndex', 'IDBIndex'],
+    ['IDBCursor', 'IDBCursor'],
+    ['IDBCursorWithValue', 'IDBCursorWithValue'],
+    ['IDBVersionChangeEvent', 'IDBVersionChangeEvent'],
+  ]
+  for (const [global, exported] of swap) {
+    const value = fake[exported]
+    // A window's `indexedDB` is read-only, so each one is replaced rather
+    // than assigned to.
+    if (value !== undefined) Object.defineProperty(globalThis, global, { value, configurable: true, writable: true })
+  }
+  // A factory of its own, rather than the module's shared one, so this tab's
+  // databases start empty and nothing else can have touched them.
+  const Factory = fake.IDBFactory as new () => IDBFactory
+  Object.defineProperty(globalThis, 'indexedDB', { value: new Factory(), configurable: true, writable: true })
+}
+
 // The IndexedDB cache every device keeps, so the app works offline.
 //
 //   records  the latest known version of each row, by [kind, id]
@@ -43,10 +95,19 @@ export class LocalCache {
   /** Tells other tabs and windows of the app (same database) what changed. */
   private channel: BroadcastChannel | null = null
 
+  /**
+   * False when the browser would not give us IndexedDB and the app is running
+   * on a cache that lives only in this tab (V2.13.1). Everything works;
+   * nothing survives a reload.
+   */
+  readonly persistent: boolean = true
+
   private constructor(
     private db: IDBPDatabase<Schema>,
     name: string,
+    persistent = true,
   ) {
+    this.persistent = persistent
     try {
       this.channel = new BroadcastChannel(`axolotl-cache:${name}`)
       this.channel.onmessage = (e: MessageEvent<Kind[]>) => {
@@ -58,17 +119,33 @@ export class LocalCache {
     }
   }
 
+  /** How long to wait for IndexedDB before deciding this browser will not open it. */
+  static OPEN_TIMEOUT_MS = 8000
+
   static async open(name = 'lab-companion'): Promise<LocalCache> {
-    const db = await openDB<Schema>(name, 1, {
-      upgrade(db) {
-        const records = db.createObjectStore('records', { keyPath: ['kind', 'id'] })
-        records.createIndex('kind', 'kind')
-        const outbox = db.createObjectStore('outbox', { keyPath: 'seq', autoIncrement: true })
-        outbox.createIndex('key', ['kind', 'id'])
-        db.createObjectStore('meta')
-      },
-    })
-    return new LocalCache(db, name)
+    const make = () =>
+      openDB<Schema>(name, 1, {
+        upgrade(db) {
+          const records = db.createObjectStore('records', { keyPath: ['kind', 'id'] })
+          records.createIndex('kind', 'kind')
+          const outbox = db.createObjectStore('outbox', { keyPath: 'seq', autoIncrement: true })
+          outbox.createIndex('key', ['kind', 'id'])
+          db.createObjectStore('meta')
+        },
+      })
+
+    // Safari refuses IndexedDB in private browsing and with some privacy
+    // settings, and has long been able to leave `open` hanging for ever. The
+    // app used to show a blank page in both cases, because nothing could be
+    // opened and nothing said so. Rather than that, it falls back to a cache
+    // that lives only in this tab (V2.13.1).
+    try {
+      if (typeof indexedDB === 'undefined') throw new Error('this browser has no IndexedDB')
+      return new LocalCache(await withTimeout(make(), LocalCache.OPEN_TIMEOUT_MS), name)
+    } catch {
+      await useMemoryIndexedDB()
+      return new LocalCache(await make(), name, false)
+    }
   }
 
   close() {
