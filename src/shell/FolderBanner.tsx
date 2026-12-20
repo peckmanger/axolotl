@@ -21,6 +21,16 @@ export function FolderBanner() {
     )
   }
 
+  // This browser would not give the app its own storage, so everything is
+  // kept in the tab and goes when it closes (V2.13.1).
+  if (!storage.persistent) {
+    return (
+      <div className="banner signal" role="alert">
+        <span>This browser is not letting Axolotl store anything on the device, so nothing you do here is kept. Private browsing usually does it.</span>
+      </div>
+    )
+  }
+
   if (storage.role === 'master' && held) {
     const n = held.items.length
     const answer = (choice: 'apply' | 'undo') => async () => {

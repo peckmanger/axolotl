@@ -246,5 +246,35 @@ export function demoRecords(now = new Date()): { kind: Kind; row: Row }[] {
   note(3, 'Lab meeting, Tuesday', 'Ana is presenting the conversion data. Bring the growth curves for both field isolates, and ask about the second gas cylinder.', 'Meeting', null, [], at(d(-2), '09:05'))
   note(4, 'Giemsa staining that actually works', '10 % Giemsa, 12 min, in buffered water at pH 7.2. Anything stronger and the rings close up.', 'Method', null, ['microscopy'], at(d(-20), '11:30'))
 
+  // ---------------------------------------------------------- storage
+  const unit = (n: number, name: string, kind: string, location: string) =>
+    add('storage_units', { id: id('unit', n), name, kind, location, notes: null, deleted_at: null })
+  unit(1, 'F3', 'freezer_minus80', 'Cold room')
+  unit(2, 'Fridge 2', 'fridge', 'Main lab')
+
+  const sbox = (n: number, unitNo: number, name: string, rows: number, cols: number, place: string | null) =>
+    add('sample_boxes', { id: id('box', n), unit_id: id('unit', unitNo), name, rows, cols, place, notes: null, deleted_at: null })
+  sbox(1, 1, 'Isolates 2026', 9, 9, 'Rack 2, shelf 3')
+  sbox(2, 1, 'gDNA', 9, 9, 'Rack 1, shelf 1')
+  sbox(3, 2, 'Plasmid preps', 5, 5, 'Door shelf')
+
+  const sample = (n: number, number: number, name: string, kind: string, boxNo: number | null, position: string | null, project: string | null, ownRef: string | null, stored: string) =>
+    add('samples', {
+      id: id('sample', n), number, own_ref: ownRef, name, kind,
+      box_id: boxNo ? id('box', boxNo) : null, position, stored_on: stored,
+      owner_name: 'Paul', project_id: project, experiment_ref: null, notes: null, deleted_at: null,
+    })
+  const isolates = ['PF-2026-09', 'PF-2026-11', 'PF-2026-12', 'PF-2026-15', 'PF-2026-17', 'PF-2026-18', 'PF-2026-21', 'PF-2026-24', 'PF-2026-26', 'PF-2026-30', 'PF-2026-31', 'PF-2026-33']
+  isolates.forEach((ref, i) => {
+    const row = String.fromCharCode(65 + Math.floor(i / 9))
+    sample(i + 1, i + 1, `${ref} ring stages`, 'parasite', 1, `${row}${(i % 9) + 1}`, id('project', 1), ref, d(-30 + i))
+  })
+  const gdna = ['3D7', 'Dd2', 'PF-2026-09', 'PF-2026-11', 'PF-2026-12', 'PF-2026-17']
+  gdna.forEach((ref, i) => sample(20 + i, 13 + i, `${ref} gDNA`, 'dna', 2, `A${i + 1}`, id('project', 2), null, d(-18 + i)))
+  sample(30, 19, 'pK13-GFP midiprep', 'plasmid', 3, 'A1', id('project', 2), 'pK13-GFP', d(-12))
+  sample(31, 20, 'pK13-GFP glycerol stock', 'bacteria', 3, 'B2', id('project', 2), null, d(-12))
+  sample(32, 21, 'Gel-purified K13 insert', 'dna', 3, 'C3', id('project', 2), null, d(-4))
+  sample(33, 22, 'Second RSA supernatant', 'protein', null, null, id('project', 1), null, d(-1))
+
   return out
 }

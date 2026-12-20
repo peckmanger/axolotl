@@ -25,21 +25,40 @@ import { NotifyRuntime, PushProvider } from './notify/PushContext'
 import { CulturePage, CulturesPage } from './cultures/CulturesPage'
 import { ReagentPage, ReagentsPage } from './reagents/ReagentsPage'
 import { PlasmidPage, PlasmidsPage } from './plasmids/PlasmidsPages'
+import { SamplePage, SamplesPage } from './samples/SamplesPages'
 import { PrimerPage, PrimersPage } from './plasmids/PrimersPages'
 import { SearchPage } from './search/SearchPage'
 
 function SignedIn({ services, userId }: { services: Services; userId: string }) {
   const [storage, setStorage] = useState<Storage | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
   useEffect(() => {
     // The connection is left open on sign-out: a sync may still be finishing,
     // and each user has their own database, so nothing is shared.
     let live = true
-    void services.openStorage(userId).then((opened) => live && setStorage(opened))
+    void services.openStorage(userId).then(
+      (opened) => live && setStorage(opened),
+      // Opening storage should not be able to fail now that the cache falls
+      // back to memory, but if it ever does, say so: a page that stays blank
+      // tells the person nothing (V2.13.1).
+      (e: unknown) => live && setProblem(e instanceof Error ? e.message : String(e)),
+    )
     return () => {
       live = false
     }
   }, [services, userId])
-  if (!storage) return null
+  if (problem)
+    return (
+      <div className="startup">
+        <h1 className="h2">{APP_NAME} could not start</h1>
+        <p>{problem}</p>
+        <p className="hint">This browser may be blocking the app&rsquo;s storage. Private browsing, or a very full device, can do it.</p>
+        <button className="btn primary" onClick={() => location.reload()}>
+          Try again
+        </button>
+      </div>
+    )
+  if (!storage) return <div className="startup" role="status" aria-live="polite">Starting {APP_NAME}&hellip;</div>
   return (
     <StorageProvider storage={storage}>
       <PushProvider api={services.push}>
@@ -67,6 +86,8 @@ function SignedIn({ services, userId }: { services: Services; userId: string }) 
               <Route path="cultures/:id" element={<CulturePage />} />
               <Route path="reagents" element={<ReagentsPage />} />
               <Route path="reagents/:id" element={<ReagentPage />} />
+              <Route path="samples" element={<SamplesPage />} />
+              <Route path="samples/:id" element={<SamplePage />} />
               <Route path="plasmids" element={<PlasmidsPage />} />
               <Route path="plasmids/:id" element={<PlasmidPage />} />
               <Route path="primers" element={<PrimersPage />} />
