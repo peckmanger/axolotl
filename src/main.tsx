@@ -21,18 +21,37 @@ if (window.top !== window.self) {
   throw new Error('Axolotl refuses to run inside a frame')
 }
 
+// Until V2.12.1 the service worker (scope /axolotl/) answered every
+// navigation with the app's own shell, the public demo under /axolotl/demo/
+// included, so the demo showed the sign-in screen. The new worker leaves
+// /demo/ alone, but a browser still holding the old one would keep doing it
+// until the person accepts an update they cannot see. So when the app finds
+// itself running at a demo address, it clears the worker and loads the page
+// again, once: the second load comes from the network and is the demo.
+const demoPath = `${import.meta.env.BASE_URL}demo/`
+const strayed = !import.meta.env.VITE_DEMO_SITE && location.pathname.startsWith(demoPath) && !!navigator.serviceWorker?.controller
+if (strayed) {
+  void navigator.serviceWorker.getRegistrations().then(async (regs) => {
+    await Promise.all(regs.map((r) => r.unregister()))
+    location.reload()
+  })
+}
+
 // New versions download in the background. The app then shows a Reload
 // button; it never reloads by itself, so an update can't interrupt a run.
-const updateSW = registerSW({
-  immediate: true,
-  onNeedRefresh: () => updateReady(() => updateSW(true)),
-})
+if (!strayed) {
+  const updateSW = registerSW({
+    immediate: true,
+    onNeedRefresh: () => updateReady(() => updateSW(true)),
+  })
+}
 
 // Before the first paint, so a dark device never flashes white.
 startTheme()
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-)
+if (!strayed)
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  )

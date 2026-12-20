@@ -1211,3 +1211,19 @@ Limits of Supabase's built-in email, without custom SMTP:
 - The emails can land in spam. They come from Supabase, called "Reset Your Password" and "Confirm reauthentication".
 
 Profile pictures are kept on each account (its user metadata), so there is nothing to set up for them. Everyone gets a random animal the first time they open the app after this update, and can change it in **Settings → Security**.
+
+## Part 22 · If the demo page asks you to sign in
+
+The app installs a service worker for `/axolotl/`, and until V2.12.1 it
+answered every address under that path with the app's own page — the public
+demo at `/axolotl/demo/` included, so the demo showed the sign-in screen.
+V2.12.1 tells the worker to leave `/demo/` alone.
+
+A browser that still holds the old worker keeps doing it until the new one
+takes over, which happens once no Axolotl page is open. So, once:
+
+1. Close every Axolotl tab, and the installed app window if it is open.
+2. Open https://peckmanger.github.io/axolotl/demo/ again.
+
+A browser that has never opened the app, and every other device, shows the
+demo correctly straight away.

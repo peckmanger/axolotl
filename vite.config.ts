@@ -82,6 +82,11 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         cleanupOutdatedCaches: true,
         navigateFallback: `${base}index.html`,
+        // …but never for the public demo under /demo/. It is a second app on
+        // the same origin, and without this the installed service worker
+        // answered every demo URL with the main app's shell, so the demo
+        // showed the sign-in screen (V2.12.1).
+        navigateFallbackDenylist: [new RegExp(`^${base}demo/`)],
         // Push and notification-click handlers (public/push-sw.js).
         importScripts: ['push-sw.js'],
       },
