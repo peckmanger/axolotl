@@ -1,10 +1,11 @@
 import { COMPUTER } from './platform'
 import { useCallback, useState } from 'react'
 import { FolderUnavailableError } from '../storage/folder/folderStore'
-import { ReadOnlyOnThisDeviceError } from '../storage/storage'
+import { DemoReadOnlyError, ReadOnlyOnThisDeviceError } from '../storage/storage'
 
 /** Plain-language text for errors from saving. */
 export function errorText(e: unknown): string {
+  if (e instanceof DemoReadOnlyError) return 'This is the Axolotl demo, so nothing is saved. Everything else works: open it, read it, try the calculators.'
   if (e instanceof FolderUnavailableError) return 'Your lab book folder is not connected, so nothing was saved. Reconnect it in Settings → Storage.'
   if (e instanceof ReadOnlyOnThisDeviceError) return `This is edited on the ${COMPUTER}.`
   return e instanceof Error ? e.message : String(e)

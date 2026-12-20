@@ -25,7 +25,17 @@ export class ReadOnlyOnThisDeviceError extends Error {
   }
 }
 
+/** The demo site (V2.7.0): looking is fine, nothing is saved. */
+export class DemoReadOnlyError extends Error {
+  constructor() {
+    super('This is the Axolotl demo, so changes are not saved.')
+    this.name = 'DemoReadOnlyError'
+  }
+}
+
 export class Storage {
+  /** Set on the demo site: every save and delete is refused. */
+  readOnly = false
   readonly sync: SyncEngine
   readonly mirror: FolderMirror
   readonly offloader: Offloader
@@ -166,6 +176,7 @@ export class Storage {
    * run-time kinds can be written.
    */
   async save(kind: Kind, row: Row): Promise<LocalRecord> {
+    if (this.readOnly) throw new DemoReadOnlyError()
     const rule = RULES[kind]
     if (this.role === 'viewer' && !rule.phoneWritable) throw new ReadOnlyOnThisDeviceError(kind)
     const existing = await this.cache.get(kind, row.id)
@@ -204,6 +215,7 @@ export class Storage {
    * caller can try again.
    */
   async purge(kind: Kind, ids: string[]): Promise<void> {
+    if (this.readOnly) throw new DemoReadOnlyError()
     if (this.role === 'viewer') throw new ReadOnlyOnThisDeviceError(kind)
     if (kind === 'experiments') {
       for (const id of ids) {

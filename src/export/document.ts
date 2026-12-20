@@ -61,6 +61,9 @@ function plateTable(m: PlateModule): Block {
 }
 
 /** One module as blocks. A run can supply what was entered against it. */
+/** One module as print blocks, for the bench sheet (V2.8.0). */
+export const blocksOfModule = (m: Module, conds?: ConditionSet | null): Block[] => moduleBlocks(m, undefined, conds)
+
 function moduleBlocks(m: Module, live?: { checks?: boolean[]; table?: string[][]; lot?: LotUse }, conds?: ConditionSet | null): Block[] {
   const head: Block[] = m.title ? [{ kind: 'heading', text: m.title, level: 3 }] : []
   // A step done per condition: one column per arm, read across to pipette.

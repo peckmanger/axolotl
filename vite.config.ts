@@ -26,6 +26,11 @@ function csp(): Plugin {
 // (https://<you>.github.io/axolotl/). The deploy workflow sets BASE_PATH.
 const base = process.env.BASE_PATH ?? '/'
 
+// The public demo (V2.7.0) is a second copy under /demo/. It installs no
+// service worker: one app per origin is enough, and two scopes on GitHub
+// Pages would fight over the same cache.
+const demoSite = process.env.VITE_DEMO_SITE === '1'
+
 // Shown on the sign-in and settings screens, so you can tell which version is running.
 // The release (V2.0.1, …) comes from package.json and leads, as it is what a bug report names.
 const release = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version
@@ -38,6 +43,7 @@ export default defineConfig({
     react(),
     csp(),
     VitePWA({
+      disable: demoSite,
       registerType: 'prompt',
       includeAssets: ['favicon.svg', 'icons/apple-touch-icon.png'],
       manifest: {

@@ -32,8 +32,13 @@ export interface NavEntry {
 /** Room on the phone's bar, next to More. */
 export const PHONE_SLOTS = 4
 
-/** What the computer's sidebar lists before More, until you choose: Today and six more. */
-export const DESKTOP_MAIN = ['/', '/search', '/projects', '/experiments', '/protocols', '/cultures', '/calendar', '/todos']
+/**
+ * What the computer's sidebar lists before More: seven places, the rest a
+ * hover away. Seven is Paul's number (19 Dec): it leaves the alert area room
+ * at the bottom of the sidebar. You can still choose which seven.
+ */
+export const SIDEBAR_PLACES = 7
+export const DESKTOP_MAIN = ['/', '/search', '/projects', '/experiments', '/protocols', '/cultures', '/calendar']
 
 const KEY = 'axolotl:nav'
 const listeners = new Set<() => void>()
@@ -107,7 +112,8 @@ export function sidebarEntries<T extends NavEntry>(all: T[], prefs: NavPrefs | n
 export function desktopEntries<T extends NavEntry>(all: T[], prefs: NavPrefs | null): { main: T[]; more: T[] } {
   const shown = sidebarEntries(all, prefs)
   const main = new Set(prefs?.main ?? DESKTOP_MAIN)
-  return { main: shown.filter((n) => main.has(n.to)), more: shown.filter((n) => !main.has(n.to)) }
+  const listed = shown.filter((n) => main.has(n.to)).slice(0, SIDEBAR_PLACES)
+  return { main: listed, more: shown.filter((n) => !listed.includes(n)) }
 }
 
 /** Is this place listed in the computer's sidebar (rather than under More)? */
@@ -147,14 +153,20 @@ export function setShown(all: NavEntry[], prefs: NavPrefs | null, path: string, 
   const hidden = new Set(p.hidden)
   if (shown) hidden.delete(path)
   else hidden.add(path)
-  if (hidden.size >= p.order.length) return p
-  return { ...p, hidden: [...hidden], phone: shown ? p.phone : p.phone.filter((x) => x !== path) }
+  // Any place may be switched off, Settings included in all but name: it is
+  // not in this list, so there is always a way back (V2.9.0).
+  return { ...p, hidden: [...hidden], phone: shown ? p.phone : p.phone.filter((x) => x !== path), main: (p.main ?? DESKTOP_MAIN).filter((x) => shown || x !== path) }
 }
 
-/** Lists a place in the computer's sidebar, or moves it under More. Showing it in the sidebar also switches it on. */
+/**
+ * Lists a place in the computer's sidebar, or moves it under More. Showing it
+ * in the sidebar also switches it on. The sidebar holds SIDEBAR_PLACES; a
+ * full one takes nothing more until something leaves it.
+ */
 export function setInSidebar(all: NavEntry[], prefs: NavPrefs | null, path: string, on: boolean): NavPrefs {
   const p = base(all, prefs)
   const main = new Set(p.main ?? DESKTOP_MAIN)
+  if (on && !main.has(path) && main.size >= SIDEBAR_PLACES) return p
   if (on) main.add(path)
   else main.delete(path)
   return { ...p, main: p.order.filter((x) => main.has(x)), hidden: on ? p.hidden.filter((x) => x !== path) : p.hidden }

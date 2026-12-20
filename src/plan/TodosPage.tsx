@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { subtreeIds } from '../domain/projects'
 import { today } from '../domain/calendar'
@@ -10,6 +10,8 @@ import { Chip, useExperiments, useProjects } from '../projects/ProjectsPages'
 import { SidePanel } from '../shell/SidePanel'
 import { useCanWrite, useStorage } from '../storage/StorageProvider'
 import { useTasks } from './usePlan'
+import { stillShowing, useTodoRules } from '../domain/todoRules'
+import { useDayDrag } from './dayDrag'
 import { CareRow, PlannedRow, useCareWeek } from '../cultures/CareList'
 
 // To-dos, laid out like a diary: overdue, today, tomorrow, the days after,
@@ -46,7 +48,9 @@ export function TodosPage() {
   // laid into the day groups here and stops by itself when a line is frozen.
   const care = useCareWeek()
 
-  const shown = all.filter((t) => (showDone || !t.done) && (!inProject || (!!t.project_id && inProject.has(t.project_id))) && (!query.trim() || matchTask(t, query)))
+  const rules = useTodoRules()
+  // A to-do ticked off in the last day stays, struck through (V2.10.0).
+  const shown = all.filter((t) => (showDone || stillShowing(t, rules)) && (!inProject || (!!t.project_id && inProject.has(t.project_id))) && (!query.trim() || matchTask(t, query)))
   const filtering = !!query.trim() || !!project
 
   const groups: TaskGroup[] = useMemo(() => {
@@ -86,6 +90,11 @@ export function TodosPage() {
       await storage.save('tasks', taskRow(newTask(title, proj, due)))
     })
   const toggle = (t: Task) => run(async () => storage.save('tasks', taskRow(toggleTask(t))))
+  // Drag a to-do onto another day to move it there, with a finger or a mouse.
+  const drag = useDayDrag(canWrite, (taskId, due) => {
+    const t = all.find((x) => x.id === taskId)
+    if (t && t.due !== due) void run(async () => storage.save('tasks', taskRow({ ...t, due })))
+  })
   const remove = (t: Task) => run(async () => storage.save('tasks', taskRow({ ...t, deleted_at: new Date().toISOString() })))
   const save = (t: Task) =>
     run(async () => {
@@ -137,7 +146,12 @@ export function TodosPage() {
         {groups.map((g) => {
           const careHere = careFor(g)
           return (
-          <section key={g.id || g.title} className={`todo-group${g.late ? ' late' : ''}${g.tasks.length || careHere.length ? '' : ' is-empty'}`} aria-label={g.title}>
+          <section
+            key={g.id || g.title}
+            className={`todo-group${g.late ? ' late' : ''}${g.tasks.length || careHere.length ? '' : ' is-empty'}${drag.over === dropDay(g) && drag.id ? ' drop' : ''}`}
+            aria-label={g.title}
+            data-day={dropDay(g) ?? undefined}
+          >
             <header className="todo-ghead">
               <h2 className="h3">{g.title}</h2>
               {g.sub && <span className="muted small">{g.sub}</span>}
@@ -158,6 +172,8 @@ export function TodosPage() {
                 experiments={experiments}
                 canAuthor={canWrite}
                 busy={busy}
+                dragging={drag.id === t.id}
+                onGrip={groupBy === 'date' ? drag.start : undefined}
                 onToggle={toggle}
                 onOpen={setEditing}
                 onRemove={remove}
@@ -173,6 +189,11 @@ export function TodosPage() {
   )
 }
 
+/** The day a group stands for, when a to-do can be dropped on it. */
+function dropDay(g: TaskGroup): string | null {
+  return typeof g.add === 'string' ? g.add : null
+}
+
 function TaskRow({
   t,
   day,
@@ -181,6 +202,8 @@ function TaskRow({
   experiments,
   canAuthor,
   busy,
+  dragging,
+  onGrip,
   onToggle,
   onOpen,
   onRemove,
@@ -192,6 +215,8 @@ function TaskRow({
   experiments: { id: string; code: string }[]
   canAuthor: boolean
   busy: boolean
+  dragging?: boolean
+  onGrip?: (e: ReactPointerEvent, t: Task) => void
   onToggle: (t: Task) => void
   onOpen: (t: Task) => void
   onRemove: (t: Task) => void
@@ -199,7 +224,19 @@ function TaskRow({
   const p = projects.find((x) => x.id === t.project_id)
   const exp = experiments.find((x) => x.id === t.experiment_ref)
   return (
-    <div className={`row todo-row${t.done ? ' done' : ''}`}>
+    <div className={`row todo-row${t.done ? ' done' : ''}${dragging ? ' dragging' : ''}`} data-task={t.id}>
+      {onGrip && canAuthor && (
+        <span
+          className="todo-grip"
+          role="button"
+          tabIndex={-1}
+          aria-label={`Move ${t.title} to another day`}
+          title="Drag onto another day"
+          onPointerDown={(e) => onGrip(e, t)}
+        >
+          ⠿
+        </span>
+      )}
       <input type="checkbox" className="todo-check" checked={t.done} disabled={busy || !canAuthor} aria-label={t.title} onChange={() => onToggle(t)} />
       <button className="grow todo-title" onClick={() => canAuthor && onOpen(t)} disabled={!canAuthor}>
         <span>{t.title}</span>

@@ -284,13 +284,20 @@ export function planExperiment(
     remindDaysBefore?: number
     /** Working hours: a to-do that would fall on a day off moves to the working day before. */
     hours?: WorkingHours
+    /**
+     * A booking that lands on a day off: move it to the working day before,
+     * leave it where it falls, or 'ask' — leave it, and report it in
+     * `weekend` so the page can put the question (V2.10.0).
+     */
+    weekend?: 'move' | 'keep' | 'ask'
   } = {},
-): { events: CalendarEvent[]; replaces: CalendarEvent[]; tasks: Task[]; retire: Task[] } {
+): { events: CalendarEvent[]; replaces: CalendarEvent[]; tasks: Task[]; retire: Task[]; weekend: { title: string; falls: string; moveTo: string }[] } {
   const replaces = existing.filter((e) => e.experiment_ref === experiment.id && !e.deleted_at)
   const mine = (opts.tasks ?? []).filter((t) => t.experiment_ref === experiment.id && !t.deleted_at && MADE_TASK.test(t.title))
   const retire = mine.filter((t) => !t.done)
   const ticked = new Set(mine.filter((t) => t.done).map((t) => `${t.title}|${t.due}`))
-  if (!experiment.planned_date) return { events: [], replaces, tasks: [], retire }
+  const weekend: { title: string; falls: string; moveTo: string }[] = []
+  if (!experiment.planned_date) return { events: [], replaces, tasks: [], retire, weekend }
 
   const base = experiment.planned_date
   const head = `${showCode(experiment.code)} ${experiment.name}`
@@ -308,9 +315,15 @@ export function planExperiment(
   })
 
   const tasks: Task[] = []
+  const mode = opts.weekend ?? 'move'
   const add = (title: string, when: string) => {
-    const due = opts.hours ? workDayOnOrBefore(when, opts.hours) : when
+    const earlier = opts.hours ? workDayOnOrBefore(when, opts.hours) : when
+    const moved = earlier !== when
+    const due = moved && mode !== 'move' ? when : earlier
+    // Already ticked off, or already on the list: nothing to add and nothing
+    // to ask about.
     if (ticked.has(`${title}|${due}`) || tasks.some((t) => t.title === title && t.due === due)) return
+    if (moved && mode !== 'move') weekend.push({ title, falls: when, moveTo: earlier })
     tasks.push(newTask(title, experiment.project_id, due, experiment.id))
   }
   for (const e of opts.equipment ?? []) {
@@ -318,7 +331,7 @@ export function planExperiment(
     add(`Book ${e.name} · ${showCode(experiment.code)}`, addDays(base, dayIndex(first.start) - Math.max(0, e.leadDays)))
   }
   if (opts.remindDaysBefore) add(`Get ready for ${head}`, addDays(base, -opts.remindDaysBefore))
-  return { events, replaces, tasks, retire }
+  return { events, replaces, tasks, retire, weekend }
 }
 
 // ------------------------------------------------------------------ views

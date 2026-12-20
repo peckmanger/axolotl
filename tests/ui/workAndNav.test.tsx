@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { projectRow, type Project } from '../../src/domain/projects'
+import { experimentRow, projectRow, type Experiment, type Project } from '../../src/domain/projects'
 import { newTask, taskRow } from '../../src/domain/tasks'
 import { currentWorkingHours, resetWorkingHoursForTests, WorkingHoursSync } from '../../src/lib/workingHoursStore'
 import { TodosPage } from '../../src/plan/TodosPage'
@@ -98,12 +98,15 @@ describe('the sidebar setting', () => {
     // On the computer it offers sidebar or More, not the phone's bar.
     expect(within(list).queryByRole('button', { name: /Phone bar/ })).toBeNull()
     await user.click(within(list).getByRole('button', { name: 'Calculators: under More' }))
-    await user.click(within(list).getByRole('button', { name: 'To-dos: in the sidebar' }))
+    // V2.9.0: the sidebar holds seven, so another only goes in once one comes out.
+    expect(within(list).getByRole('button', { name: 'To-dos: under More' })).toBeDisabled()
+    await user.click(within(list).getByRole('button', { name: 'Calculators: in the sidebar' }))
+    await user.click(within(list).getByRole('button', { name: 'To-dos: under More' }))
     const saved = JSON.parse(localStorage.getItem('axolotl:nav') ?? '{}')
     expect(saved.hidden).toEqual(['/projects'])
     expect(saved.order.slice(-2)).toEqual(['/calc', '/todos'])
-    expect(saved.main).toContain('/calc')
-    expect(saved.main).not.toContain('/todos')
+    expect(saved.main).toContain('/todos')
+    expect(saved.main).not.toContain('/calc')
     // Back to the standard layout.
     await user.click(screen.getByRole('button', { name: 'Back to the standard layout' }))
     expect(localStorage.getItem('axolotl:nav')).toBeNull()
@@ -133,5 +136,29 @@ describe("the project overview's to-dos", () => {
     expect(screen.getByLabelText('Clone guide 3')).toBeInTheDocument()
     expect(screen.queryByLabelText('Not mine')).toBeNull()
     expect((screen.getByRole('combobox', { name: 'Project' }) as HTMLSelectElement).value).toBe(p.id)
+  })
+})
+
+describe("the project overview's status bar", () => {
+  it('reads as a bar across the top: the counts, how far along, and how long is left (V2.12.0)', async () => {
+    const { storage } = await mac()
+    const p: Project = { id: crypto.randomUUID(), parent_id: null, code: '0009', name: 'Tolerance', colour: '#ff5000', status: 'active', due_date: '2099-01-01', notes: null }
+    await storage.save('projects', projectRow(p))
+    const exp = (name: string, status: Experiment['status'], code: string): Experiment => ({
+      id: crypto.randomUUID(), project_id: p.id, code, name, status, planned_date: null, protocol_template_id: null, notes: null, results: '', settings: {},
+    })
+    await storage.save('experiments', experimentRow(exp('One', 'done', '0009-0001')))
+    await storage.save('experiments', experimentRow(exp('Two', 'planned', '0009-0002')))
+    await storage.save('experiments', experimentRow(exp('Three', 'planned', '0009-0003')))
+    app(storage, `/projects/${p.id}`)
+
+    const bar = await screen.findByRole('img', { name: '1 of 3 experiments done' })
+    expect(bar).toBeInTheDocument()
+    // The counts live in the bar, and the lists are grouped into two regions
+    // rather than scattered over seven boxes.
+    expect(await screen.findByRole('heading', { name: 'In this project' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Recent activity' })).toBeInTheDocument()
+    expect(screen.getByText('Protocols used')).toBeInTheDocument()
+    expect(screen.getByText('Sub-projects')).toBeInTheDocument()
   })
 })

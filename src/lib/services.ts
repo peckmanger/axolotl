@@ -1,6 +1,9 @@
 import { createClient } from '@supabase/supabase-js'
 import type { AuthBackend } from '../auth/backend'
 import { MemoryAuthBackend } from '../auth/memoryBackend'
+import { createDemoAuthBackend } from '../demo/auth'
+import { seedDemo } from '../demo/seed'
+import { MemoryDir, memoryHandleStore } from '../storage/folder/memoryDir'
 import { createSupabaseAuthBackend, readResetLink } from '../auth/supabaseBackend'
 import { LocalCache } from '../storage/cache'
 import { FolderStore } from '../storage/folder/folderStore'
@@ -20,7 +23,7 @@ export interface Services {
   remote: RemoteStore
   push: PushApi
   openStorage(userId: string): Promise<Storage>
-  mode: 'supabase' | 'demo'
+  mode: 'supabase' | 'demo' | 'demo-site'
 }
 
 /** iPadOS/iOS Safari has no folder access; desktop Chrome and Edge do. */
@@ -30,7 +33,11 @@ export function createServices(cfg: Exclude<typeof config, { ok: false }> = conf
   let auth: AuthBackend
   let remote: RemoteStore
   let push: PushApi = noPush
-  if (cfg.demo) {
+  const demoSite = cfg.demo && cfg.site === true
+  if (demoSite) {
+    auth = createDemoAuthBackend()
+    remote = new MemoryRemote()
+  } else if (cfg.demo) {
     auth = new MemoryAuthBackend({
       storage: {
         load: () => localStorage.getItem('demo-auth'),
@@ -52,10 +59,20 @@ export function createServices(cfg: Exclude<typeof config, { ok: false }> = conf
     auth,
     remote,
     push,
-    mode: cfg.demo ? 'demo' : 'supabase',
+    mode: demoSite ? 'demo-site' : cfg.demo ? 'demo' : 'supabase',
     async openStorage(userId) {
       // One cache per user, so switching accounts never mixes data.
       const cache = await LocalCache.open(`lab-companion:${userId}`)
+      if (demoSite) {
+        // A folder that only lives in this tab, so the app behaves as it does
+        // on a Mac with its lab book connected, and nothing is written anywhere.
+        const dir = new MemoryDir('Axolotl demo')
+        const folder = new FolderStore(memoryHandleStore(), { supported: true, picker: async () => dir })
+        await folder.connect()
+        const storage = new Storage(cache, folder, remote)
+        await seedDemo(storage)
+        return storage
+      }
       const demoFolder = cfg.demo && !isAppleMobile() && typeof navigator.storage?.getDirectory === 'function'
       const folder = new FolderStore(idbHandleStore(cache), {
         supported: demoFolder || (folderAccessSupported() && !isAppleMobile()),

@@ -291,6 +291,14 @@ export class LocalCache {
     await this.db.delete('meta', key)
   }
 
+  /** Throws away everything waiting to be sent. The demo seed uses it: its records are not the user's changes. */
+  async clearOutbox() {
+    const tx = this.db.transaction(['records', 'outbox'], 'readwrite')
+    await tx.objectStore('outbox').clear()
+    for (const r of await tx.objectStore('records').getAll()) if (r.dirty) await tx.objectStore('records').put({ ...r, dirty: false })
+    await tx.done
+  }
+
   /**
    * Wipes cached data, e.g. on sign-out, so the next user starts clean.
    * Meta keys in `keep` (such as the remembered folder) survive.

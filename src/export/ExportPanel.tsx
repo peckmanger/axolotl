@@ -82,6 +82,11 @@ function printHtml(html: string) {
   return true
 }
 
+/** Opens the print dialogue on any whole HTML page the app made. */
+export function printPage(html: string): boolean {
+  return printHtml(html)
+}
+
 export function ExportPanel({ doc, onClose }: { doc: ExportDoc; onClose: () => void }) {
   const [format, setFormat] = useState<FormatId>('markdown')
   const [said, setSaid] = useState('')

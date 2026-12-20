@@ -1,6 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { NavIcon } from './NavIcons'
+import { hasDrag, readDrag, writeDrag } from './dragDrop'
 
 // Tabs inside the app, not in the browser.
 //
@@ -25,6 +26,10 @@ interface TabsApi {
   activeId: string
   /** Opens a path in a new tab beside the current one and goes to it. */
   openTab: (path: string, title?: string) => void
+  /** Opens a path as a tab at a given place in the strip (V2.11.0: a drop). */
+  openTabAt: (path: string, title: string, at: number) => void
+  /** Moves an open tab to a place in the strip. */
+  moveTab: (id: string, at: number) => void
   /** Opens in a new tab only if that path is not already open. */
   revealTab: (path: string, title?: string) => void
   closeTab: (id: string) => void
@@ -115,6 +120,25 @@ export function TabsProvider({ children }: { children: ReactNode }) {
         })
         go(path)
       },
+      openTabAt(path, title, at) {
+        const tab: AppTab = { id: newId(), path, title }
+        setState((s) => {
+          const tabs = [...s.tabs]
+          tabs.splice(Math.max(0, Math.min(at, tabs.length)), 0, tab)
+          return { tabs, activeId: tab.id }
+        })
+        go(path)
+      },
+      moveTab(id, at) {
+        setState((s) => {
+          const from = s.tabs.findIndex((t) => t.id === id)
+          if (from < 0) return s
+          const tabs = [...s.tabs]
+          const [tab] = tabs.splice(from, 1)
+          tabs.splice(Math.max(0, Math.min(from < at ? at - 1 : at, tabs.length)), 0, tab)
+          return { ...s, tabs }
+        })
+      },
       revealTab(path, title = 'New tab') {
         const open = state.tabs.find((t) => t.path === path)
         if (open) {
@@ -200,16 +224,58 @@ export function useTabTitle(title: string) {
  * closing the last tab would leave nothing to show.
  */
 export function TabStrip() {
-  const { tabs, activeId, select, closeTab, openTab } = useTabs()
+  const { tabs, activeId, select, closeTab, openTab, openTabAt, moveTab } = useTabs()
   const one = tabs.length === 1
+  // V2.11.0: drop anything on the strip to open it as a tab, and drag a tab
+  // along the strip to put it where you want it. `over` is the gap the drop
+  // would go into, so the line shows before the strip changes.
+  const [over, setOver] = useState<number | null>(null)
+  const dropAt = (e: ReactDragEvent, at: number) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setOver(null)
+    const moving = e.dataTransfer.getData('application/x-axolotl-tab')
+    if (moving) {
+      moveTab(moving, at)
+      return
+    }
+    const item = readDrag(e.dataTransfer)
+    if (item) openTabAt(item.path, item.title, at)
+  }
+  const overAt = (e: ReactDragEvent, at: number) => {
+    if (!hasDrag(e.dataTransfer) && !e.dataTransfer.types.includes('application/x-axolotl-tab')) return
+    e.preventDefault()
+    e.stopPropagation()
+    e.dataTransfer.dropEffect = 'copy'
+    setOver(at)
+  }
   // The open tab scrolls into view when the strip is wider than the window.
   useEffect(() => {
     document.querySelector(`.tabstrip [data-tab-id="${activeId}"]`)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
   }, [activeId, tabs.length])
   return (
-    <div className="tabstrip" role="tablist" aria-label="Open tabs">
-      {tabs.map((t) => (
-        <div key={t.id} className={`tabstrip-tab${t.id === activeId ? ' on' : ''}`} data-tab-id={t.id}>
+    <div
+      className="tabstrip"
+      role="tablist"
+      aria-label="Open tabs"
+      onDragOver={(e) => overAt(e, tabs.length)}
+      onDragLeave={() => setOver(null)}
+      onDrop={(e) => dropAt(e, tabs.length)}
+    >
+      {tabs.map((t, i) => (
+        <div
+          key={t.id}
+          className={`tabstrip-tab${t.id === activeId ? ' on' : ''}${over === i ? ' dropping' : ''}`}
+          data-tab-id={t.id}
+          draggable
+          onDragStart={(e) => {
+            e.dataTransfer.setData('application/x-axolotl-tab', t.id)
+            writeDrag(e.dataTransfer, { path: t.path, title: t.title })
+            e.dataTransfer.effectAllowed = 'move'
+          }}
+          onDragOver={(e) => overAt(e, i)}
+          onDrop={(e) => dropAt(e, i)}
+        >
           <button
             role="tab"
             aria-selected={t.id === activeId}
@@ -227,6 +293,7 @@ export function TabStrip() {
           )}
         </div>
       ))}
+      <span className={`tabstrip-end${over === tabs.length ? ' dropping' : ''}`} aria-hidden="true" />
       <button className="tabstrip-new" aria-label="New tab" title="New tab (opens Today)" onClick={() => openTab('/', 'Today')}>
         +
       </button>

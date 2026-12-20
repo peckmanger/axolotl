@@ -37,6 +37,8 @@ import { experimentDoc } from '../export/document'
 import { toPlainText } from '../export/render'
 import { RichText } from '../notes/RichText'
 import { ExportButton } from '../export/ExportPanel'
+import { SheetButton } from '../export/SheetButton'
+import { sheetDoc } from '../export/sheet'
 import { Editor } from '../notes/Editor'
 import { GelSourcesProvider } from '../notes/RichEditor'
 import { offersOf, RunSettingsFields } from '../experiments/RunSettings'
@@ -379,6 +381,8 @@ function Overview({
   const counts = { planned: 0, running: 0, done: 0, cancelled: 0 } as Record<string, number>
   for (const e of experiments) counts[e.status]++
   const daysLeft = project.due_date ? Math.round((Date.parse(`${project.due_date}T12:00:00`) - Date.parse(`${t0}T12:00:00`)) / 86400000) : null
+  // The status bar: three widths that add up to the whole, or an empty rail.
+  const pct = (n: number) => (experiments.length ? (n * 100) / experiments.length : 0)
   const used = [...new Set(experiments.map((e) => e.protocol_template_id).filter(Boolean))].map((id) => templates.find((t) => t.templateId === id)).filter((t): t is NonNullable<typeof t> => !!t)
   const codeOf = (e: Experiment) => projects.find((p) => p.id === e.project_id)
 
@@ -400,153 +404,183 @@ function Overview({
   const subOf = (t: Task) => (t.project_id && t.project_id !== project.id ? projects.find((p) => p.id === t.project_id) : undefined)
 
   return (
-    <div className="bento">
-      <section className="tile t-next">
-        <div className="eyebrow">Next up</div>
-        {next ? (
-          <>
-            <div className="next-date num">{next.planned_date ? fmtDate(next.planned_date) : 'No date yet'}</div>
-            <Link to={`/experiments/${next.id}`} className="next-name">
-              <Chip colour={codeOf(next)?.colour ?? project.colour} label={showCode(next.code)} /> {next.name}
-            </Link>
-            <div className="muted">{nextTemplate ? `${nextTemplate.latest.name}${nextTemplate.runnable ? ` · v${nextTemplate.runnable.version_no} ready` : ' · not locked yet'}` : 'No protocol chosen'}</div>
-            {nextTemplate?.runnable && (
-              <div className="actions">
-                <button
-                  className="btn primary"
-                  onClick={() =>
-                    void run(async () => {
-                      const r = await startRun(storage, nextTemplate.runnable!, next, canAuthor)
-                      navigate(`/runs/${r.id}`)
-                    })
-                  }
-                >
-                  Start run
-                </button>
-              </div>
-            )}
-          </>
-        ) : (
-          <p className="muted">Nothing planned. Add an experiment under Experiments.</p>
-        )}
-      </section>
-
-      <section className="tile t-stats">
-        <div className="eyebrow">Status</div>
-        <div className="stats">
+    <div className="ov">
+      {/* V2.12.0: status reads as a bar across the top, not a box in the
+          corner: how many experiments are where, how far along the project
+          is, and how long is left. */}
+      <div className="ov-status">
+        <div className="ov-figs">
           {(['planned', 'running', 'done'] as const).map((k) => (
-            <div key={k}>
+            <div key={k} className="ov-fig">
               <span className="num big-num">{counts[k]}</span>
               <span className="eyebrow">{k}</span>
             </div>
           ))}
-        </div>
-        {daysLeft !== null && (
-          <p className={daysLeft < 0 ? 'error' : 'strong'}>
-            {daysLeft < 0 ? `${-daysLeft} days overdue` : daysLeft === 0 ? 'Due today' : `${daysLeft} days to the due date (${fmtDate(project.due_date)})`}
-          </p>
-        )}
-      </section>
-
-      <section className="tile t-exps">
-        <div className="eyebrow">Experiments</div>
-        {experiments.length === 0 && <p className="muted">None yet.</p>}
-        {experiments.slice(0, 8).map((x) => (
-          <Link className="row link" key={x.id} to={`/experiments/${x.id}`}>
-            <b>{showCode(x.code)}</b>
-            <span className="grow ellipsis">{x.name}</span>
-            <span className={`tag ${STATUS_TAG[x.status]}`}>{x.status}</span>
-          </Link>
-        ))}
-        {experiments.length > 8 && <p className="hint">+ {experiments.length - 8} more under Experiments</p>}
-      </section>
-
-      <section className="tile t-todo" aria-label="To-dos">
-        <div className="t-todo-head">
-          <div className="eyebrow">To-dos</div>
-          <span className="muted small num">
-            {openTodos.length} open{lateTodos ? <b className="late"> · {lateTodos} overdue</b> : null}
-          </span>
-          <button className="btn sm" onClick={() => openTab(`/todos?project=${encodeURIComponent(project.id)}`, 'To-dos')} title="Opens the To-do page in a new tab, filtered to this project">
-            Open in To-dos ↗
-          </button>
-        </div>
-        {todoList.length === 0 && <p className="muted">Nothing to do yet.</p>}
-        <div className="t-todo-list">
-          {todoList.slice(0, TODO_ROWS).map((t) => {
-            const sub = subOf(t)
-            return (
-              <label key={t.id} className={`check todo${t.done ? ' done' : ''}`}>
-                <input type="checkbox" checked={t.done} onChange={() => void run(() => storage.save('tasks', taskRow(toggleTask(t))))} />
-                <span className="grow">
-                  {t.title}
-                  {sub && <span className="muted small"> · {showCode(sub.code)}</span>}
-                </span>
-                {t.due && <span className={`num small ${!t.done && t.due < t0 ? 'late' : 'muted'}`}>{fmtDate(t.due)}</span>}
-              </label>
-            )
-          })}
-        </div>
-        {todoList.length > TODO_ROWS && (
-          <button className="linkbtn" onClick={() => openTab(`/todos?project=${encodeURIComponent(project.id)}`, 'To-dos')}>
-            + {todoList.length - TODO_ROWS} more in To-dos
-          </button>
-        )}
-        <form onSubmit={addTodo} className="t-todo-add">
-          <input className="input sm" placeholder="Add a to-do and press Enter" aria-label="New to-do" value={todo} onChange={(e) => setTodo(e.target.value)} />
-          <input className="input sm num" type="date" aria-label="Due date" title="Due date (optional)" value={todoDue} onChange={(e) => setTodoDue(e.target.value)} />
-          <button className="btn sm" disabled={!todo.trim()}>
-            Add
-          </button>
-        </form>
-      </section>
-
-      <ProjectNotes project={project} experiments={experiments} onSaveNotes={onSaveNotes} />
-
-      <section className="tile t-subs">
-        <div className="eyebrow">Sub-projects</div>
-        {children.length === 0 && <p className="muted">None.</p>}
-        {children.map((c) => (
-          <Link className="row link" key={c.id} to={`/projects/${c.id}`}>
-            <Chip colour={c.colour} label={showCode(c.code)} />
-            <span className="grow ellipsis">{c.name}</span>
-          </Link>
-        ))}
-        {canAuthor && (
-          <div>
-            <button className="linkbtn" onClick={onNewSub}>
-              + New sub-project
-            </button>
+          <div className="ov-fig">
+            <span className="num big-num">{children.length}</span>
+            <span className="eyebrow">sub-projects</span>
           </div>
-        )}
-      </section>
+        </div>
+        <div className="ov-bar-wrap">
+          <div className="ov-bar" role="img" aria-label={`${counts.done} of ${experiments.length} experiments done`}>
+            <i className="done" style={{ width: `${pct(counts.done)}%` }} />
+            <i className="running" style={{ width: `${pct(counts.running)}%` }} />
+            <i className="planned" style={{ width: `${pct(counts.planned)}%` }} />
+          </div>
+          <div className="ov-due">
+            <span className={`tag ${project.status === 'active' ? 'live' : project.status === 'done' ? 'ok' : 'idle'}`}>{project.status}</span>
+            {daysLeft !== null ? (
+              <span className={daysLeft < 0 ? 'late strong' : 'muted'}>
+                {daysLeft < 0 ? `${-daysLeft} days overdue` : daysLeft === 0 ? 'Due today' : `${daysLeft} days left`} · {fmtDate(project.due_date)}
+              </span>
+            ) : (
+              <span className="muted">No due date</span>
+            )}
+          </div>
+        </div>
+      </div>
 
-      <section className="tile t-protos">
-        <div className="eyebrow">Protocols used</div>
-        {used.length === 0 && <p className="muted">None yet.</p>}
-        {used.map((t) => (
-          <Link className="row link" key={t.templateId} to={`/protocols/${t.templateId}`}>
-            <span className="grow ellipsis">{t.latest.name}</span>
-            {t.runnable ? <span className="tag ok">v{t.runnable.version_no}</span> : <span className="tag idle">draft</span>}
-          </Link>
-        ))}
-      </section>
+      <div className="ov-cols">
+        <div className="ov-main">
+          {/* The one box that really is separate: what you would start now. */}
+          <section className="tile t-next">
+            <div className="eyebrow">Next up</div>
+            {next ? (
+              <>
+                <div className="next-date num">{next.planned_date ? fmtDate(next.planned_date) : 'No date yet'}</div>
+                <Link to={`/experiments/${next.id}`} className="next-name">
+                  <Chip colour={codeOf(next)?.colour ?? project.colour} label={showCode(next.code)} /> {next.name}
+                </Link>
+                <div className="muted">{nextTemplate ? `${nextTemplate.latest.name}${nextTemplate.runnable ? ` · v${nextTemplate.runnable.version_no} ready` : ' · not locked yet'}` : 'No protocol chosen'}</div>
+                {nextTemplate?.runnable && (
+                  <div className="actions">
+                    <button
+                      className="btn primary"
+                      onClick={() =>
+                        void run(async () => {
+                          const r = await startRun(storage, nextTemplate.runnable!, next, canAuthor)
+                          navigate(`/runs/${r.id}`)
+                        })
+                      }
+                    >
+                      Start run
+                    </button>
+                  </div>
+                )}
+              </>
+            ) : (
+              <p className="muted">Nothing planned. Add an experiment under Experiments.</p>
+            )}
+          </section>
 
-      <section className="tile t-runs">
-        <div className="eyebrow">Recent runs</div>
-        {runs.length === 0 && <p className="muted">No runs yet.</p>}
-        {runs.slice(0, 5).map(({ run: r, state }) => {
-          const x = experiments.find((e) => e.id === r.experiment_ref)
-          return (
-            <Link className="row link" key={r.id} to={`/runs/${r.id}`}>
-              <b>{x ? showCode(x.code) : ""}</b>
-              <span className="grow ellipsis">{fmtDate(r.started_at.slice(0, 10))}</span>
-              {state.notes.some((n) => n.kind === 'deviation') && <span className="tag warn">dev</span>}
-              <span className={`tag ${isOpen(r) ? 'live' : r.status === 'finished' ? 'ok' : 'warn'}`}>{r.status}</span>
-            </Link>
-          )
-        })}
-      </section>
+          <section className="ov-region" aria-label="To-dos">
+            <div className="ov-head">
+              <h2 className="h3">To-dos</h2>
+              <span className="muted small num">
+                {openTodos.length} open{lateTodos ? <b className="late"> · {lateTodos} overdue</b> : null}
+              </span>
+              <button className="btn sm" onClick={() => openTab(`/todos?project=${encodeURIComponent(project.id)}`, 'To-dos')} title="Opens the To-do page in a new tab, filtered to this project">
+                Open in To-dos ↗
+              </button>
+            </div>
+            {todoList.length === 0 && <p className="muted">Nothing to do yet.</p>}
+            <div className="t-todo-list">
+              {todoList.slice(0, TODO_ROWS).map((t) => {
+                const sub = subOf(t)
+                return (
+                  <label key={t.id} className={`check todo${t.done ? ' done' : ''}`}>
+                    <input type="checkbox" checked={t.done} onChange={() => void run(() => storage.save('tasks', taskRow(toggleTask(t))))} />
+                    <span className="grow">
+                      {t.title}
+                      {sub && <span className="muted small"> · {showCode(sub.code)}</span>}
+                    </span>
+                    {t.due && <span className={`num small ${!t.done && t.due < t0 ? 'late' : 'muted'}`}>{fmtDate(t.due)}</span>}
+                  </label>
+                )
+              })}
+            </div>
+            {todoList.length > TODO_ROWS && (
+              <button className="linkbtn" onClick={() => openTab(`/todos?project=${encodeURIComponent(project.id)}`, 'To-dos')}>
+                + {todoList.length - TODO_ROWS} more in To-dos
+              </button>
+            )}
+            <form onSubmit={addTodo} className="t-todo-add">
+              <input className="input sm" placeholder="Add a to-do and press Enter" aria-label="New to-do" value={todo} onChange={(e) => setTodo(e.target.value)} />
+              <input className="input sm num" type="date" aria-label="Due date" title="Due date (optional)" value={todoDue} onChange={(e) => setTodoDue(e.target.value)} />
+              <button className="btn sm" disabled={!todo.trim()}>
+                Add
+              </button>
+            </form>
+          </section>
+
+          <ProjectNotes project={project} experiments={experiments} onSaveNotes={onSaveNotes} />
+        </div>
+
+        <div className="ov-side">
+          {/* What is in the project: the experiments, and the sub-projects
+              they are filed under, read as one thing rather than two boxes. */}
+          <section className="ov-region">
+            <div className="ov-head">
+              <h2 className="h3">In this project</h2>
+              <span className="muted small num">{experiments.length} exp</span>
+            </div>
+            {experiments.length === 0 && <p className="muted">No experiments yet.</p>}
+            {experiments.slice(0, 8).map((x) => (
+              <Link className="row link" key={x.id} to={`/experiments/${x.id}`}>
+                <b>{showCode(x.code)}</b>
+                <span className="grow ellipsis">{x.name}</span>
+                <span className={`tag ${STATUS_TAG[x.status]}`}>{x.status}</span>
+              </Link>
+            ))}
+            {experiments.length > 8 && <p className="hint">+ {experiments.length - 8} more under Experiments</p>}
+            <div className="ov-sub">
+              <div className="eyebrow">Sub-projects</div>
+              {children.length === 0 && <p className="muted">None.</p>}
+              {children.map((c) => (
+                <Link className="row link" key={c.id} to={`/projects/${c.id}`}>
+                  <Chip colour={c.colour} label={showCode(c.code)} />
+                  <span className="grow ellipsis">{c.name}</span>
+                </Link>
+              ))}
+              {canAuthor && (
+                <button className="linkbtn" onClick={onNewSub}>
+                  + New sub-project
+                </button>
+              )}
+            </div>
+          </section>
+
+          {/* Recent activity: the runs that have happened and the protocols
+              they ran, together, because one explains the other. */}
+          <section className="ov-region">
+            <div className="ov-head">
+              <h2 className="h3">Recent activity</h2>
+            </div>
+            {runs.length === 0 && <p className="muted">No runs yet.</p>}
+            {runs.slice(0, 5).map(({ run: r, state }) => {
+              const x = experiments.find((e) => e.id === r.experiment_ref)
+              return (
+                <Link className="row link" key={r.id} to={`/runs/${r.id}`}>
+                  <b>{x ? showCode(x.code) : ''}</b>
+                  <span className="grow ellipsis">{fmtDate(r.started_at.slice(0, 10))}</span>
+                  {state.notes.some((n) => n.kind === 'deviation') && <span className="tag warn">dev</span>}
+                  <span className={`tag ${isOpen(r) ? 'live' : r.status === 'finished' ? 'ok' : 'warn'}`}>{r.status}</span>
+                </Link>
+              )
+            })}
+            <div className="ov-sub">
+              <div className="eyebrow">Protocols used</div>
+              {used.length === 0 && <p className="muted">None yet.</p>}
+              {used.map((t) => (
+                <Link className="row link" key={t.templateId} to={`/protocols/${t.templateId}`}>
+                  <span className="grow ellipsis">{t.latest.name}</span>
+                  {t.runnable ? <span className="tag ok">v{t.runnable.version_no}</span> : <span className="tag idle">draft</span>}
+                </Link>
+              ))}
+            </div>
+          </section>
+        </div>
+      </div>
     </div>
   )
 }
@@ -580,9 +614,9 @@ function ProjectNotes({ project, experiments, onSaveNotes }: { project: Project;
     })
 
   return (
-    <section className="tile t-notes">
-      <div className="row-between">
-        <div className="eyebrow">Notes</div>
+    <section className="ov-region t-notes">
+      <div className="ov-head">
+        <h2 className="h3">Notes</h2>
         <Link className="hint" to={`/notes?project=${project.id}`}>
           All in Notes →
         </Link>
@@ -835,7 +869,7 @@ export function ExperimentPage() {
         <section className="section">
           <h2 className="h2">Take it with you</h2>
           <p className="hint">
-            The whole experiment: why you did it, how it was set up, the protocol it followed, what the runs recorded, and the results.
+            The whole experiment: why you did it, how it was set up, the protocol it followed, what the runs recorded, and the results. The bench sheet is just the protocol on A4, with room beside each step to write on.
           </p>
           <div className="actions">
             <ExportButton
@@ -850,6 +884,9 @@ export function ExperimentPage() {
                 })
               }
             />
+            {template && (
+              <SheetButton make={() => sheetDoc(template.runnable ?? template.latest, { experiment: x, project })} />
+            )}
             <CopyPlainText
               make={() =>
                 experimentDoc({

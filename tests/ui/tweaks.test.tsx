@@ -76,6 +76,7 @@ describe('settings', () => {
       'Appearance',
       'Sidebar',
       'Plan overview',
+      'To-dos',
       'Working hours',
       'Storage',
       'Notifications',

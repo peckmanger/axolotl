@@ -9,6 +9,18 @@ export function FolderBanner() {
   const [held, setHeld] = useState<HeldDeletes | null>(storage.held)
   useEffect(() => storage.onHeld(setHeld), [storage])
 
+  // The demo site: a quiet line saying that nothing here is saved (V2.7.0).
+  if (storage.readOnly) {
+    return (
+      <div className="banner demo" role="status">
+        <span>Axolotl demo · a real lab’s worth of made-up data. Look around; nothing you do is saved</span>
+        <a className="btn" href="https://github.com/peckmanger/axolotl" target="_blank" rel="noreferrer">
+          About Axolotl
+        </a>
+      </div>
+    )
+  }
+
   if (storage.role === 'master' && held) {
     const n = held.items.length
     const answer = (choice: 'apply' | 'undo') => async () => {
