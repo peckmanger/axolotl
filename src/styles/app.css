@@ -26,6 +26,15 @@
   --k-incub: #e0469a;
   --k-imaging: #00897b;
   --k-gel: #5c6bc0;
+  /* What kind of sample a tube holds, as a dot in a box (V2.13.3). */
+  --s-dna: #2f6fed;
+  --s-rna: #00a9cc;
+  --s-plasmid: #7b5cff;
+  --s-protein: #00875a;
+  --s-cells: #ff5000;
+  --s-parasite: #e0469a;
+  --s-bacteria: #8a6d3b;
+  --s-other: #6b7280;
 
   /* Tinted surfaces, so a dark theme can re-tint them rather than glow. */
   --tint-danger: #fff3f2;
@@ -89,6 +98,15 @@
     --k-incub: #f06bb2;
     --k-imaging: #2fc2ae;
     --k-gel: #8e9bff;
+    /* Sample kinds, lifted for black (V2.13.3). */
+    --s-dna: #5b92ff;
+    --s-rna: #35c6ea;
+    --s-plasmid: #9b85ff;
+    --s-protein: #35c489;
+    --s-cells: #ff6a26;
+    --s-parasite: #f06bb2;
+    --s-bacteria: #c2a06a;
+    --s-other: #9b9b9b;
 
     --tint-danger: #2b1512;
     --tint-signal: #2b1a11;
@@ -121,6 +139,15 @@
   --k-calc: #35c489;
   --k-equip: #c2a06a;
   --k-day: #ededed;
+  /* Sample kinds, lifted for black (V2.13.3). */
+  --s-dna: #5b92ff;
+  --s-rna: #35c6ea;
+  --s-plasmid: #9b85ff;
+  --s-protein: #35c489;
+  --s-cells: #ff6a26;
+  --s-parasite: #f06bb2;
+  --s-bacteria: #c2a06a;
+  --s-other: #9b9b9b;
 
   --tint-danger: #2b1512;
   --tint-signal: #2b1a11;
@@ -2047,41 +2074,30 @@ kbd { font-family: var(--f-mono); font-size: 12px; border: 1.5px solid var(--ink
 .box-add { border: var(--hair); border-style: dashed; background: none; color: var(--grey); font-weight: 800; font-size: 12px; letter-spacing: .05em; text-transform: uppercase; padding: 0 22px; min-height: 120px; cursor: pointer; }
 .box-add:hover:not(:disabled) { border-color: var(--signal); color: var(--signal); }
 
-/* The box itself: tilted away from you, with a tube standing in every filled
-   position. The grid carries the tilt; each tube's body is turned back by the
-   same angle, so it stands up on the screen instead of lying on the plane. */
-.box3d { --tilt: 56deg; --tube: 19px; perspective: 1100px; perspective-origin: 50% 20%; padding: 30px 10px 12px; }
-.box3d-grid {
-  display: grid; gap: 4px; transform: rotateX(var(--tilt)) rotateZ(-10deg); transform-style: preserve-3d;
-  grid-template-columns: repeat(var(--cols), 20px); grid-template-rows: repeat(var(--rows), 20px);
-  background: var(--paper); padding: 7px;
-  box-shadow: inset 0 0 0 1.5px var(--ink), 7px 9px 0 -1px color-mix(in srgb, var(--ink) 16%, transparent);
+/* The box seen from straight above (V2.13.3): a circle per position,
+   filled and coloured by kind, or an outline you can click. The row letters
+   and column numbers sit in the same grid, in their own row elements. */
+.boxgrid-wrap { display: inline-flex; flex-direction: column; gap: 12px; min-width: 0; }
+.boxgrid {
+  --well: 26px;
+  display: grid; grid-template-columns: 18px repeat(var(--cols), var(--well)); gap: 6px;
+  align-items: center; justify-items: center;
 }
-.hole {
-  position: relative; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%;
-  background: color-mix(in srgb, var(--ink) 7%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 28%, transparent);
-  cursor: pointer; transform-style: preserve-3d;
+.boxgrid-row { display: contents; }
+.boxgrid-head { font-size: 10.5px; font-weight: 700; letter-spacing: .05em; color: var(--grey); line-height: 1; }
+.well {
+  width: var(--well); height: var(--well); padding: 0; border-radius: 50%; cursor: pointer;
+  border: 1.5px solid color-mix(in srgb, var(--ink) 22%, transparent); background: none;
+  transition: border-color .1s ease, transform .1s ease;
 }
-.hole .tube { position: absolute; inset: 0; transform-style: preserve-3d; }
-/* The side of the tube, standing up out of its hole… */
-.hole.full .tube::before {
-  content: ''; position: absolute; left: 50%; bottom: 50%; width: 11px; height: var(--tube); margin-left: -5.5px;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--signal) 72%, #000) 0%, var(--signal) 45%, color-mix(in srgb, var(--signal) 70%, #fff) 100%);
-  box-shadow: inset 0 0 0 1px var(--ink); border-radius: 2px 2px 6px 6px;
-  transform-origin: bottom center; transform: rotateX(calc(var(--tilt) * -1));
-  transition: height .12s ease;
-}
-/* …and its cap, seen from above. */
-.hole.full .tube::after {
-  content: ''; position: absolute; inset: 1px; border-radius: 50%; background: var(--signal);
-  box-shadow: 0 0 0 1.2px var(--ink); transform: translateZ(var(--tube)); transition: transform .12s ease;
-}
-.hole.full:hover { --tube: 25px; }
-.hole.up { --tube: 38px; }
-.hole.up .tube::after { background: var(--ink); }
-.hole.up .tube::before { background: linear-gradient(90deg, #000 0%, var(--ink) 45%, color-mix(in srgb, var(--ink) 55%, #fff) 100%); }
-.hole:focus-visible { outline: 2px solid var(--signal); outline-offset: 3px; }
+.well:hover:not(.full) { border-color: var(--grey); background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.well.full { border: 0; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, #000 28%, transparent); }
+.well.full:hover { transform: scale(1.12); }
+.well.on { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, #000 28%, transparent), 0 0 0 2.5px var(--paper), 0 0 0 4.5px var(--signal); }
+.well:focus-visible { outline: 2px solid var(--signal); outline-offset: 3px; }
+.boxgrid-key { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--grey); }
+.boxgrid-key i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+.boxgrid-key i.free { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 30%, transparent); }
 
 /* The card beside the boxes. */
 .sample-card { border: var(--rule); padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; position: sticky; top: calc(var(--chrome-h, 0px) + 12px); }
@@ -2098,6 +2114,13 @@ kbd { font-family: var(--f-mono); font-size: 12px; border: 1.5px solid var(--ink
 @media (max-width: 1100px) {
   .boxes-page { grid-template-columns: minmax(0, 1fr); }
   .sample-card { position: static; }
+}
+
+/* On the phone a 9 × 9 box still has to fit across the screen (V2.13.3). */
+@media (max-width: 760px) {
+  .boxgrid { --well: 24px; gap: 4px; }
+  .box-card { padding: 10px 10px 14px; }
+  .box-row { gap: 12px; }
 }
 
 /* Before the app has its storage, and when it could not get any (V2.13.1).
