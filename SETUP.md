@@ -1219,11 +1219,19 @@ answered every address under that path with the app's own page — the public
 demo at `/axolotl/demo/` included, so the demo showed the sign-in screen.
 V2.12.1 tells the worker to leave `/demo/` alone.
 
-A browser that still holds the old worker keeps doing it until the new one
-takes over, which happens once no Axolotl page is open. So, once:
+Until V2.13.2 a browser that still held the old worker kept doing it, because
+a new worker only took over once no Axolotl page was open anywhere — and a
+phone or a pinned tab is never closed. From V2.13.2 the new worker takes over
+as soon as it has downloaded.
 
-1. Close every Axolotl tab, and the installed app window if it is open.
-2. Open https://peckmanger.github.io/axolotl/demo/ again.
+So if you are still looking at the sign-in screen at the demo address, once
+per browser:
+
+1. Open https://peckmanger.github.io/axolotl/demo/ (still the wrong page).
+2. Reload it. On the iPhone, pull the page down; on the Mac, ⌘R.
+
+The second load is the demo, and it stays that way. If a browser has an
+Axolotl window open from before, do this in that browser too.
 
 A browser that has never opened the app, and every other device, shows the
 demo correctly straight away.

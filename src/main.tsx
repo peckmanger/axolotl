@@ -37,6 +37,20 @@ if (strayed) {
   })
 }
 
+// V2.13.2: the worker can now change while the page is open (skipWaiting).
+// If that happens at a demo address, this page came from the old worker and
+// is the app's shell rather than the demo, so load it again: the new worker
+// leaves /demo/ alone and the second load is the real demo. Once only.
+if (!strayed && !import.meta.env.VITE_DEMO_SITE) {
+  navigator.serviceWorker?.addEventListener('message', (e: MessageEvent) => {
+    if ((e.data as { type?: string } | null)?.type !== 'axolotl:worker-changed') return
+    if (!location.pathname.startsWith(demoPath)) return
+    if (sessionStorage.getItem('axolotl:demo-reloaded')) return
+    sessionStorage.setItem('axolotl:demo-reloaded', '1')
+    location.reload()
+  })
+}
+
 // New versions download in the background. The app then shows a Reload
 // button; it never reloads by itself, so an update can't interrupt a run.
 if (!strayed) {

@@ -81,6 +81,13 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         cleanupOutdatedCaches: true,
+        // A new worker normally waits until every Axolotl page is closed, and
+        // phones and pinned tabs are never closed, so the V2.12.1 fix below
+        // could sit unused for days while the old worker kept answering the
+        // demo with the app's shell. These two let the new worker take over as
+        // soon as it has downloaded (V2.13.2).
+        skipWaiting: true,
+        clientsClaim: true,
         navigateFallback: `${base}index.html`,
         // …but never for the public demo under /demo/. It is a second app on
         // the same origin, and without this the installed service worker

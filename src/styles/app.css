@@ -1943,7 +1943,7 @@ kbd { font-family: var(--f-mono); font-size: 12px; border: 1.5px solid var(--ink
   display: flex; align-items: center; gap: 7px; width: 100%; text-align: left; font: inherit; font-size: 13.5px;
   background: transparent; border: 0; color: inherit; padding: 6px 8px; cursor: pointer;
 }
-.appselect-item.on { background: var(--ink); color: var(--invert-fg); }
+.appselect-item.on { background: var(--invert-bg); color: var(--invert-fg); }
 .appselect-item.now { font-weight: 700; }
 .appselect-item:disabled { color: var(--grey); cursor: default; }
 .appselect-item span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
