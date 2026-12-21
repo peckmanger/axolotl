@@ -59,3 +59,23 @@ self.addEventListener('notificationclick', (event) => {
     })(),
   )
 })
+
+/* V2.13.2 — telling pages when a new worker has taken over.
+
+   Until V2.12.1 this worker answered every navigation inside its scope with
+   the app's own shell, the public demo at /axolotl/demo/ included, so the
+   demo showed the sign-in screen. The new worker leaves /demo/ alone and
+   (workbox skipWaiting + clientsClaim, vite.config.ts) takes over as soon as
+   it has downloaded instead of waiting for every Axolotl page to be closed.
+   A page that is already open was still served by the old worker, so it is
+   told to reload itself; Axolotl does that only at a demo address, where
+   there is nothing to lose. WindowClient.navigate() would do it from here,
+   but it crashes Chromium, so the page does its own reloading. */
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    (async () => {
+      const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      for (const w of wins) w.postMessage({ type: 'axolotl:worker-changed' })
+    })(),
+  )
+})
