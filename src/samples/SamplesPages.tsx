@@ -5,6 +5,7 @@ import {
   MAX_COLS,
   MAX_ROWS,
   SAMPLE_KINDS,
+  kindColour,
   UNIT_KINDS,
   boxFill,
   boxRow,
@@ -33,7 +34,7 @@ import { SidePanel, Tabs } from '../shell/SidePanel'
 import { useOpenTab } from '../shell/tabs'
 import { useCanWrite, useStorage } from '../storage/StorageProvider'
 import { useStorageUnits } from './useSamples'
-import { Box3D } from './Box3D'
+import { BoxGrid } from './BoxGrid'
 import { showCode } from '../domain/codes'
 import { useExperiments, useProjects } from '../projects/ProjectsPages'
 
@@ -197,7 +198,7 @@ function BoxesTab({
   if (!units.length)
     return (
       <Empty title="No freezers yet">
-        Add a freezer or a fridge with the lab's own number, then a box in it. A box is drawn as it sits on the bench, with a tube in every filled position.
+        Add a freezer or a fridge with the lab's own number, then a box in it. A box is drawn from above, a circle per position, coloured by what the tube holds.
       </Empty>
     )
 
@@ -220,6 +221,7 @@ function BoxesTab({
             <option value="empty">Sort: Most room first</option>
           </select>
         </div>
+        <KindKey samples={samples} />
         {groups.map(({ unit: u, boxes: list }) => (
           <section key={u.id} className="unit-group">
             <div className="ov-head">
@@ -242,7 +244,7 @@ function BoxesTab({
                       </span>
                     </div>
                     {b.place && <div className="muted small">{b.place}</div>}
-                    <Box3D box={b} samples={samples} chosen={chosen?.id} onPick={(cell) => onPick(b, cell)} />
+                    <BoxGrid box={b} samples={samples} chosen={chosen?.id} onPick={(cell) => onPick(b, cell)} legend={false} />
                   </div>
                 )
               })}
@@ -256,6 +258,26 @@ function BoxesTab({
         ))}
       </div>
       {chosen && <SampleCard sample={chosen} boxes={boxes} units={units} onClose={onClose} />}
+    </div>
+  )
+}
+
+/** One key for the whole page, naming only the kinds that are actually here. */
+function KindKey({ samples }: { samples: Sample[] }) {
+  const here = SAMPLE_KINDS.filter((k) => samples.some((s) => !s.deleted_at && s.kind === k.id && s.position))
+  if (!here.length) return null
+  return (
+    <div className="boxgrid-key">
+      {here.map((k) => (
+        <span key={k.id}>
+          <i style={{ background: kindColour(k.id) }} />
+          {k.label}
+        </span>
+      ))}
+      <span>
+        <i className="free" />
+        Empty — click to put a sample there
+      </span>
     </div>
   )
 }
@@ -717,7 +739,7 @@ export function SamplePage() {
               <h2 className="h3">{box.name}</h2>
               <span className="muted small">{units.find((u) => u.id === box.unit_id)?.name}</span>
             </div>
-            <Box3D box={box} samples={samples} chosen={sample.id} onPick={(cell) => cell.sample && navigate(`/samples/${cell.sample.id}`)} />
+            <BoxGrid box={box} samples={samples} chosen={sample.id} onPick={(cell) => cell.sample && navigate(`/samples/${cell.sample.id}`)} />
           </section>
         )}
         {canWrite && (

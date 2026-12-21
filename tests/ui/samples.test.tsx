@@ -62,6 +62,24 @@ describe('the boxes', () => {
     expect(within(grid).getByRole('gridcell', { name: 'A1 · empty' })).toBeInTheDocument()
   })
 
+  it('letters the rows, numbers the columns and colours a tube by its kind (V2.13.3)', async () => {
+    const { storage } = await stocked()
+    app(storage, '/samples')
+    const grid = await screen.findByRole('grid', { name: /Isolates 2026/ })
+    expect(within(grid).getAllByRole('rowheader').map((h) => h.textContent)).toEqual(['A', 'B'])
+    expect(
+      within(grid)
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent)
+        .filter(Boolean),
+    ).toEqual(['1', '2', '3'])
+    const full = within(grid).getByRole('gridcell', { name: /S-0248/ })
+    expect(full.getAttribute('style')).toContain('var(--s-parasite)')
+    // Only the kinds that are in a box are named under the grids.
+    expect(screen.getByText('Parasite')).toBeInTheDocument()
+    expect(screen.queryByText('Protein')).not.toBeInTheDocument()
+  })
+
   it('opens the card for the tube you click, with the way to its own page', async () => {
     const { storage } = await stocked()
     const user = userEvent.setup()

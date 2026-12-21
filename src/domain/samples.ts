@@ -32,6 +32,9 @@ export const SAMPLE_KINDS: { id: SampleKind; label: string }[] = [
   { id: 'other', label: 'Other' },
 ]
 
+/** The colour a sample's dot gets in a box. Defined in app.css for both themes. */
+export const kindColour = (kind: SampleKind) => `var(--s-${kind})`
+
 export interface StorageUnit {
   id: string
   /** The lab's own name for it: F3, Fridge 2. */
