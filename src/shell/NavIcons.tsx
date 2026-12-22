@@ -5,7 +5,7 @@
 
 const box = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
 
-export type IconName = 'today' | 'projects' | 'experiments' | 'protocols' | 'notes' | 'book' | 'plan' | 'todos' | 'calc' | 'cultures' | 'plasmids' | 'primers' | 'reagents' | 'samples' | 'instruments' | 'settings' | 'more' | 'features' | 'cuts' | 'strands' | 'search'
+export type IconName = 'today' | 'projects' | 'experiments' | 'protocols' | 'notes' | 'book' | 'plan' | 'todos' | 'calc' | 'cultures' | 'plasmids' | 'primers' | 'reagents' | 'recipes' | 'samples' | 'instruments' | 'settings' | 'more' | 'features' | 'cuts' | 'strands' | 'search'
 
 export function NavIcon({ name }: { name: IconName }) {
   switch (name) {
@@ -99,6 +99,14 @@ export function NavIcon({ name }: { name: IconName }) {
           <path d="M3.5 9.5h17" />
           <circle cx="7" cy="7" r="1" />
           <rect x="7" y="12" width="10" height="4.5" rx="0.5" />
+        </svg>
+      )
+    case 'recipes':
+      // A recipe: a measuring cylinder with its graduations.
+      return (
+        <svg {...box} aria-hidden="true">
+          <path d="M7.5 3.5h9v15a2.5 2.5 0 0 1-2.5 2.5h-4A2.5 2.5 0 0 1 7.5 18.5z" />
+          <path d="M7.5 8.5h3M7.5 12h3M7.5 15.5h3" />
         </svg>
       )
     case 'reagents':

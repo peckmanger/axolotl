@@ -5,6 +5,7 @@ import { PageHead } from '../pages/Page'
 import { useEvents, useTasks } from '../plan/usePlan'
 import { useExperiments, useProjects, useTemplates } from '../projects/ProjectsPages'
 import { useReagents } from '../reagents/useReagents'
+import { useRecipes } from '../recipes/useRecipes'
 import { usePlasmids, usePrimers } from '../plasmids/PlasmidsPages'
 import { useNotes } from '../notes/NotesPages'
 import { useCultures } from '../cultures/useCultures'
@@ -35,6 +36,7 @@ export function SearchPage() {
   const experiments = useExperiments().live
   const templates = useTemplates()
   const { reagents } = useReagents()
+  const recipes = useRecipes()
   const plasmids = usePlasmids()
   const primers = usePrimers()
   const notes = useNotes()
@@ -42,8 +44,8 @@ export function SearchPage() {
   const events = useEvents()
   const tasks = useTasks()
   const items = useMemo(
-    () => searchItems({ projects, experiments, templates, reagents, plasmids, primers, notes, cultures, events, tasks }),
-    [projects, experiments, templates, reagents, plasmids, primers, notes, cultures, events, tasks],
+    () => searchItems({ projects, experiments, templates, reagents, recipes, plasmids, primers, notes, cultures, events, tasks }),
+    [projects, experiments, templates, reagents, recipes, plasmids, primers, notes, cultures, events, tasks],
   )
   const all = useMemo(() => search(items, q, { sort }), [items, q, sort])
   const counts = countKinds(all)

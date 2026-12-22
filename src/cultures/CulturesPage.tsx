@@ -26,6 +26,8 @@ import {
 import { splitPlan } from '../domain/cultures'
 import { useAction } from '../lib/useAction'
 import { Empty, PageHead } from '../pages/Page'
+import { lineFor, predictStage, stageText, type ParasiteLine } from '../domain/parasiteStages'
+import { useParasiteLines } from '../lib/parasiteStore'
 import { useCanWrite, useStorage } from '../storage/StorageProvider'
 import { SidePanel, Tabs } from '../shell/SidePanel'
 import { Chip, useExperiments, useProjects } from '../projects/ProjectsPages'
@@ -140,6 +142,7 @@ export function CulturesPage() {
                     {line.status !== 'active' ? `${line.status === 'frozen' ? 'frozen' : 'discarded'}${line.ended_on ? ` ${line.ended_on}` : ''}` : now ? (now.estimated ? `estimated, counted ${Math.round(now.hours)} h ago` : `counted ${now.hours < 3 ? 'just now' : `${Math.round(now.hours)} h ago`}`) : 'no count yet'}
                     {line.strain ? ` · ${line.strain}` : ''}
                   </small>
+                  {line.status === 'active' && <StageLine line={line} logs={logs} />}
                   {line.status === 'active' && (
                     <div className="culture-tags">
                       <Badges line={line} logs={logs} day={day} />
@@ -176,6 +179,7 @@ export function CulturePage() {
   const experiments = useExperiments().live
   const day = today()
   const hours = useWorkingHours()
+  const parasiteLines = useParasiteLines()
 
   const line = lines.find((l) => l.id === id)
   // "Log split" on Today opens this page with ?log=split (or ?log=weekend): open that entry once the line is here.
@@ -211,6 +215,8 @@ export function CulturePage() {
   const week = carePlan(line, mine, day, new Date(), CARE_DAYS, hours)
   const weekend = weekendPlan(line, mine, new Date(), hours)
   const track = growthTrack(mine, new Date(), line.max_parasitaemia)
+  const parasiteLine = lineFor(line, parasiteLines)
+  const stageNow = parasiteLine ? predictedStage(parasiteLine, mine) : null
   const usedIn = experiments.filter((x) => x.settings.cultureIds?.includes(line.id))
 
   const plan =
@@ -289,6 +295,8 @@ export function CulturePage() {
           <dl className="kv">
             <dt>Day in culture</dt>
             <dd className="num">{days === null ? 'not thawed yet' : days}</dd>
+            <dt>Stage now</dt>
+            <dd>{stageNow ? stageText(stageNow) : parasiteLine ? 'write a stage against a count' : 'no parasite line set'}</dd>
             <dt>Growth</dt>
             <dd>{rate ? `${rate.toFixed(1)}× per 48 h` : 'needs two counts'}</dd>
             <dt>Blood due</dt>
@@ -516,7 +524,7 @@ export function CulturePage() {
             setDraft(null)
           }}
         >
-          <LogFields draft={draft} onChange={setDraft} />
+          <LogFields draft={draft} onChange={setDraft} stages={(parasiteLine?.stages ?? []).map((s) => s.name)} />
           <div className="actions">
             <button className="btn primary" disabled={busy} onClick={saveLog}>
               Save
@@ -578,6 +586,7 @@ function Text({ label, value, onChange, type = 'text' }: { label: string; value:
 
 function LineFields({ line, busy, onChange }: { line: CultureLine; busy: boolean; onChange: (patch: Partial<CultureLine>) => void }) {
   const projects = useProjects().live
+  const parasiteLines = useParasiteLines()
   const [name, setName] = useState(line.name)
   const [freezing, setFreezing] = useState(false)
   const setStatus = (s: CultureStatus) => {
@@ -595,6 +604,18 @@ function LineFields({ line, busy, onChange }: { line: CultureLine; busy: boolean
       <div className="row-fields">
         <Text label="Strain" value={line.strain} onChange={(strain) => onChange({ strain })} />
         <Text label="Organism" value={line.organism} onChange={(organism) => onChange({ organism })} />
+      </div>
+      <div className="field">
+        <label htmlFor="c-parasite">Parasite line</label>
+        <select id="c-parasite" className="input" value={line.parasite_line ?? ''} onChange={(e) => onChange({ parasite_line: e.target.value || null })}>
+          <option value="">Not set</option>
+          {parasiteLines.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.name}
+            </option>
+          ))}
+        </select>
+        <p className="hint">Its cycle and stages are what the stage prediction uses. Settings → Parasite lines holds them.</p>
       </div>
       <div className="row-fields">
         <Text label="Thawed on" type="date" value={line.thawed_on} onChange={(thawed_on) => onChange({ thawed_on })} />
@@ -680,7 +701,7 @@ function LineFields({ line, busy, onChange }: { line: CultureLine; busy: boolean
   )
 }
 
-function LogFields({ draft, onChange }: { draft: CultureLog; onChange: (d: CultureLog) => void }) {
+function LogFields({ draft, onChange, stages = [] }: { draft: CultureLog; onChange: (d: CultureLog) => void; stages?: string[] }) {
   const set = (patch: Partial<CultureLog>) => onChange({ ...draft, ...patch })
   return (
     <div className="stack">
@@ -691,7 +712,15 @@ function LogFields({ draft, onChange }: { draft: CultureLog; onChange: (d: Cultu
       {draft.kind === 'count' && (
         <div className="row-fields">
           <Num label="Count" unit="%" value={draft.parasitaemia} onChange={(parasitaemia) => set({ parasitaemia })} />
-          <Text label="Stage" value={draft.stage} onChange={(stage) => set({ stage })} />
+          <div className="field">
+            <label htmlFor="l-stage">Stage</label>
+            <input id="l-stage" className="input" list="culture-stages" value={draft.stage ?? ''} onChange={(e) => set({ stage: e.target.value || null })} />
+            <datalist id="culture-stages">
+              {stages.map((s) => (
+                <option key={s} value={s} />
+              ))}
+            </datalist>
+          </div>
         </div>
       )}
       {draft.kind === 'split' && (
@@ -782,4 +811,26 @@ export function FreezeDialog({ line, onSave, onCancel }: { line: CultureLine; on
       </form>
     </>
   )
+}
+
+
+// ------------------------------------------------------------------ stages
+
+/**
+ * The stage a culture is in now (V2.28.0), from the last count that carried
+ * one. Null when no stage was ever written down, or the last one is too old
+ * to carry forward.
+ */
+export function predictedStage(line: ParasiteLine, log: CultureLog[], now = new Date()) {
+  const seen = log.filter((e) => !e.deleted_at && e.stage && e.stage !== WEEKEND_SPLIT).at(-1)
+  return seen ? predictStage(line, { stage: seen.stage as string, at: seen.at }, now) : null
+}
+
+/** The predicted stage under a card in the list. */
+function StageLine({ line, logs }: { line: CultureLine; logs: CultureLog[] }) {
+  const lines = useParasiteLines()
+  const parasite = lineFor(line, lines)
+  const p = parasite ? predictedStage(parasite, logOf(line.id, logs)) : null
+  if (!p) return null
+  return <small className="muted">{p.stage.name}, estimated</small>
 }

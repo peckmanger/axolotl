@@ -1,6 +1,6 @@
 import { signedChangeRefusal } from '../../domain/signing'
 import type { Kind, Row } from '../kinds'
-import { RemoteError, type RemoteStore, type ServerRow, type SyncPosition } from './remote'
+import { RemoteError, type CloudUsage, type RemoteStore, type ServerRow, type SyncPosition } from './remote'
 
 // An in-memory server with the same rules the Postgres schema enforces:
 // server timestamps, locked protocol versions, immutable run snapshots and
@@ -22,6 +22,18 @@ export class MemoryRemote implements RemoteStore {
 
   private check() {
     if (!this.online) throw new RemoteError('Failed to fetch', true)
+  }
+
+  async usage(): Promise<CloudUsage[]> {
+    this.check()
+    const out: CloudUsage[] = []
+    for (const [kind, rows] of this.tables) {
+      if (!rows.size) continue
+      let bytes = 0
+      for (const row of rows.values()) bytes += JSON.stringify(row).length
+      out.push({ kind, rows: rows.size, bytes })
+    }
+    return out.sort((a, b) => b.bytes - a.bytes)
   }
 
   async upsert(kind: Kind, row: Row): Promise<ServerRow> {

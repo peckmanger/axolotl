@@ -74,9 +74,11 @@ describe('row level security', () => {
     // Deliberate deletes only, all RLS-scoped to your own rows at aal2:
     // replacing your own recovery codes, purging a project created in error
     // together with its experiments, deleting an archived protocol for good,
-    // removing a device from the notification list, and taking quiet records
-    // out of the cloud once the Mac folder holds them (offloading). Runs and
-    // their entries can only leave once the run is closed (tested below).
+    // removing a device from the notification list, taking quiet records out
+    // of the cloud once the Mac folder holds them (offloading), and — since
+    // V2.29.0 — "delete for good" in Settings → Archive for the repository
+    // records. Runs and their entries can only leave once the run is closed
+    // (tested below); a tube's history and the settings never can.
     expect(new Set(res.rows.map((r) => `${r.table_name}:${r.privilege_type}`))).toEqual(
       new Set([
         'mfa_recovery_codes:DELETE',
@@ -85,6 +87,7 @@ describe('row level security', () => {
         'protocol_versions:DELETE',
         'devices:DELETE',
         ...['tasks', 'calendar_events', 'notes', 'culture_lines', 'culture_log', 'attachments', 'runs', 'run_entries'].map((t) => `${t}:DELETE`),
+        ...['recipes', 'reagents', 'reagent_lots', 'plasmids', 'primers', 'instruments', 'storage_units', 'sample_boxes', 'samples'].map((t) => `${t}:DELETE`),
       ]),
     )
   })
@@ -174,7 +177,9 @@ describe('row level security', () => {
     const granted = await q(`select p.proname from pg_proc p
       join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'public' and has_function_privilege('authenticated', p.oid, 'execute')`)
-    expect(granted.rows.map((r) => r.proname).sort()).toEqual(['can_read', 'is_aal2', 'ping', 'replace_recovery_codes'])
+    // storage_usage is new in V2.30.0: it counts only your own rows, because
+    // it runs as the caller and row level security still applies.
+    expect(granted.rows.map((r) => r.proname).sort()).toEqual(['can_read', 'is_aal2', 'ping', 'replace_recovery_codes', 'storage_usage'])
   })
 
   it('triggers still fire after their functions were closed to the API roles', async () => {

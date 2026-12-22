@@ -72,7 +72,7 @@ describe('freezers, boxes and samples', () => {
     expect((await as(db, A2, () => q('select count(*)::int as n from samples where box_id is null'))).rows[0]).toEqual({ n: 2 })
   })
 
-  it('needs a second factor, refuses bad values, and cannot be deleted', async () => {
+  it('needs a second factor and refuses bad values', async () => {
     await expect(addUnit(A1)).rejects.toThrow()
     await expect(as(db, A2, () => q(`insert into storage_units (id, name, kind) values ($1, 'x', 'cupboard')`, [uuid()]))).rejects.toThrow(/kind_check/)
     const unit = await addUnit()
@@ -80,8 +80,12 @@ describe('freezers, boxes and samples', () => {
     const box = await addBox(unit)
     await expect(addSample(box, 1, 'zz9')).rejects.toThrow(/position_check/)
     await expect(as(db, A2, () => q(`insert into samples (id, number, name, kind) values ($1, 1, 'x', 'rock')`, [uuid()]))).rejects.toThrow(/kind_check/)
-    await addSample(box, 5, 'A1')
-    await expect(as(db, A2, () => q('delete from samples'))).rejects.toThrow()
+    const s5 = await addSample(box, 5, 'A1')
+    // V2.29.0: the Archive deletes a retired tube for good — the owner's own.
+    await as(db, B2, () => q('delete from samples where id = $1', [s5]))
+    expect((await as(db, A2, () => q('select count(*) from samples where id = $1', [s5]))).rows[0]).toEqual({ count: 1 })
+    await as(db, A2, () => q('delete from samples where id = $1', [s5]))
+    expect((await as(db, A2, () => q('select count(*) from samples where id = $1', [s5]))).rows[0]).toEqual({ count: 0 })
   })
 
   it('can be updated by the owner, e.g. a tube moved to another position', async () => {

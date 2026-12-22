@@ -267,9 +267,9 @@ export function demoRecords(now = new Date()): { kind: Kind; row: Row }[] {
   primer(3, 'GFP-seq-F', 'ATGGTGAGCAAGGGCGAGGA', 'fwd', 'sequencing', 'Start of GFP')
 
   // ---------------------------------------------------------- cultures
-  add('culture_lines', { id: id('line', 1), name: '3D7 (reference)', organism: 'P. falciparum', strain: '3D7', source: 'MR4', thawed_on: d(-34), project_id: id('project', 1), protocol_template_id: id('tmpl', 'thaw'), blood_every_days: 4, medium_every_days: 2, blood_lot: 'B-2026-41', blood_expires_on: d(16), medium_lot: 'RPMI-2026-19', medium_expires_on: d(40), haematocrit: 4, volume_ml: 10, target_parasitaemia: 0.5, max_parasitaemia: 8, status: 'active', lab_item_no: null, ended_on: null, notes: null, deleted_at: null })
-  add('culture_lines', { id: id('line', 2), name: 'PF-2026-11', organism: 'P. falciparum', strain: 'Field isolate', source: 'Kisumu, 2026', thawed_on: d(-12), project_id: id('project', 2), protocol_template_id: id('tmpl', 'thaw'), blood_every_days: 4, medium_every_days: 2, blood_lot: 'B-2026-41', blood_expires_on: d(16), medium_lot: 'RPMI-2026-19', medium_expires_on: d(40), haematocrit: 4, volume_ml: 10, target_parasitaemia: 0.4, max_parasitaemia: 6, status: 'active', lab_item_no: null, ended_on: null, notes: 'Slow after the thaw; picked up on day 6.', deleted_at: null })
-  add('culture_lines', { id: id('line', 3), name: 'NF54 (frozen down)', organism: 'P. falciparum', strain: 'NF54', source: 'MR4', thawed_on: d(-80), project_id: id('project', 3), protocol_template_id: null, blood_every_days: 4, medium_every_days: 2, blood_lot: null, blood_expires_on: null, medium_lot: null, medium_expires_on: null, haematocrit: 4, volume_ml: 10, target_parasitaemia: 0.5, max_parasitaemia: null, status: 'frozen', lab_item_no: 'LN2-04-112', ended_on: d(-20), notes: 'Six vials in tower 4.', deleted_at: null })
+  add('culture_lines', { id: id('line', 1), name: '3D7 (reference)', organism: 'P. falciparum', strain: '3D7', parasite_line: 'falciparum', source: 'MR4', thawed_on: d(-34), project_id: id('project', 1), protocol_template_id: id('tmpl', 'thaw'), blood_every_days: 4, medium_every_days: 2, blood_lot: 'B-2026-41', blood_expires_on: d(16), medium_lot: 'RPMI-2026-19', medium_expires_on: d(40), haematocrit: 4, volume_ml: 10, target_parasitaemia: 0.5, max_parasitaemia: 8, status: 'active', lab_item_no: null, ended_on: null, notes: null, deleted_at: null })
+  add('culture_lines', { id: id('line', 2), name: 'PF-2026-11', organism: 'P. falciparum', strain: 'Field isolate', parasite_line: 'falciparum', source: 'Kisumu, 2026', thawed_on: d(-12), project_id: id('project', 2), protocol_template_id: id('tmpl', 'thaw'), blood_every_days: 4, medium_every_days: 2, blood_lot: 'B-2026-41', blood_expires_on: d(16), medium_lot: 'RPMI-2026-19', medium_expires_on: d(40), haematocrit: 4, volume_ml: 10, target_parasitaemia: 0.4, max_parasitaemia: 6, status: 'active', lab_item_no: null, ended_on: null, notes: 'Slow after the thaw; picked up on day 6.', deleted_at: null })
+  add('culture_lines', { id: id('line', 3), name: 'NF54 (frozen down)', organism: 'P. falciparum', strain: 'NF54', parasite_line: 'falciparum', source: 'MR4', thawed_on: d(-80), project_id: id('project', 3), protocol_template_id: null, blood_every_days: 4, medium_every_days: 2, blood_lot: null, blood_expires_on: null, medium_lot: null, medium_expires_on: null, haematocrit: 4, volume_ml: 10, target_parasitaemia: 0.5, max_parasitaemia: null, status: 'frozen', lab_item_no: 'LN2-04-112', ended_on: d(-20), notes: 'Six vials in tower 4.', deleted_at: null })
 
   let log = 0
   const counts: Record<string, [number, number][]> = {
@@ -280,7 +280,7 @@ export function demoRecords(now = new Date()): { kind: Kind; row: Row }[] {
   for (const [lineId, series] of Object.entries(counts)) {
     for (const [offset, value] of series) {
       log++
-      add('culture_log', { id: id('log', log), line_id: lineId, at: at(d(offset), '09:40'), kind: 'count', parasitaemia: value, stage: offset % 2 === 0 ? 'Rings' : 'Trophozoites', split_factor: null, carried_ml: null, total_ml: null, lot: null, note: null, deleted_at: null })
+      add('culture_log', { id: id('log', log), line_id: lineId, at: at(d(offset), '09:40'), kind: 'count', parasitaemia: value, stage: offset % 2 === 0 ? 'Ring' : 'Late trophozoite', split_factor: null, carried_ml: null, total_ml: null, lot: null, note: null, deleted_at: null })
       if (value < 0.7 && offset < 0) {
         log++
         add('culture_log', { id: id('log', log), line_id: lineId, at: at(d(offset), '10:05'), kind: 'split', parasitaemia: null, stage: null, split_factor: 4, carried_ml: 2.5, total_ml: 10, lot: 'B-2026-41', note: null, deleted_at: null })
@@ -316,6 +316,69 @@ export function demoRecords(now = new Date()): { kind: Kind; row: Row }[] {
   lot(3, 'q5', '10172901', -120, 11, 'in_use', -100)
   lot(4, 'dha', 'DHA-2025-03', -300, -4, 'in_use', -200)
   lot(5, 'giemsa', 'GM-2026-07', -60, 300, 'in_stock')
+
+  // ---------------------------------------------------------- recipes (V2.26.0)
+  const recipe = (key: string, name: string, kind: string, fields: Partial<Record<string, unknown>> = {}) =>
+    add('recipes', {
+      id: id('recipe', key),
+      name,
+      kind,
+      tags: [],
+      volume: 500,
+      volume_unit: 'mL',
+      components: [],
+      diluent: 'Water',
+      ph: null,
+      sterilise: null,
+      storage: null,
+      shelf_life_days: null,
+      prep_minutes: null,
+      steps: null,
+      source: null,
+      notes: null,
+      deleted_at: null,
+      ...fields,
+    })
+  recipe('medium', 'Complete medium', 'medium', {
+    tags: ['culture', 'falciparum'],
+    diluent: 'RPMI 1640',
+    sterilise: '0.22 µm filter',
+    storage: '4 °C',
+    shelf_life_days: 14,
+    prep_minutes: 25,
+    components: [
+      { id: 'c1', name: 'AlbuMAX II', stock: 10, final: 0.5, unit: '%', amount: null, amountUnit: null, reagentId: id('reagent', 'albumax'), note: null },
+      { id: 'c2', name: 'Hypoxanthine', stock: 50, final: 0.2, unit: 'mM', amount: null, amountUnit: null, reagentId: null, note: null },
+      { id: 'c3', name: 'Gentamicin', stock: 50, final: 0.02, unit: 'mg/mL', amount: null, amountUnit: null, reagentId: null, note: null },
+      { id: 'c4', name: 'NaHCO₃', stock: null, final: null, unit: null, amount: 2.1, amountUnit: 'g', reagentId: null, note: 'Added last, under the hood.' },
+    ],
+    steps: '## Method\n\n- Warm the RPMI to 37 °C.\n- Add the AlbuMAX, then the hypoxanthine and the gentamicin.\n- Add the NaHCO₃ last and filter straight away.\n- Label with the date; it keeps two weeks at 4 °C.',
+  })
+  recipe('sorbitol', '5 % sorbitol', 'solution', {
+    tags: ['sync'],
+    volume: 1,
+    volume_unit: 'L',
+    sterilise: '0.22 µm filter',
+    storage: 'Room temperature',
+    shelf_life_days: 90,
+    prep_minutes: 15,
+    components: [{ id: 'c1', name: 'D-Sorbitol', stock: null, final: null, unit: null, amount: 50, amountUnit: 'g', reagentId: id('reagent', 'sorbitol'), note: null }],
+    steps: 'Dissolve in water, make up to a litre, filter.',
+  })
+  recipe('tae', 'TAE 50×', 'buffer', {
+    tags: ['gel'],
+    volume: 1,
+    volume_unit: 'L',
+    ph: '8.3',
+    storage: 'Room temperature',
+    shelf_life_days: 365,
+    prep_minutes: 20,
+    components: [
+      { id: 'c1', name: 'Tris base', stock: null, final: null, unit: null, amount: 242, amountUnit: 'g', reagentId: null, note: null },
+      { id: 'c2', name: 'Acetic acid, glacial', stock: null, final: null, unit: null, amount: 57.1, amountUnit: 'mL', reagentId: null, note: null },
+      { id: 'c3', name: 'EDTA, 0.5 M pH 8', stock: 500, final: 50, unit: 'mM', amount: null, amountUnit: null, reagentId: null, note: null },
+    ],
+  })
 
   // ---------------------------------------------------------- calendar and to-dos
   const event = (n: number, title: string, day: string, time: string | null, minutes: number | null, kind: string, project: string | null, experiment: string | null = null, notes: string | null = null) =>

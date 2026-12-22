@@ -35,6 +35,8 @@ export interface AlertInput {
   folderMissing?: boolean
   /** Records the folder refused, held deletions and the like. */
   held?: number
+  /** A backup is overdue (V2.30.0), with the reason to show. */
+  backup?: { due: boolean; why: string }
   now?: Date
 }
 
@@ -75,6 +77,9 @@ export function alertsFor(input: AlertInput): Alert[] {
   // exist and they have numbers, but nobody could find them.
   const homeless = (input.samples ?? []).filter((s) => !s.deleted_at && (!s.box_id || !s.position))
   if (homeless.length) out.push({ id: 'unplaced', level: 'warn', text: `${plural(homeless.length, 'sample')} with no place yet`, to: '/samples?place=1' })
+
+  // No backup for a month, or a heavy spell since the last one.
+  if (input.backup?.due) out.push({ id: 'backup', level: 'note', text: 'Backup due · everything as one zip', to: '/settings/backup' })
 
   // To-dos whose day has gone.
   const late = tasks.filter((t) => !t.done && !t.deleted_at && t.due && t.due < today)

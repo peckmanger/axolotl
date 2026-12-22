@@ -76,21 +76,24 @@ describe('settings', () => {
       'Appearance',
       'Sidebar',
       'Plan overview',
+      'Prep-ahead',
       'To-dos',
       'Working hours',
       'Storage',
       'Notifications',
       'Protocol editor',
       'Calculation rules',
+      'Parasite lines',
       'Restriction enzymes',
       'Keyboard shortcuts',
+      'Backup and security',
       'Security',
       'About',
       'Archive',
     ])
     await user.click(within(nav).getByRole('link', { name: 'Archive' }))
     expect(await screen.findByRole('heading', { name: 'Protocol archive' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Plasmid and primer archive' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Archived and deleted' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Purge a project' })).toBeInTheDocument()
   })
 })

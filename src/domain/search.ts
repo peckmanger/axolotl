@@ -6,6 +6,7 @@ import type { Plasmid, Primer } from './plasmids'
 import type { Experiment, Project } from './projects'
 import type { Template } from './protocols'
 import type { Reagent } from './reagents'
+import { recipeLine, type Recipe } from './recipes'
 import type { Task } from './tasks'
 import type { PlanView } from './planView'
 import { showCode } from './codes'
@@ -15,13 +16,14 @@ import { showCode } from './codes'
 // query matches when every word in it is found somewhere in the item, and
 // the score prefers the title, then tags and codes, then the rest.
 
-export type SearchKind = 'project' | 'experiment' | 'protocol' | 'reagent' | 'plasmid' | 'primer' | 'note' | 'culture' | 'event' | 'task' | 'overview'
+export type SearchKind = 'project' | 'experiment' | 'protocol' | 'reagent' | 'recipe' | 'plasmid' | 'primer' | 'note' | 'culture' | 'event' | 'task' | 'overview'
 
 export const SEARCH_KINDS: { id: SearchKind; label: string }[] = [
   { id: 'experiment', label: 'Experiment' },
   { id: 'project', label: 'Project' },
   { id: 'protocol', label: 'Protocol' },
   { id: 'reagent', label: 'Reagent' },
+  { id: 'recipe', label: 'Recipe' },
   { id: 'plasmid', label: 'Plasmid' },
   { id: 'primer', label: 'Primer' },
   { id: 'note', label: 'Note' },
@@ -158,6 +160,7 @@ export interface SearchSources {
   experiments: Experiment[]
   templates: Template[]
   reagents: Reagent[]
+  recipes: Recipe[]
   plasmids: Plasmid[]
   primers: Primer[]
   notes: Note[]
@@ -196,6 +199,16 @@ export function searchItems(s: SearchSources): SearchItem[] {
     })
   }
   for (const r of s.reagents) out.push({ kind: 'reagent', id: r.id, title: r.name, keys: [r.catalogue_no ?? '', r.cas ?? '', r.formula ?? '', r.supplier ?? ''], body: plain(joined(r.location, r.storage, r.notes)), path: `/reagents/${r.id}`, sub: joined(r.supplier, r.catalogue_no, r.location) })
+  for (const r of s.recipes)
+    out.push({
+      kind: 'recipe',
+      id: r.id,
+      title: r.name,
+      keys: [...r.tags, ...r.tags.map((t) => `#${t}`), r.kind, ...r.components.map((c) => c.name)],
+      body: plain(joined(r.steps, r.notes, r.source, r.storage)),
+      path: `/recipes/${r.id}`,
+      sub: recipeLine(r),
+    })
   for (const p of s.plasmids)
     out.push({ kind: 'plasmid', id: p.id, title: p.name, keys: [p.selection ?? '', ...p.features.map((f) => f.name)], body: plain(joined(p.source, p.notes)), path: `/plasmids/${p.id}`, sub: joined(p.length ? `${p.length} bp` : null, p.selection) })
   for (const p of s.primers) out.push({ kind: 'primer', id: p.id, title: p.name, keys: [p.sequence, p.binds ?? ''], body: plain(p.notes ?? ''), path: `/primers/${p.id}`, sub: joined(p.direction === 'fwd' ? 'Forward' : 'Reverse', p.binds) })

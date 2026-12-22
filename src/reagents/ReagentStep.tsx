@@ -25,6 +25,8 @@ import type { Row } from '../storage/kinds'
 import { useOptionalCanWrite, useOptionalStorage } from '../storage/StorageProvider'
 import { Suggest } from './Suggest'
 import { useReagents } from './useReagents'
+import { useRecipes } from '../recipes/useRecipes'
+import { recipeFor } from '../domain/recipes'
 
 // The Reagent element in three places: the builder (pick from your reagents),
 // a locked protocol (what it calls for), and a run (which lot you used).
@@ -36,6 +38,8 @@ const source = (r: Reagent) => [r.supplier, r.catalogue_no].filter(Boolean).join
 
 export function ReagentEditor({ m, onChange }: { m: ReagentModule; onChange: (m: ReagentModule) => void }) {
   const { reagents, lots } = useReagents()
+  const recipes = useRecipes()
+  const madeFrom = recipeFor({ recipeId: m.recipeId ?? null, name: m.name }, recipes)
   const storage = useOptionalStorage()
   const canWrite = useOptionalCanWrite('reagents')
   const openTab = useOpenTab()
@@ -81,6 +85,20 @@ export function ReagentEditor({ m, onChange }: { m: ReagentModule; onChange: (m:
         <label htmlFor={fid('note')}>Note (optional)</label>
         <input id={fid('note')} className="input sm" value={m.note ?? ''} onChange={(e) => set({ note: e.target.value || undefined })} />
       </div>
+      {recipes.length > 0 && (
+        <div className="field span-all">
+          <label htmlFor={fid('recipe')}>Made from a recipe (optional)</label>
+          <select id={fid('recipe')} className="input sm" value={m.recipeId ?? (madeFrom?.id ?? '')} onChange={(e) => set({ recipeId: e.target.value || undefined })}>
+            <option value="">Not from the recipe book</option>
+            {recipes.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </select>
+          <p className="hint">Prep-ahead then puts it on the week&rsquo;s make list before an experiment that uses this protocol.</p>
+        </div>
+      )}
       <div className="span-all linked">
         {linked ? (
           <>
@@ -120,11 +138,14 @@ export function ReagentEditor({ m, onChange }: { m: ReagentModule; onChange: (m:
 export function ReagentView({ m }: { m: ReagentModule }) {
   const { reagents } = useReagents()
   const r = reagentFor(m, reagents)
+  const recipes = useRecipes()
+  const madeFrom = recipeFor({ recipeId: m.recipeId ?? null, name: m.name }, recipes)
   return (
     <div className="reagent-view">
       <span className="strong">{m.name || 'Reagent'}</span>
       <span className="num">{[m.amount, m.unit].filter(Boolean).join(' ')}</span>
       {r && source(r) && <span className="muted">{source(r)}</span>}
+      {madeFrom && <span className="muted">from the recipe {madeFrom.name}</span>}
       {m.note && <span className="muted">{m.note}</span>}
     </div>
   )

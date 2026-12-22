@@ -41,13 +41,19 @@ describe('reagents and lots', () => {
     await expect(addLot(theirs, A2)).rejects.toThrow()
   })
 
-  it('needs a second factor, refuses bad values, and cannot be deleted', async () => {
+  it('needs a second factor and refuses bad values', async () => {
     await expect(addReagent(A1)).rejects.toThrow()
     await expect(as(db, A2, () => q(`insert into reagents (id, name, mw) values ($1, 'x', -1)`, [uuid()]))).rejects.toThrow(/mw_check/)
     await expect(as(db, A2, () => q(`insert into reagents (id, name, category) values ($1, 'x', 'potion')`, [uuid()]))).rejects.toThrow(/category_check/)
     const r = await addReagent()
     await expect(as(db, A2, () => q(`insert into reagent_lots (id, reagent_id, lot_no, status) values ($1, $2, 'L', 'lost')`, [uuid(), r]))).rejects.toThrow(/status_check/)
-    await expect(as(db, A2, () => q('delete from reagents'))).rejects.toThrow()
+    // V2.29.0: the owner may delete a retired reagent for good from the
+    // Archive, and only their own.
+    const mine = await addReagent()
+    await as(db, B2, () => q('delete from reagents where id = $1', [mine]))
+    await as(db, A2, () => q('delete from reagent_lots where reagent_id = $1', [mine]))
+    await as(db, A2, () => q('delete from reagents where id = $1', [mine]))
+    expect((await as(db, A2, () => q('select count(*) from reagents where id = $1', [mine]))).rows[0]).toEqual({ count: 0 })
   })
 
   it('can be updated by the owner, e.g. a lot marked open', async () => {

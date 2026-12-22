@@ -37,6 +37,15 @@ export class Storage {
   /** Set on the demo site: every save and delete is refused. */
   readOnly = false
 
+  /**
+   * Set from Settings → Backup and security (V2.30.0): this device stops
+   * talking to the cloud. Local changes are still saved, and still queued, so
+   * switching it back on sends everything that waited. Meant for the phone:
+   * "stop syncing to the phone" is the switch for a device you have lost
+   * patience with, or lost.
+   */
+  syncPaused = false
+
   /** False when the cache lives only in this tab (V2.13.1). */
   get persistent() {
     return this.cache.persistent
@@ -98,6 +107,18 @@ export class Storage {
    */
   async syncNow() {
     const mac = this.role === 'master' && this.folder.ready
+    if (this.syncPaused) {
+      // The folder is still the master on the computer, so importing and
+      // exporting go on; only the cloud is left alone.
+      if (mac) {
+        try {
+          this.lastImport = await this.mirror.importFromFolder()
+        } catch (e) {
+          if (!(e instanceof FolderUnavailableError)) throw e
+        }
+      }
+      return { offline: true, pushed: 0, rejected: 0, pulled: [] }
+    }
     if (mac) {
       try {
         this.lastImport = await this.mirror.importFromFolder()

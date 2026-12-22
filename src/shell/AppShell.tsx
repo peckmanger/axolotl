@@ -20,6 +20,7 @@ import { NavIcon, type IconName } from './NavIcons'
 import { createPortal } from 'react-dom'
 import { desktopEntries, phoneEntries, useNavPrefs } from './navPrefs'
 import { WorkingHoursSync } from '../lib/workingHoursStore'
+import { ParasiteLinesSync } from '../lib/parasiteStore'
 import { usePlanLabel } from '../domain/planView'
 import { Shortcuts } from './shortcuts'
 import { AccountChip, AvatarAssign } from '../account/Avatar'
@@ -37,6 +38,7 @@ export const NAV: { to: string; label: string; short: string; icon: IconName; ph
   { to: '/book', label: 'Lab book', short: 'Book', icon: 'book' },
   { to: '/cultures', label: 'Cultures', short: 'Cult', icon: 'cultures' },
   { to: '/reagents', label: 'Reagents', short: 'Reag', icon: 'reagents' },
+  { to: '/recipes', label: 'Recipes', short: 'Recip', icon: 'recipes' },
   { to: '/samples', label: 'Samples', short: 'Samp', icon: 'samples' },
   { to: '/plasmids', label: 'Plasmids', short: 'DNA', icon: 'plasmids' },
   { to: '/primers', label: 'Primers', short: 'Prim', icon: 'primers' },
@@ -354,6 +356,7 @@ export function AppShell() {
       <ContextMenu />
       <SelectMenus />
       <WorkingHoursSync />
+      <ParasiteLinesSync />
     </div>
   )
 }

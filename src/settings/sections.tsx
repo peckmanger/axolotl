@@ -3,17 +3,20 @@ import { About } from './About'
 import { PurgeProject } from '../projects/PurgeProject'
 import { Appearance } from './Appearance'
 import { ProtocolArchive } from './ProtocolArchive'
+import { ArchiveScreen } from './ArchiveScreen'
+import { BackupSettings } from './BackupSettings'
 import { SecuritySettings } from './SecuritySettings'
 import { StorageSettings } from './StorageSettings'
 import { NotificationSettings } from '../notify/NotificationSettings'
 import { PushServerSetup } from '../notify/PushServerSetup'
 import { EditorSettings } from './EditorSettings'
 import { EnzymeSettings } from './EnzymeSettings'
+import { ParasiteSettings } from './ParasiteSettings'
 import { CalcRulesSettings } from './CalcRulesSettings'
 import { NavSettings } from './NavSettings'
-import { SequenceArchive } from './SequenceArchive'
 import { WorkingHoursSettings } from './WorkingHoursSettings'
 import { PlanSettings } from './PlanSettings'
+import { PrepSettings } from './PrepSettings'
 import { TodoSettings } from './TodoSettings'
 import { ShortcutSettings } from './ShortcutSettings'
 
@@ -32,6 +35,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'appearance', label: 'Appearance', blurb: 'Theme and how numbers are written', render: () => <Appearance /> },
   { id: 'sidebar', label: 'Sidebar', blurb: 'Which places show, their order, the phone bar', render: () => <NavSettings /> },
   { id: 'plan', label: 'Plan overview', blurb: 'Which view the first tab opens on', render: () => <PlanSettings /> },
+  { id: 'prep', label: 'Prep-ahead', blurb: 'What to make, order and book before a planned day', render: () => <PrepSettings /> },
   { id: 'todos', label: 'To-dos', blurb: 'How long a ticked-off to-do stays, and bookings that fall on a day off', render: () => <TodoSettings /> },
   { id: 'hours', label: 'Working hours', blurb: 'When you are in the lab, for planning', render: () => <WorkingHoursSettings /> },
   { id: 'storage', label: 'Storage', blurb: 'The lab book folder and sync', render: () => <StorageSettings /> },
@@ -48,18 +52,20 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   },
   { id: 'editor', label: 'Protocol editor', blurb: '# commands, chained calculators, incubators, ladders', render: () => <EditorSettings /> },
   { id: 'calculations', label: 'Calculation rules', blurb: 'Melting temperature, primer design, digests, Gibson, gels', render: () => <CalcRulesSettings /> },
+  { id: 'parasites', label: 'Parasite lines', blurb: 'Replication time and the stages of each line', render: () => <ParasiteSettings /> },
   { id: 'enzymes', label: 'Restriction enzymes', blurb: 'The enzymes a plasmid map offers', render: () => <EnzymeSettings /> },
   { id: 'shortcuts', label: 'Keyboard shortcuts', blurb: 'Option + Space for Search, tabs from the keyboard', render: () => <ShortcutSettings /> },
+  { id: 'backup', label: 'Backup and security', blurb: 'The whole account as one zip, restoring it, and what the cloud holds', render: () => <BackupSettings /> },
   { id: 'security', label: 'Security', blurb: 'Profile picture, password, two-factor, recovery codes', render: () => <SecuritySettings /> },
   { id: 'about', label: 'About', blurb: 'Which version of Axolotl this is', render: () => <About /> },
   {
     id: 'archive',
     label: 'Archive',
-    blurb: 'Archived protocols, plasmids and primers; purging a project',
+    blurb: 'Everything archived or deleted, by kind; purging a project',
     render: () => (
       <>
         <ProtocolArchive />
-        <SequenceArchive />
+        <ArchiveScreen />
         <PurgeProject />
       </>
     ),

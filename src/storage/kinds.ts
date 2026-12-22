@@ -5,7 +5,7 @@
 // edit calendar entries and write notes, and logs runs. Runs and run entries flow up from
 // the phone, and the Mac writes them into the folder.
 
-export const KINDS = ['projects', 'experiments', 'protocol_versions', 'runs', 'run_entries', 'calendar_events', 'tasks', 'notes', 'attachments', 'culture_lines', 'culture_log', 'plasmids', 'primers', 'reagents', 'reagent_lots', 'storage_units', 'sample_boxes', 'samples', 'sample_events', 'instruments', 'user_settings'] as const
+export const KINDS = ['projects', 'experiments', 'protocol_versions', 'runs', 'run_entries', 'calendar_events', 'tasks', 'notes', 'attachments', 'culture_lines', 'culture_log', 'plasmids', 'primers', 'reagents', 'reagent_lots', 'recipes', 'storage_units', 'sample_boxes', 'samples', 'sample_events', 'instruments', 'user_settings'] as const
 export type Kind = (typeof KINDS)[number]
 
 export interface KindRule {
@@ -41,6 +41,10 @@ export const RULES: Record<Kind, KindRule> = {
   // A new bottle is opened at the bench, so the phone may add or update a lot (and the reagent it belongs to).
   reagents: { write: 'upsert', phoneWritable: true, folderAuthored: true },
   reagent_lots: { write: 'upsert', phoneWritable: true, folderAuthored: true },
+  // The recipe book (V2.26.0): media, buffers and solutions you make
+  // yourself. Corrected at the bench as often as at the desk, so the phone
+  // may write one too.
+  recipes: { write: 'upsert', phoneWritable: true, folderAuthored: true },
   // The plasmid and primer repository is written up at the desk, and a map
   // file only ever lives in the folder, so the phone reads it and no more.
   plasmids: { write: 'upsert', phoneWritable: false, folderAuthored: true },

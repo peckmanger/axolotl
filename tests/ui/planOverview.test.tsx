@@ -1,7 +1,10 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { today } from '../../src/domain/calendar'
+import { addDays, today, weekOf } from '../../src/domain/calendar'
+import { newComponent, newRecipe, recipeRow } from '../../src/domain/recipes'
+import { newProtocol, versionRow } from '../../src/domain/protocols'
+import { newModule } from '../../src/domain/modules'
 import { TodayPage } from '../../src/pages/TodayPage'
 import { ProtocolsPage } from '../../src/protocols/ProtocolPages'
 import { LocalCache } from '../../src/storage/cache'
@@ -64,5 +67,44 @@ describe('the plan overview', () => {
     expect(screen.getByRole('button', { name: 'This week' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getAllByText('Sync 3D7')).toHaveLength(1)
     expect(screen.queryByRole('region', { name: 'Done' })).not.toBeInTheDocument()
+  })
+
+  it('shows the prep-ahead pane in a week, with what has to be made before it', async () => {
+    const storage = await mac()
+    const user = userEvent.setup()
+    // A day in next week, so the pane has something to work from whichever day
+    // the test runs on.
+    const week = weekOf(addDays(today(), 7))
+    const day = week[2]
+    const recipe = newRecipe('Complete medium', { shelf_life_days: 14, components: [newComponent({ name: 'Albumax', stock: 10, final: 0.5, unit: '%' })] })
+    await storage.save('recipes', recipeRow(recipe))
+    const protocol = {
+      ...newProtocol('Invasion', null),
+      locked: true,
+      modules: [{ ...newModule('reagent', 'm1'), name: 'Complete medium', amount: '10', unit: 'mL', recipeId: recipe.id }],
+    }
+    await storage.save('protocol_versions', versionRow(protocol))
+    await storage.save('projects', { id: 'p2', code: '0002', name: 'Invasion', status: 'active', colour: '#ff6a00', parent_id: null })
+    await storage.save('experiments', {
+      id: 'x2',
+      project_id: 'p2',
+      code: '0002-0000-0001',
+      name: 'Invasion assay',
+      status: 'planned',
+      planned_date: day,
+      protocol_template_id: protocol.template_id,
+      settings: {},
+    })
+    app(storage, '/')
+
+    await user.click(await screen.findByRole('button', { name: 'Next week' }))
+    const prep = await screen.findByRole('region', { name: 'Prep-ahead' })
+    expect(within(prep).getByText('To make')).toBeInTheDocument()
+    expect(within(prep).getByRole('link', { name: 'Complete medium · 500 mL' })).toBeInTheDocument()
+    // Each line can become a to-do, dated by when it has to be done.
+    await user.click(within(prep).getByRole('button', { name: 'Add to-do' }))
+    await screen.findByText('on your list')
+    const tasks = await storage.cache.list('tasks')
+    expect(tasks.map((t) => t.data.title)).toEqual(['Make: Complete medium · 500 mL'])
   })
 })
