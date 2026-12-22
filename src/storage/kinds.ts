@@ -5,7 +5,7 @@
 // edit calendar entries and write notes, and logs runs. Runs and run entries flow up from
 // the phone, and the Mac writes them into the folder.
 
-export const KINDS = ['projects', 'experiments', 'protocol_versions', 'runs', 'run_entries', 'calendar_events', 'tasks', 'notes', 'attachments', 'culture_lines', 'culture_log', 'plasmids', 'primers', 'reagents', 'reagent_lots', 'storage_units', 'sample_boxes', 'samples', 'user_settings'] as const
+export const KINDS = ['projects', 'experiments', 'protocol_versions', 'runs', 'run_entries', 'calendar_events', 'tasks', 'notes', 'attachments', 'culture_lines', 'culture_log', 'plasmids', 'primers', 'reagents', 'reagent_lots', 'storage_units', 'sample_boxes', 'samples', 'instruments', 'user_settings'] as const
 export type Kind = (typeof KINDS)[number]
 
 export interface KindRule {
@@ -51,6 +51,9 @@ export const RULES: Record<Kind, KindRule> = {
   storage_units: { write: 'upsert', phoneWritable: true, folderAuthored: true },
   sample_boxes: { write: 'upsert', phoneWritable: true, folderAuthored: true },
   samples: { write: 'upsert', phoneWritable: true, folderAuthored: true },
+  // The machines in the lab (V2.20.0). A machine is taken out of action at
+  // the bench, so the phone may write them too.
+  instruments: { write: 'upsert', phoneWritable: true, folderAuthored: true },
   // Settings that belong to you rather than to one device (working hours), so
   // the phone and the computer plan with the same ones. Either may change them.
   user_settings: { write: 'upsert', phoneWritable: true, folderAuthored: true },

@@ -5,7 +5,7 @@
 
 const box = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
 
-export type IconName = 'today' | 'projects' | 'experiments' | 'protocols' | 'notes' | 'book' | 'plan' | 'todos' | 'calc' | 'cultures' | 'plasmids' | 'primers' | 'reagents' | 'samples' | 'settings' | 'more' | 'features' | 'cuts' | 'strands' | 'search'
+export type IconName = 'today' | 'projects' | 'experiments' | 'protocols' | 'notes' | 'book' | 'plan' | 'todos' | 'calc' | 'cultures' | 'plasmids' | 'primers' | 'reagents' | 'samples' | 'instruments' | 'settings' | 'more' | 'features' | 'cuts' | 'strands' | 'search'
 
 export function NavIcon({ name }: { name: IconName }) {
   switch (name) {
@@ -89,6 +89,16 @@ export function NavIcon({ name }: { name: IconName }) {
           <path d="M3.5 9.5h17v11h-17z" />
           <path d="M3.5 9.5 6 5.5h12l2.5 4" />
           <path d="M9.5 13v4.5a2.5 2.5 0 0 0 5 0V13z" />
+        </svg>
+      )
+    case 'instruments':
+      // A bench machine: a box with a dial and a door.
+      return (
+        <svg {...box} aria-hidden="true">
+          <rect x="3.5" y="4.5" width="17" height="15" rx="1.5" />
+          <path d="M3.5 9.5h17" />
+          <circle cx="7" cy="7" r="1" />
+          <rect x="7" y="12" width="10" height="4.5" rx="0.5" />
         </svg>
       )
     case 'reagents':

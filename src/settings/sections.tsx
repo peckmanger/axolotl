@@ -8,6 +8,7 @@ import { NotificationSettings } from '../notify/NotificationSettings'
 import { PushServerSetup } from '../notify/PushServerSetup'
 import { EditorSettings } from './EditorSettings'
 import { EnzymeSettings } from './EnzymeSettings'
+import { CalcRulesSettings } from './CalcRulesSettings'
 import { NavSettings } from './NavSettings'
 import { SequenceArchive } from './SequenceArchive'
 import { WorkingHoursSettings } from './WorkingHoursSettings'
@@ -45,6 +46,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     ),
   },
   { id: 'editor', label: 'Protocol editor', blurb: '# commands, chained calculators, incubators, ladders', render: () => <EditorSettings /> },
+  { id: 'calculations', label: 'Calculation rules', blurb: 'Melting temperature, primer design, digests, Gibson, gels', render: () => <CalcRulesSettings /> },
   { id: 'enzymes', label: 'Restriction enzymes', blurb: 'The enzymes a plasmid map offers', render: () => <EnzymeSettings /> },
   { id: 'shortcuts', label: 'Keyboard shortcuts', blurb: 'Option + Space for Search, tabs from the keyboard', render: () => <ShortcutSettings /> },
   { id: 'security', label: 'Security', blurb: 'Profile picture, password, two-factor, recovery codes', render: () => <SecuritySettings /> },

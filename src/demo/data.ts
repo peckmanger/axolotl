@@ -1,4 +1,7 @@
 import { addDays, today as todayOf } from '../domain/calendar'
+import { fragmentKey, productKey } from '../domain/dnaPlans'
+import { cutsFor, fragments } from '../domain/enzymes'
+import { newGel, newLane } from '../domain/gels'
 import { MODULE_SCHEMA_VERSION, type Module } from '../domain/modules'
 import type { Kind, Row } from '../storage/kinds'
 
@@ -73,6 +76,86 @@ function protocolPcr(): Module[] {
   ]
 }
 
+
+/**
+ * Cloning, the V2.21.0–V2.24.0 way: the plasmid as an element, a PCR and a
+ * digest that both read it, a gel that takes its lanes from the PCR, and a
+ * Gibson step that joins the two numbered fragments.
+ */
+function protocolClone(plasmidId: string, thermocycler: string): Module[] {
+  // The vector is the whole plasmid cut once, which is what the digest below
+  // works out for itself; the key has to match so the Gibson step can pick it.
+  const vector = fragments(SEQ, cutsFor(SEQ, ['NruI'], true), true)[0]
+  const insertKey = productKey('m-c-pcr', 0)
+  const vectorKey = productKey('m-c-digest', 0)
+  return [
+    { id: 'm-c-day1', type: 'day', label: 'Day 1 · the two pieces', day: 1, start: '09:00' },
+    { id: 'm-c-seq', type: 'sequence', plasmidId, name: 'pK13-GFP', circular: true, view: 'map', title: 'The plasmid', note: 'Everything below reads this element, so the sequence is written down once.' } as Module,
+    {
+      id: 'm-c-pcr',
+      type: 'pcr',
+      templateModule: 'm-c-seq',
+      // A matched pair over the GFP cassette, straight out of the designer in
+      // this same version: both 60.0 °C, 892 bp between them.
+      forward: 'TTGTGAACTACGCAATGGGT',
+      reverse: 'CCTTAGCGAGTAGCGTGAAT',
+      polymeraseId: 'q5',
+      reactions: 2,
+      controls: ['no_template', 'positive'],
+      keepProduct: true,
+      title: 'Amplify GFP',
+    } as Module,
+    {
+      id: 'm-c-digest',
+      type: 'digest',
+      templateModule: 'm-c-seq',
+      enzymes: ['NruI'],
+      dnaUg: 1,
+      dnaNgPerUl: 200,
+      reactionUl: 50,
+      keep: [fragmentKey(vector)],
+      includeControls: true,
+      title: 'Open the backbone',
+    } as Module,
+    {
+      id: 'm-c-gel',
+      type: 'gel',
+      // The plan the bar worked out from the PCR above, already put into the
+      // lanes — which is what the button does.
+      gel: {
+        ...newGel('agarose', 5),
+        percent: '1.5 %',
+        ladderId: 'neb-50bp',
+        lanes: [
+          { ...newLane('Ladder', true) },
+          { ...newLane('PCR 1'), expected: '892 bp' },
+          { ...newLane('PCR 2'), expected: '892 bp' },
+          { ...newLane('No-template control'), note: 'Nothing expected.' },
+          { ...newLane('Positive control'), expected: '892 bp' },
+        ],
+      },
+      analyses: 'm-c-pcr',
+      followSource: true,
+      title: 'Check the product',
+    } as Module,
+    { id: 'm-c-day2', type: 'day', label: 'Day 2 · assembly', day: 2, start: '09:30' },
+    {
+      id: 'm-c-gibson',
+      type: 'gibson',
+      vector: vectorKey,
+      inserts: [insertKey],
+      concentrations: { [vectorKey]: 55, [insertKey]: 30 },
+      reactionUl: 20,
+      vectorPmol: 0.05,
+      insertRatio: 2,
+      includeControls: true,
+      title: 'Gibson assembly',
+    } as Module,
+    { id: 'm-c-inst', type: 'instrument', instrumentId: thermocycler, settings: '50 °C, lid 55 °C', title: 'On the block', note: 'Any block will do, as long as the lid is heated.' } as Module,
+    text('m-c-end', 'Transform 2 µL into competent cells and plate on ampicillin. Pick four colonies in the morning.', { estimateMinutes: 30, title: 'Transform' }),
+  ]
+}
+
 const SEQ = (() => {
   // A short, plausible plasmid: ~3.2 kb of mixed sequence, fixed per build.
   let x = 7
@@ -80,7 +163,9 @@ const SEQ = (() => {
   let out = ''
   for (let i = 0; i < 3200; i++) {
     x = (x * 1103515245 + 12345) % 2147483648
-    out += bases[x % 4]
+    // The high bits, not the low ones: the low bits of a linear congruential
+    // generator barely move, and x % 4 made this plasmid 3,200 A's.
+    out += bases[Math.floor(x / 65536) % 4]
   }
   return out
 })()
@@ -100,6 +185,7 @@ export function demoRecords(now = new Date()): { kind: Kind; row: Row }[] {
   // ---------------------------------------------------------- protocols
   add('protocol_versions', { id: id('pv', 'thaw1'), template_id: id('tmpl', 'thaw'), version_no: 1, name: 'Thawing a parasite stabilate', folder: 'Culture', tags: ['culture', 'thaw'], modules: protocolThaw(), schema_version: MODULE_SCHEMA_VERSION, locked: true, archived_at: null, deleted_at: null })
   add('protocol_versions', { id: id('pv', 'pcr1'), template_id: id('tmpl', 'pcr'), version_no: 1, name: 'Kelch13 PCR and gel', folder: 'Cloning/PCR', tags: ['pcr', 'kelch13'], modules: protocolPcr(), schema_version: MODULE_SCHEMA_VERSION, locked: true, archived_at: null, deleted_at: null })
+  add('protocol_versions', { id: id('pv', 'clone1'), template_id: id('tmpl', 'clone'), version_no: 1, name: 'Clone GFP into pK13 (Gibson)', folder: 'Cloning/Assembly', tags: ['cloning', 'gibson'], modules: protocolClone(id('plasmid', 1), id('instrument', 1)), schema_version: MODULE_SCHEMA_VERSION, locked: false, archived_at: null, deleted_at: null })
   add('protocol_versions', {
     id: id('pv', 'srsa1'),
     template_id: id('tmpl', 'srsa'),
@@ -141,6 +227,9 @@ export function demoRecords(now = new Date()): { kind: Kind; row: Row }[] {
   add('run_entries', { id: id('entry', 4), run_id: id('run', 1), kind: 'deviation', step_id: 'm-r-4', body: { text: 'Pulse ran 6 h 20 min: the incubator door was open for a fetch.' }, recorded_at: at(d(-8), '16:05') })
   // and one still going, started on the phone
   add('runs', { id: id('run', 2), protocol_version_id: id('pv', 'pcr1'), experiment_ref: id('experiment', 2), protocol_snapshot: { id: id('pv', 'pcr1'), name: 'Kelch13 PCR and gel', modules: [] }, status: 'running', started_at: at(d(-1), '10:12'), finished_at: null, device: 'iPhone' })
+  // A cloning run on the bench right now, so the gel's pour → load → run view
+  // has something to show (V2.24.0).
+  add('runs', { id: id('run', 3), protocol_version_id: id('pv', 'clone1'), experiment_ref: null, protocol_snapshot: { id: id('pv', 'clone1'), name: 'Clone GFP into pK13 (Gibson)', modules: protocolClone(id('plasmid', 1), id('instrument', 1)) }, status: 'running', started_at: at(d(0), '09:05'), finished_at: null, device: 'Mac' })
   add('run_entries', { id: id('entry', 5), run_id: id('run', 2), kind: 'step_done', step_id: 'm-p-1', body: {}, recorded_at: at(d(-1), '10:35') })
 
   // ---------------------------------------------------------- plasmid and primers
@@ -196,6 +285,16 @@ export function demoRecords(now = new Date()): { kind: Kind; row: Row }[] {
       }
     }
   }
+
+  // ---------------------------------------------------------- instruments
+  const instrument = (n: number, name: string, type: string, fields: Partial<Row> = {}) =>
+    add('instruments', { id: id('instrument', n), name, type, manufacturer: null, model: null, serial: null, location: null, serviced_on: null, service_due: null, out_of_action: false, notes: null, deleted_at: null, ...fields })
+  instrument(1, 'Thermocycler C1000', 'thermocycler', { manufacturer: 'Bio-Rad', model: 'C1000 Touch', serial: 'CT-04412', location: 'Molecular bay, bench 1', serviced_on: d(-150), service_due: d(30) })
+  instrument(2, 'Gas incubator 1', 'incubator', { manufacturer: 'Binder', model: 'CB 170', serial: 'BI-99021', location: 'Culture room', serviced_on: d(-300), service_due: d(-12), notes: '5 % CO₂, 5 % O₂, 90 % N₂.' })
+  instrument(3, 'Gas incubator 2', 'incubator', { manufacturer: 'Binder', model: 'CB 170', serial: 'BI-99022', location: 'Culture room' })
+  instrument(4, 'Axio Observer 7', 'microscope', { manufacturer: 'Zeiss', model: 'Axio Observer 7', serial: 'ZS-3842', location: 'Microscopy room', service_due: d(95) })
+  instrument(5, 'Plate reader', 'spectrophotometer', { manufacturer: 'BMG', model: 'CLARIOstar', serial: 'BM-1180', location: 'Molecular bay, bench 3', out_of_action: true, notes: 'Lamp replacement ordered.' })
+  instrument(6, 'Benchtop centrifuge', 'centrifuge', { manufacturer: 'Eppendorf', model: '5424 R', serial: 'EP-77310', location: 'Molecular bay, bench 2' })
 
   // ---------------------------------------------------------- reagents
   const reagent = (key: string, name: string, category: string, fields: Partial<Record<string, unknown>> = {}) =>

@@ -7,6 +7,7 @@ import { ModuleEditor } from './ModuleEditor'
 import { calcTarget, onAnyCalcAnswer, takeCalcAnswer, type CalcAnswer } from '../calc/link'
 import { TypeMark } from './ModuleView'
 import { HashScopeProvider } from './HashInput'
+import { useDnaProducts } from '../dna/useDna'
 import { ProtocolModules } from './Conditions'
 import { reflow } from '../calc/chain'
 import { chainSettings } from '../domain/chainRules'
@@ -299,10 +300,18 @@ export function Builder({ version, folders, onlyVersion, onDiscarded }: { versio
   const paletteRef = useRef<HTMLElement>(null)
   useFitToWindow(paletteRef)
 
+  // The numbered fragments this protocol makes, for the # commands below.
+  const products = useDnaProducts(draft.modules)
+
   const folderId = `folders-${draft.id}`
   // Every bit of text in the protocol, so #Tube and friends number through all of it.
-  const hashTexts = () =>
-    mods().flatMap((m) => (m.type === 'text' || m.type === 'callout' ? [m.body] : m.type === 'checklist' ? m.items : [m.title ?? '']))
+  // …and the fragments the DNA tools make count as named too (V2.22.0), so
+  // #Fragment in a step's text points at the same pieces and never hands out
+  // a number a digest has already used.
+  const hashTexts = () => [
+    ...mods().flatMap((m) => (m.type === 'text' || m.type === 'callout' ? [m.body] : m.type === 'checklist' ? m.items : [m.title ?? ''])),
+    ...products.map((p) => `{{Fragment ${p.number}}}`),
+  ]
   return (
     <ProtocolModules.Provider value={draft.modules}>
     <div className="builder">

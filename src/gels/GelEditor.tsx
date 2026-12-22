@@ -1,6 +1,8 @@
 import { useEffect, useState, type DragEvent } from 'react'
 import { GEL_KINDS, ladderKindOf, LANE_COLUMNS, laneRows, loadLane, moveLane, newGel, newLane, setLaneCount, type GelData, type GelKind, type GelLane } from '../domain/gels'
 import { allLadders, bandLabel, bandPosition, ladderById, parseBands, parseSize, saveCustomLadders, customLadders, type Ladder } from '../domain/ladders'
+import type { GelModule, Module } from '../domain/modules'
+import { GelPlanBar } from './GelPlanBar'
 
 // The gel and blot add-in: lanes, what is loaded in each, and the ladder,
 // with a drawing of the gel that updates as you fill it in.
@@ -28,6 +30,19 @@ export function useLadders(): Ladder[] {
 }
 
 /** A drawing of the gel: lanes, the ladder's bands, and the bands you expect. */
+/** The bands whose labels are at least 9 units apart, going down the gel. */
+function labelled(bands: number[], y: (size: number) => number): number[] {
+  const out: number[] = []
+  let last = -Infinity
+  for (const b of [...bands].sort((a, c) => c - a)) {
+    const at = y(b)
+    if (at - last < 9) continue
+    last = at
+    out.push(b)
+  }
+  return out
+}
+
 export function GelPicture({ gel }: { gel: GelData }) {
   const ladders = useLadders()
   const ladder = ladders.find((l) => l.id === gel.ladderId)
@@ -42,7 +57,9 @@ export function GelPicture({ gel }: { gel: GelData }) {
     <svg className={`gel-pic gel-${gel.kind}`} viewBox={`0 0 ${w} ${top + h + 8}`} role="img" aria-label={`${gel.kind === 'western' ? 'Blot' : 'Gel'} with ${gel.lanes.length} lanes`}>
       <rect className="gel-bg" x={left - 6} y={top - 10} width={w - left} height={h + 14} />
       {ladder &&
-        ladder.bands.map((b) => (
+        // Only the labels that have room: a 17-band ladder crowds its own
+        // numbers into an unreadable block in the middle of the gel.
+        labelled(ladder.bands, y).map((b) => (
           <text key={b} className="gel-size" x={left - 10} y={y(b) + 3} textAnchor="end">
             {bandLabel(b, kind).replace(' ', ' ')}
           </text>
@@ -113,7 +130,26 @@ export function GelView({ gel, title }: { gel: GelData; title?: string }) {
  * The editable add-in. `samples` are offered as chips to drag onto lanes
  * (the experiment's samples, say); `attachments` can be linked as the photo.
  */
-export function GelEditor({ gel, onChange, samples = [], attachments = [], idPrefix }: { gel: GelData; onChange: (g: GelData) => void; samples?: string[]; attachments?: { id: string; name: string }[]; idPrefix: string }) {
+export function GelEditor({
+  gel,
+  onChange,
+  samples = [],
+  attachments = [],
+  idPrefix,
+  module: gelModule,
+  modules,
+  onChangeModule,
+}: {
+  gel: GelData
+  onChange: (g: GelData) => void
+  samples?: string[]
+  attachments?: { id: string; name: string }[]
+  idPrefix: string
+  /** In a protocol: the module itself, so the gel can say which step it analyses (V2.24.0). */
+  module?: GelModule
+  modules?: Module[]
+  onChangeModule?: (m: GelModule) => void
+}) {
   const ladders = useLadders()
   const lk = ladderKindOf(gel.kind)
   const [armed, setArmed] = useState<string | null>(null)
@@ -140,6 +176,7 @@ export function GelEditor({ gel, onChange, samples = [], attachments = [], idPre
 
   return (
     <div className="gel-editor">
+      {gelModule && <GelPlanBar module={gelModule} modules={modules} gel={gel} onChange={onChange} onChangeModule={onChangeModule} />}
       <div className="gel-controls">
         <div className="seg seg2" role="radiogroup" aria-label="Gel or blot">
           {GEL_KINDS.map((k) => (

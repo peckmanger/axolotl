@@ -1259,3 +1259,26 @@ factor, and allows no deletes: rows are retired with `deleted_at`, because a
 number that has been handed out must stay handed out. A box can only sit in
 one of your own freezers, a sample only in one of your own boxes, and two
 tubes cannot share a position.
+
+## Part 25 · Instruments (V2.20.0)
+
+V2.20.0 turns the machines in the lab into records of their own — the plate
+reader, the centrifuge, the water bath — so a protocol step can point at the
+actual machine it was run on. It needs one new table. Run the SQL once:
+
+1. Open the Supabase dashboard → your project → **SQL Editor** → **New query**.
+2. Paste the contents of `supabase/migrations/20261222120000_instruments.sql`.
+3. Press **Run**. It is safe to run more than once.
+
+What it makes:
+
+* `instruments` — one machine: name, kind (centrifuge, incubator, microscope
+  and ten others), manufacturer, model, serial number, where it lives, when it
+  was last serviced and when the next service is due, and whether it is out of
+  action.
+
+It is yours alone (row-level security on the owner), needs the second factor,
+and is never deleted outright: a machine you retire keeps its `deleted_at`
+date, so old runs still name the machine they were run on. Nothing else needs
+a migration for V2.21.0 to V2.24.0 — the sequence, PCR, digest, Gibson and gel
+elements all live inside the protocol's own JSON.

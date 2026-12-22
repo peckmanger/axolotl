@@ -39,6 +39,7 @@ export const FOLDER_DIRS: Record<Kind, string> = {
   storage_units: 'storage/freezers',
   sample_boxes: 'storage/boxes',
   samples: 'storage/samples',
+  instruments: 'instruments',
   plasmids: 'plasmids',
   primers: 'plasmids/primers',
   user_settings: 'settings',

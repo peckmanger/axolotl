@@ -20,6 +20,11 @@ import { conditionsFor } from '../domain/conditions'
 import { HashInput } from './HashInput'
 import { GelEditor } from '../gels/GelEditor'
 import { instruments, rememberInstrument, type InstrumentKind } from '../domain/instruments'
+import { SequenceEditor } from '../dna/SequenceStep'
+import { DigestEditor, GibsonEditor, PcrEditor } from '../dna/DnaSteps'
+import { InstrumentEditor } from '../instruments/InstrumentStep'
+import { useInstruments } from '../instruments/InstrumentsPage'
+import { TYPES_FOR_STEP, instrumentDetail, instrumentsOfType } from '../domain/instrumentRecords'
 
 type Change = (m: Module) => void
 
@@ -315,7 +320,47 @@ function ModuleFields({ m, onChange, modules, onChangeOther }: { m: Module; onCh
       return (
         <div className="stack-s">
           {title}
-          <GelEditor gel={m.gel} onChange={(gel) => set({ gel })} idPrefix={m.id} />
+          <GelEditor gel={m.gel} onChange={(gel) => set({ gel })} idPrefix={m.id} module={m} modules={modules} onChangeModule={onChange} />
+        </div>
+      )
+
+    case 'sequence':
+      return (
+        <div className="stack-s">
+          {title}
+          <SequenceEditor m={m} onChange={onChange} />
+        </div>
+      )
+
+    case 'pcr':
+      return (
+        <div className="stack-s">
+          {title}
+          <PcrEditor m={m} onChange={onChange} modules={modules} />
+        </div>
+      )
+
+    case 'digest':
+      return (
+        <div className="stack-s">
+          {title}
+          <DigestEditor m={m} onChange={onChange} modules={modules} />
+        </div>
+      )
+
+    case 'gibson':
+      return (
+        <div className="stack-s">
+          {title}
+          <GibsonEditor m={m} onChange={onChange} modules={modules} />
+        </div>
+      )
+
+    case 'instrument':
+      return (
+        <div className="stack-s">
+          {title}
+          <InstrumentEditor m={m} onChange={onChange} />
         </div>
       )
   }
@@ -349,17 +394,31 @@ export function DurationFields({ seconds, onChange, fid, days = false }: { secon
 }
 
 /** A name field that offers the lab's incubators or microscopes, and remembers new ones. */
+/**
+ * Which incubator or microscope. The machines in the instrument list come
+ * first (V2.20.0), with the names typed on this device under them, so an
+ * older protocol that only ever had a name keeps working.
+ */
 function InstrumentField({ kind, id, label, value, onChange }: { kind: InstrumentKind; id: string; label: string; value: string; onChange: (v: string) => void }) {
   const list = `${id}-list`
+  const records = instrumentsOfType(useInstruments(), TYPES_FOR_STEP[kind])
+  const names = instruments(kind).filter((n) => !records.some((r) => r.name === n))
+  const chosen = records.find((r) => r.name === value)
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
       <input id={id} className="input sm" list={list} value={value} onChange={(e) => onChange(e.target.value)} onBlur={() => rememberInstrument(kind, value)} placeholder={kind === 'microscope' ? 'Which microscope?' : 'Which incubator?'} />
       <datalist id={list}>
-        {instruments(kind).map((x) => (
+        {records.map((r) => (
+          <option key={r.id} value={r.name}>
+            {instrumentDetail(r) || 'From your instruments'}
+          </option>
+        ))}
+        {names.map((x) => (
           <option key={x} value={x} />
         ))}
       </datalist>
+      {chosen && <p className="hint">{[instrumentDetail(chosen), chosen.location, chosen.out_of_action ? 'Out of action' : ''].filter(Boolean).join(' · ')}</p>}
     </div>
   )
 }

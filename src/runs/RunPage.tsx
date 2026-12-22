@@ -1,7 +1,7 @@
 import { showCode } from '../domain/codes'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { formatDuration, moduleSummary, type CalculatorModule, type Module, type ChecklistModule, type IncubationModule, type TableModule, type TimerModule } from '../domain/modules'
+import { formatDuration, moduleSummary, type CalculatorModule, type Module, type ChecklistModule, type GelModule, type IncubationModule, type TableModule, type TimerModule } from '../domain/modules'
 import { pauseAfter, type Pause } from '../domain/runFlow'
 import { TokenText } from '../protocols/HashInput'
 import { Splash, dayAndTime } from './Splash'
@@ -13,6 +13,7 @@ import { ExportButton } from '../export/ExportPanel'
 import { useAction } from '../lib/useAction'
 import { Empty, PageHead } from '../pages/Page'
 import { ModuleView, TypeMark } from '../protocols/ModuleView'
+import { RunGel } from '../gels/RunGel'
 import { ProtocolModules } from '../protocols/Conditions'
 import { useCanAuthor, useRecords, useStorage } from '../storage/StorageProvider'
 import { askNotifications, primeAudio } from './alarm'
@@ -394,6 +395,8 @@ function RunModule({ run, state, step, stepKey, open, log }: { run: Run; state: 
       return <RunReagent m={step} run={run} state={state} open={open} stepKey={stepKey} />
     case 'incubation':
       return <RunIncubation m={step} run={run} state={state} open={open} log={log} />
+    case 'gel':
+      return <RunGelStep m={step} state={state} open={open} log={log} />
     default:
       return <ModuleView m={step} />
   }
@@ -442,6 +445,41 @@ function RunChecklist({ m, state, open, log }: { m: ChecklistModule; state: RunS
           ) : null,
         )}
       </ul>
+    </div>
+  )
+}
+
+/** A gel at the bench: pour, load, run (V2.24.0). */
+function RunGelStep({ m, state, open, log }: { m: GelModule; state: RunState; open: boolean; log: Log }) {
+  const ticks = state.checks[m.id] ?? []
+  const mine = state.timers.filter((t) => t.stepId === m.id)
+  const active = mine.find((t) => !t.stoppedAt)
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => {
+    if (!active) return
+    const t = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [active])
+  return (
+    <div className="stack-s">
+      {m.title && <h3 className="mtitle">{m.title}</h3>}
+      <RunGel
+        m={m}
+        open={open}
+        ticks={ticks}
+        onTick={(index, checked) => void log('value', m.id, { kind: 'check', item: index, checked })}
+        onTimer={(label, seconds) => {
+          primeAudio()
+          void askNotifications()
+          void log('timer', m.id, timerStart(label, seconds))
+        }}
+        running={active ? { label: active.label, left: remaining(active, now) } : undefined}
+      />
+      {active && open && (
+        <button className="btn dark block" onClick={() => void log('timer', m.id, timerStop(active.id))}>
+          {remaining(active, now) <= 0 ? 'Stop alarm' : `Stop ${active.label}`}
+        </button>
+      )}
     </div>
   )
 }
