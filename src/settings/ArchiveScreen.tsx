@@ -31,7 +31,7 @@ const SECTIONS: Section[] = [
   {
     kind: 'recipes',
     label: 'Recipes',
-    blurb: 'Archive a recipe from its own page.',
+    blurb: 'Archive a recipe from its own page, or right-click it in the recipe book.',
     describe: (r) => ({ title: text(r, 'name'), detail: joined(text(r, 'kind'), `${r.volume ?? ''} ${text(r, 'volume_unit')}`.trim()), to: `/recipes/${r.id}` }),
   },
   {

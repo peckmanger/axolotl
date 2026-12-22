@@ -26,7 +26,7 @@ import { searchReagents } from '../domain/reagents'
 import { SidePanel } from '../shell/SidePanel'
 import { useOpenTab } from '../shell/tabs'
 import { useCanWrite, useStorage } from '../storage/StorageProvider'
-import { useRecipes } from './useRecipes'
+import { DELETE_RECIPE, deleteRecipe, useRecipes } from './useRecipes'
 
 // The recipe book (V2.26.0). The list is what you keep; a recipe's own page
 // is the thing you read at the bench, with the batch size at the top, so the
@@ -191,6 +191,13 @@ export function RecipePage() {
       await storage.save('recipes', recipeRow({ ...recipe, deleted_at: new Date().toISOString() }))
       navigate('/recipes')
     })
+  const destroy = () => {
+    if (!confirm(DELETE_RECIPE(recipe.name))) return
+    void run(async () => {
+      await deleteRecipe(storage, recipe.id)
+      navigate('/recipes')
+    })
+  }
 
   return (
     <>
@@ -199,9 +206,20 @@ export function RecipePage() {
         title={recipe.name || 'Unnamed recipe'}
         actions={
           canWrite && (
-            <button className="btn" onClick={() => setEditing(true)}>
-              Edit
-            </button>
+            <>
+              <button className="btn" onClick={() => setEditing(true)}>
+                Edit
+              </button>
+              <button className="btn" disabled={busy} onClick={() => void retire()}>
+                Archive
+              </button>
+              {/* The phone archives; only the computer deletes for good. */}
+              {storage.role !== 'viewer' && (
+                <button className="btn" disabled={busy} onClick={destroy}>
+                  Delete
+                </button>
+              )}
+            </>
           )
         }
       />
@@ -330,7 +348,7 @@ export function RecipePage() {
       </div>
       {editing && (
         <SidePanel title="Recipe" onClose={() => setEditing(false)}>
-          <RecipeForm recipe={recipe} busy={busy} canWrite={canWrite} onSave={save} onRetire={retire} reagentNames={reagents} />
+          <RecipeForm recipe={recipe} busy={busy} canWrite={canWrite} onSave={save} reagentNames={reagents} />
         </SidePanel>
       )}
     </>
@@ -344,14 +362,12 @@ function RecipeForm({
   busy,
   canWrite,
   onSave,
-  onRetire,
   reagentNames,
 }: {
   recipe: Recipe
   busy: boolean
   canWrite: boolean
   onSave: (r: Recipe) => void
-  onRetire: () => void
   reagentNames: ReturnType<typeof useReagents>['reagents']
 }) {
   const [draft, setDraft] = useState(recipe)
@@ -569,11 +585,7 @@ function RecipeForm({
         <button className="btn primary" type="submit" disabled={!canWrite || !draft.name.trim() || busy}>
           {busy ? 'Saving…' : 'Save'}
         </button>
-        <button className="btn" type="button" onClick={onRetire} disabled={!canWrite || busy}>
-          Archive
-        </button>
       </div>
-      <p className="hint">Archiving takes it out of the book and the pickers. Settings → Archive puts it back, or deletes it for good.</p>
     </form>
   )
 }

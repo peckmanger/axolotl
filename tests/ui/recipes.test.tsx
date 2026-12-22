@@ -1,9 +1,11 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { newComponent, newRecipe, recipeRow } from '../../src/domain/recipes'
 import { RecipePage, RecipesPage } from '../../src/recipes/RecipesPages'
 import { ArchiveScreen } from '../../src/settings/ArchiveScreen'
+import { ContextMenu } from '../../src/shell/ContextMenu'
+import { TabsProvider } from '../../src/shell/tabs'
 import { LocalCache } from '../../src/storage/cache'
 import { FolderStore } from '../../src/storage/folder/folderStore'
 import type { Row } from '../../src/storage/kinds'
@@ -98,7 +100,6 @@ it('is archived from its own page and comes back from the Archive', async () => 
   const user = userEvent.setup()
   const view = app(storage, `/recipes/${r.id}`)
 
-  await user.click(await screen.findByRole('button', { name: 'Edit' }))
   await user.click(await screen.findByRole('button', { name: 'Archive' }))
   await waitFor(async () => expect((await storage.cache.get('recipes', r.id))?.data.deleted_at).toBeTruthy())
   view.unmount()
@@ -108,4 +109,58 @@ it('is archived from its own page and comes back from the Archive', async () => 
   await user.click(await screen.findByRole('checkbox', { name: 'Complete medium' }))
   await user.click(screen.getByRole('button', { name: 'Put back (1)' }))
   await waitFor(async () => expect((await storage.cache.get('recipes', r.id))?.data.deleted_at).toBeNull())
+})
+
+it('deletes a recipe for good from its own page, once you say so (V2.30.1)', async () => {
+  const storage = await mac()
+  const r = medium()
+  await storage.save('recipes', recipeRow(r) as Row)
+  const user = userEvent.setup()
+  app(storage, `/recipes/${r.id}`)
+
+  vi.mocked(window.confirm).mockReturnValueOnce(false)
+  await user.click(await screen.findByRole('button', { name: 'Delete' }))
+  expect(await storage.cache.get('recipes', r.id)).toBeTruthy()
+
+  await user.click(screen.getByRole('button', { name: 'Delete' }))
+  expect(await screen.findByText('No recipes yet')).toBeInTheDocument()
+  expect(await storage.cache.get('recipes', r.id)).toBeUndefined()
+})
+
+it('keeps the recipe and says so when the server cannot be reached', async () => {
+  const storage = await mac()
+  const r = medium()
+  await storage.save('recipes', recipeRow(r) as Row)
+  vi.spyOn(storage.sync.remote, 'purge').mockRejectedValue(new Error('offline'))
+  const user = userEvent.setup()
+  app(storage, `/recipes/${r.id}`)
+  await user.click(await screen.findByRole('button', { name: 'Delete' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('could not be deleted')
+  expect(await storage.cache.get('recipes', r.id)).toBeTruthy()
+})
+
+it('archives or deletes a recipe from a right-click in the book', async () => {
+  const storage = await mac()
+  const [a, b] = [medium(), newRecipe('TAE 50×', { kind: 'buffer' })]
+  for (const r of [a, b]) await storage.save('recipes', recipeRow(r) as Row)
+  const user = userEvent.setup()
+  render(
+    <StorageProvider storage={storage}>
+      <MemoryRouter initialEntries={['/recipes']}>
+        <TabsProvider>
+          <Routes>
+            <Route path="/recipes" element={<RecipesPage />} />
+          </Routes>
+          <ContextMenu />
+        </TabsProvider>
+      </MemoryRouter>
+    </StorageProvider>,
+  )
+  fireEvent.contextMenu(await screen.findByRole('link', { name: /Complete medium/ }))
+  await user.click(await screen.findByRole('menuitem', { name: 'Archive recipe' }))
+  await waitFor(async () => expect((await storage.cache.get('recipes', a.id))?.data.deleted_at).toBeTruthy())
+
+  fireEvent.contextMenu(screen.getByRole('link', { name: /TAE 50×/ }))
+  await user.click(await screen.findByRole('menuitem', { name: 'Delete recipe for good' }))
+  await waitFor(async () => expect(await storage.cache.get('recipes', b.id)).toBeUndefined())
 })

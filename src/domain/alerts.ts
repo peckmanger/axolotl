@@ -18,6 +18,13 @@ export interface Alert {
   text: string
   /** Where tapping it goes. */
   to: string
+  /**
+   * What the line is about, one key per thing (V2.30.1). Clearing a line
+   * clears these keys, so it stays away until something new joins it.
+   */
+  about: string[]
+  /** About the app's own state, not a thing: cleared only until it recovers or the app reopens. */
+  passing?: boolean
 }
 
 export interface AlertInput {
@@ -36,7 +43,7 @@ export interface AlertInput {
   /** Records the folder refused, held deletions and the like. */
   held?: number
   /** A backup is overdue (V2.30.0), with the reason to show. */
-  backup?: { due: boolean; why: string }
+  backup?: { due: boolean; why: string; about: string }
   now?: Date
 }
 
@@ -48,10 +55,10 @@ export function alertsFor(input: AlertInput): Alert[] {
 
   // Things the app could not do. These come first: nothing else matters if a
   // change never left the device.
-  if (input.folderMissing) out.push({ id: 'folder', level: 'bad', text: 'Lab book folder not connected', to: '/settings/storage' })
-  if (input.held) out.push({ id: 'held', level: 'bad', text: `${plural(input.held, 'file')} waiting on your answer`, to: '/settings/storage' })
-  if (input.sync?.error) out.push({ id: 'sync', level: 'bad', text: 'Sync problem · changes are safe on this device', to: '/settings/storage' })
-  else if (input.sync?.offline && input.sync.pending) out.push({ id: 'offline', level: 'note', text: `Offline · ${plural(input.sync.pending, 'change')} waiting`, to: '/settings/storage' })
+  if (input.folderMissing) out.push({ id: 'folder', level: 'bad', text: 'Lab book folder not connected', to: '/settings/storage', about: ['folder'], passing: true })
+  if (input.held) out.push({ id: 'held', level: 'bad', text: `${plural(input.held, 'file')} waiting on your answer`, to: '/settings/storage', about: [`held:${input.held}`], passing: true })
+  if (input.sync?.error) out.push({ id: 'sync', level: 'bad', text: 'Sync problem · changes are safe on this device', to: '/settings/storage', about: ['sync'], passing: true })
+  else if (input.sync?.offline && input.sync.pending) out.push({ id: 'offline', level: 'note', text: `Offline · ${plural(input.sync.pending, 'change')} waiting`, to: '/settings/storage', about: ['offline'], passing: true })
 
   // Cultures that needed something before today.
   const care = careWeek(lines, logs, today, input.now ?? new Date(), 1, input.hours)
@@ -63,6 +70,7 @@ export function alertsFor(input: AlertInput): Alert[] {
       level: 'warn',
       text: overdueCare.length === 1 ? `${first.lineName} · ${first.kind} overdue` : `${plural(overdueCare.length, 'culture')} overdue`,
       to: '/cultures',
+      about: overdueCare.map((c) => `culture:${c.lineId}:${c.kind}:${c.overdueSince}`),
     })
   }
 
@@ -70,23 +78,26 @@ export function alertsFor(input: AlertInput): Alert[] {
   const expiry = expiryAlerts(reagents, lots, today)
   const expired = expiry.filter((e) => e.expiry.level === 'expired')
   const soon = expiry.filter((e) => e.expiry.level === 'soon')
-  if (expired.length) out.push({ id: 'expired', level: 'warn', text: `${plural(expired.length, 'lot')} past its date`, to: '/reagents' })
-  if (soon.length) out.push({ id: 'expiring', level: 'note', text: `${plural(soon.length, 'lot')} expiring soon`, to: '/reagents' })
+  if (expired.length) out.push({ id: 'expired', level: 'warn', text: `${plural(expired.length, 'lot')} past its date`, to: '/reagents', about: expired.map((e) => `expired:${e.lot.id}:${e.lot.expires_on}`) })
+  if (soon.length) out.push({ id: 'expiring', level: 'note', text: `${plural(soon.length, 'lot')} expiring soon`, to: '/reagents', about: soon.map((e) => `expiring:${e.lot.id}:${e.lot.expires_on}`) })
 
   // Tubes a run made that have not been given a box yet (V2.14.0). They
   // exist and they have numbers, but nobody could find them.
   const homeless = (input.samples ?? []).filter((s) => !s.deleted_at && (!s.box_id || !s.position))
-  if (homeless.length) out.push({ id: 'unplaced', level: 'warn', text: `${plural(homeless.length, 'sample')} with no place yet`, to: '/samples?place=1' })
+  if (homeless.length) out.push({ id: 'unplaced', level: 'warn', text: `${plural(homeless.length, 'sample')} with no place yet`, to: '/samples?place=1', about: homeless.map((s) => `unplaced:${s.id}`) })
 
   // No backup for a month, or a heavy spell since the last one.
-  if (input.backup?.due) out.push({ id: 'backup', level: 'note', text: 'Backup due · everything as one zip', to: '/settings/backup' })
+  if (input.backup?.due) out.push({ id: 'backup', level: 'note', text: 'Backup due · everything as one zip', to: '/settings/backup', about: [input.backup.about] })
 
   // To-dos whose day has gone.
   const late = tasks.filter((t) => !t.done && !t.deleted_at && t.due && t.due < today)
-  if (late.length) out.push({ id: 'todos', level: 'warn', text: `${plural(late.length, 'to-do')} overdue`, to: '/todos' })
+  if (late.length) out.push({ id: 'todos', level: 'warn', text: `${plural(late.length, 'to-do')} overdue`, to: '/todos', about: late.map((t) => `todo:${t.id}:${t.due}`) })
 
   return out
 }
 
 export const worstLevel = (alerts: Alert[]): AlertLevel | null =>
   alerts.some((a) => a.level === 'bad') ? 'bad' : alerts.some((a) => a.level === 'warn') ? 'warn' : alerts.length ? 'note' : null
+
+/** The lines still worth showing: anything with at least one thing in it you have not cleared. */
+export const withoutCleared = (alerts: Alert[], cleared: ReadonlySet<string>): Alert[] => alerts.filter((a) => a.about.some((k) => !cleared.has(k)))
