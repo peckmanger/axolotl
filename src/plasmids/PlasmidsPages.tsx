@@ -10,6 +10,7 @@ import { MAX_BINARY_BYTES, PLASMID_EXT } from '../storage/folder/folderStore'
 import { useCanWrite, useRecords, useStorage } from '../storage/StorageProvider'
 import { bpLabel, cutsFor, fragments, reverseComplement, singleCutters, type Cut, type Enzyme } from '../domain/enzymes'
 import { enzymeNotation } from '../domain/enzymeStore'
+import { PlasmidPreps } from '../samples/PlasmidPreps'
 import { AddEnzyme as AddEnzymePanel } from '../settings/EnzymeSettings'
 import { parseSequenceFile, readSequenceFile, type ParsedSequence } from '../domain/genbank'
 import {
@@ -965,6 +966,7 @@ export function PlasmidPage() {
             )}
           </section>
         )}
+        <PlasmidPreps plasmidId={plasmid.id} />
       </div>
 
       {panel === 'details' && (

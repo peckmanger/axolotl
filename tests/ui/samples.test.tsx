@@ -147,3 +147,41 @@ describe('a sample of its own', () => {
     expect(screen.getByRole('button', { name: 'Move' })).toBeDisabled()
   })
 })
+
+describe('a tube at the bench (V2.15.0, V2.16.0)', () => {
+  it('counts a thaw when it is taken out, and writes the history', async () => {
+    const { storage, ring } = await stocked()
+    const user = userEvent.setup()
+    app(storage, `/samples/${ring.id}`)
+    await user.click(await screen.findByRole('button', { name: 'Take it out' }))
+    expect(await screen.findByText('thawed 1 time')).toBeInTheDocument()
+    const history = await screen.findByRole('heading', { name: 'History' })
+    expect(within(history.closest('section') as HTMLElement).getByText(/Taken out of/)).toBeInTheDocument()
+  })
+
+  it('saves a concentration and an access note, and lists them on the tube', async () => {
+    const { storage, ring } = await stocked()
+    const user = userEvent.setup()
+    app(storage, `/samples/${ring.id}`)
+    await user.type(await screen.findByLabelText('Concentration (ng/µL)'), '184.5')
+    await user.type(screen.getByLabelText('A260/280'), '1.86')
+    await user.type(screen.getByLabelText('Access note'), 'ask Paul first')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText(/184.5 ng\/µL/)).toBeInTheDocument()
+    expect(screen.getByText('ask Paul first')).toBeInTheDocument()
+  })
+
+  it('splits into aliquots that point back at the tube they came from', async () => {
+    const { storage, ring } = await stocked()
+    const user = userEvent.setup()
+    app(storage, `/samples/${ring.id}`)
+    const count = await screen.findByLabelText('How many aliquots')
+    await user.clear(count)
+    await user.type(count, '3')
+    await user.click(screen.getByRole('button', { name: 'Split into aliquots' }))
+    expect(await screen.findByText(/aliquot 3/)).toBeInTheDocument()
+    const family = screen.getByRole('heading', { name: 'Where it came from' })
+    const rows = within(family.closest('section') as HTMLElement).getAllByText(/aliquot/)
+    expect(rows).toHaveLength(3)
+  })
+})

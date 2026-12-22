@@ -1259,3 +1259,28 @@ factor, and allows no deletes: rows are retired with `deleted_at`, because a
 number that has been handed out must stay handed out. A box can only sit in
 one of your own freezers, a sample only in one of your own boxes, and two
 tubes cannot share a position.
+
+## Part 24 · What a run made, concentrations and lineage (V2.14.0–V2.16.0)
+
+A finished run now offers everything it made, and a tube that you keep
+remembers where it came from. That needs one more migration. Run the SQL once:
+
+1. Open the Supabase dashboard → your project → **SQL Editor** → **New query**.
+2. Paste the contents of `supabase/migrations/20261222090000_sample_lineage.sql`.
+3. Press **Run**. It is safe to run more than once.
+
+What it changes:
+
+* `samples` gains where it came from (`from_run`, `from_step`, `made_as`), what
+  it measured (`conc_ng_ul`, `a260_280`, `measured_on`), the plasmid it is a
+  prep of (`plasmid_id`), the tube it was split off (`parent_id`), how often it
+  has been thawed (`thaw_count`) and a free-text `access_note`.
+* `sample_events` — one line of a tube's history: made, moved, measured, split,
+  taken out, put back, used, retired or a note. Insert only, so a history can
+  be added to but never rewritten.
+* `run_entries` accepts an `outputs` entry, which is how a run remembers which
+  of the things it made were kept and which stayed intermediates. That entry is
+  what stops the sheet asking twice.
+
+A tube can only be split off one of your own tubes, and `thaw_count` cannot go
+negative. Everything is yours alone and needs the second factor, as before.

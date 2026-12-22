@@ -5,7 +5,7 @@
 // edit calendar entries and write notes, and logs runs. Runs and run entries flow up from
 // the phone, and the Mac writes them into the folder.
 
-export const KINDS = ['projects', 'experiments', 'protocol_versions', 'runs', 'run_entries', 'calendar_events', 'tasks', 'notes', 'attachments', 'culture_lines', 'culture_log', 'plasmids', 'primers', 'reagents', 'reagent_lots', 'storage_units', 'sample_boxes', 'samples', 'user_settings'] as const
+export const KINDS = ['projects', 'experiments', 'protocol_versions', 'runs', 'run_entries', 'calendar_events', 'tasks', 'notes', 'attachments', 'culture_lines', 'culture_log', 'plasmids', 'primers', 'reagents', 'reagent_lots', 'storage_units', 'sample_boxes', 'samples', 'sample_events', 'user_settings'] as const
 export type Kind = (typeof KINDS)[number]
 
 export interface KindRule {
@@ -51,6 +51,9 @@ export const RULES: Record<Kind, KindRule> = {
   storage_units: { write: 'upsert', phoneWritable: true, folderAuthored: true },
   sample_boxes: { write: 'upsert', phoneWritable: true, folderAuthored: true },
   samples: { write: 'upsert', phoneWritable: true, folderAuthored: true },
+  // A tube's history (V2.16.0). Only ever added to, like run entries: a
+  // history that can be rewritten is not a history.
+  sample_events: { write: 'insert', phoneWritable: true, folderAuthored: true },
   // Settings that belong to you rather than to one device (working hours), so
   // the phone and the computer plan with the same ones. Either may change them.
   user_settings: { write: 'upsert', phoneWritable: true, folderAuthored: true },

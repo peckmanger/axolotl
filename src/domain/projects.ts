@@ -63,6 +63,14 @@ export interface ExperimentSettings {
   startTime?: string
   /** Culture lines this experiment uses. The experiment page shows how each one is doing. */
   cultureIds?: string[]
+  /**
+   * The experiment's own blocks (V2.18.0): aim, background, the protocols it
+   * runs, deviations and the result elements. Shaped in experimentBuild.ts,
+   * kept here because settings is already JSON and needs no migration. The
+   * protocol blocks are the truth about `protocols` above, which is written
+   * back out of them.
+   */
+  blocks?: unknown[]
 }
 
 export interface ExperimentCalc {
@@ -152,6 +160,9 @@ export function toSettings(raw: unknown): ExperimentSettings {
     const calcs = d.calcs.map(toExperimentCalc).filter((c): c is ExperimentCalc => c !== null)
     if (calcs.length) out.calcs = calcs
   }
+  // The experiment's blocks (V2.18.0). Kept as they come: their shape is
+  // checked in experimentBuild.ts, which is the only thing that reads them.
+  if (Array.isArray(d.blocks) && d.blocks.length) out.blocks = d.blocks as unknown[]
   if (Array.isArray(d.cultureIds)) {
     const ids = [...new Set(d.cultureIds.map(String).filter((x) => x.trim()))]
     if (ids.length) out.cultureIds = ids

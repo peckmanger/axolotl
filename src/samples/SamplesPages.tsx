@@ -35,6 +35,9 @@ import { useOpenTab } from '../shell/tabs'
 import { useCanWrite, useStorage } from '../storage/StorageProvider'
 import { useStorageUnits } from './useSamples'
 import { BoxGrid } from './BoxGrid'
+import { usePlasmids } from '../plasmids/PlasmidsPages'
+import { History, Lineage, SampleTools, UsedIn, useSampleEvents } from './SampleHistory'
+import { eventRow, newEvent, type SampleEvent } from '../domain/sampleEvents'
 import { showCode } from '../domain/codes'
 import { useExperiments, useProjects } from '../projects/ProjectsPages'
 
@@ -528,8 +531,10 @@ function SampleForm({
   onSave: (fields: Partial<Sample>, name: string) => Promise<void> | void
 }) {
   const projects = useProjects().live
+  const plasmids = usePlasmids()
   const [name, setName] = useState('')
   const [kind, setKind] = useState<SampleKind>('dna')
+  const [plasmidId, setPlasmidId] = useState('')
   const [ownRef, setOwnRef] = useState('')
   const [boxId, setBoxId] = useState(into?.box.id ?? boxes[0]?.id ?? '')
   const [position, setPosition] = useState(into?.position ?? '')
@@ -551,6 +556,7 @@ function SampleForm({
         box_id: box ? box.id : null,
         position: box && wanted ? wanted.toUpperCase() : null,
         project_id: projectId || null,
+        plasmid_id: plasmidId || null,
       },
       name,
     )
@@ -581,6 +587,21 @@ function SampleForm({
           <input id="s-ref" className="input" placeholder="PF-11" value={ownRef} onChange={(e) => setOwnRef(e.target.value)} />
         </div>
       </div>
+      {/* V2.15.0: a tube of a plasmid belongs to that plasmid, so the plasmid's
+          page can list every prep of it with what each one measured. */}
+      {(kind === 'plasmid' || kind === 'dna') && plasmids.length > 0 && (
+        <div className="field">
+          <label htmlFor="s-plasmid">Plasmid</label>
+          <select id="s-plasmid" className="input" value={plasmidId} onChange={(e) => setPlasmidId(e.target.value)}>
+            <option value="">Not a plasmid prep</option>
+            {plasmids.map((pl) => (
+              <option key={pl.id} value={pl.id}>
+                {pl.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       <div className="row-fields">
         <div className="field">
           <label htmlFor="s-box">Box</label>
@@ -645,6 +666,7 @@ export function SamplePage() {
   const projects = useProjects().live
   const experiments = useExperiments().live
   const sample = samples.find((s) => s.id === id)
+  const events = useSampleEvents()
 
   if (!sample)
     return (
@@ -659,11 +681,25 @@ export function SamplePage() {
     )
 
   const box = boxes.find((b) => b.id === sample.box_id)
-  const save = (patch: Partial<Sample>) => run(() => storage.save('samples', sampleRow({ ...sample, ...patch })))
+  /** A change that is also worth remembering: the record and the line in its history. */
+  const saveWith = (patch: Partial<Sample>, event: SampleEvent, extra?: { rows: ReturnType<typeof sampleRow>[]; events: ReturnType<typeof eventRow>[] }) =>
+    void run(async () => {
+      await storage.save('samples', sampleRow({ ...sample, ...patch }))
+      await storage.save('sample_events', eventRow(event))
+      for (const r of extra?.rows ?? []) await storage.save('samples', r)
+      for (const e of extra?.events ?? []) await storage.save('sample_events', e)
+    })
+  const moveAndLog = (patch: Partial<Sample>) =>
+    run(async () => {
+      const moved = { ...sample, ...patch }
+      await storage.save('samples', sampleRow(moved))
+      await storage.save('sample_events', eventRow(newEvent(sample, 'moved', `Moved to ${placeOf(moved, boxes, units)}`)))
+    })
   const retire = () => {
     if (!confirm(`Retire ${showSampleNumber(sample.number)} “${sample.name}”? Its number stays used for ever.`)) return
     void run(async () => {
       await storage.save('samples', sampleRow({ ...sample, deleted_at: new Date().toISOString() }))
+      await storage.save('sample_events', eventRow(newEvent(sample, 'retired', 'Retired')))
       navigate('/samples')
     })
   }
@@ -712,6 +748,37 @@ export function SamplePage() {
               <dd className="num">{sample.stored_on}</dd>
             </>
           )}
+          {sample.conc_ng_ul !== null && (
+            <>
+              <dt>Concentration</dt>
+              <dd className="num">
+                {sample.conc_ng_ul} ng/µL{' '}
+                <span className="muted small">
+                  {sample.a260_280 !== null ? `A260/280 ${sample.a260_280}` : ''}
+                  {sample.measured_on ? ` · ${sample.measured_on}` : ''}
+                </span>
+              </dd>
+            </>
+          )}
+          {sample.made_as && (
+            <>
+              <dt>Made as</dt>
+              <dd>
+                {sample.made_as}
+                {sample.from_step ? <span className="muted small"> · step {sample.from_step}</span> : null}
+              </dd>
+            </>
+          )}
+          <dt>Freeze–thaw</dt>
+          <dd className="num">{sample.thaw_count}</dd>
+          {sample.access_note && (
+            <>
+              <dt>Access</dt>
+              <dd>
+                <span className="tag warn">{sample.access_note}</span>
+              </dd>
+            </>
+          )}
           {project && (
             <>
               <dt>Project</dt>
@@ -742,17 +809,76 @@ export function SamplePage() {
             <BoxGrid box={box} samples={samples} chosen={sample.id} onPick={(cell) => cell.sample && navigate(`/samples/${cell.sample.id}`)} />
           </section>
         )}
+        <Lineage sample={sample} samples={samples} boxes={boxes} units={units} />
+        <History sample={sample} events={events} />
+        <UsedIn sample={sample} events={events} experiments={experiments} />
+        {canWrite && <SampleTools sample={sample} samples={samples} boxes={boxes} units={units} busy={busy} onDo={saveWith} />}
         {canWrite && (
           <section className="ov-region">
             <div className="ov-head">
               <h2 className="h3">Move it</h2>
             </div>
-            <MoveForm sample={sample} boxes={boxes} units={units} samples={samples} busy={busy} onSave={save} />
+            <MoveForm sample={sample} boxes={boxes} units={units} samples={samples} busy={busy} onSave={moveAndLog} />
           </section>
         )}
+        {canWrite && <MeasureForm sample={sample} busy={busy} onSave={saveWith} />}
         {sample.notes && <p className="pre">{sample.notes}</p>}
       </div>
     </>
+  )
+}
+
+/**
+ * What the tube measured (V2.15.0), and who may use it (V2.16.0). Both land
+ * on the sample; the concentration also shows on the plasmid's page, listed
+ * per tube, so you can see which prep was the good one.
+ */
+function MeasureForm({
+  sample,
+  busy,
+  onSave,
+}: {
+  sample: Sample
+  busy: boolean
+  onSave: (patch: Partial<Sample>, event: SampleEvent) => void
+}) {
+  const [conc, setConc] = useState(sample.conc_ng_ul === null ? '' : String(sample.conc_ng_ul))
+  const [ratio, setRatio] = useState(sample.a260_280 === null ? '' : String(sample.a260_280))
+  const [access, setAccess] = useState(sample.access_note ?? '')
+  const n = (v: string) => (v.trim() && Number.isFinite(Number(v)) ? Number(v) : null)
+  return (
+    <section className="ov-region">
+      <div className="ov-head">
+        <h2 className="h3">Measure it</h2>
+      </div>
+      <form
+        className="row-fields"
+        onSubmit={(e) => {
+          e.preventDefault()
+          const value = n(conc)
+          onSave(
+            { conc_ng_ul: value, a260_280: n(ratio), measured_on: value === null ? null : new Date().toISOString().slice(0, 10), access_note: access.trim() || null },
+            newEvent(sample, value === null ? 'note' : 'measured', value === null ? 'Concentration cleared' : `${value} ng/µL${n(ratio) === null ? '' : ` · A260/280 ${n(ratio)}`}`),
+          )
+        }}
+      >
+        <div className="field">
+          <label htmlFor="s-conc">Concentration (ng/µL)</label>
+          <input id="s-conc" className="input" inputMode="decimal" value={conc} onChange={(e) => setConc(e.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor="s-ratio">A260/280</label>
+          <input id="s-ratio" className="input" inputMode="decimal" value={ratio} onChange={(e) => setRatio(e.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor="s-access">Access note</label>
+          <input id="s-access" className="input" maxLength={200} placeholder="e.g. ask before using" value={access} onChange={(e) => setAccess(e.target.value)} />
+        </div>
+        <button className="btn" type="submit" disabled={busy}>
+          Save
+        </button>
+      </form>
+    </section>
   )
 }
 
