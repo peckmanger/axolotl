@@ -1,9 +1,8 @@
 import { useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { eventRow, planExperiment } from '../domain/calendar'
-import { experimentProtocols, experimentRow, withProtocols, type Experiment } from '../domain/projects'
+import { experimentProtocols, experimentRow, type Experiment } from '../domain/projects'
 import { groupTemplates, toVersion, type Template } from '../domain/protocols'
-import { isOpen } from '../domain/runs'
 import { experimentTimeline, type Layout, type Timeline } from '../domain/schedule'
 import { taskRow, toTask } from '../domain/tasks'
 import { useAction } from '../lib/useAction'
@@ -11,8 +10,6 @@ import { useWorkingHours } from '../lib/workingHoursStore'
 import type { WorkingHours } from '../domain/workingHours'
 import { TimelineView } from '../plan/Timeline'
 import { useEvents } from '../plan/usePlan'
-import { startRun } from '../runs/startRun'
-import { useRuns } from '../runs/useRuns'
 import { useRecords, useStorage } from '../storage/StorageProvider'
 import { useTodoRules } from '../domain/todoRules'
 import { niceDay } from '../plan/Timeline'
@@ -56,160 +53,6 @@ export function useExperimentPlan(x: Experiment): ExperimentPlanData {
   const templates = useTemplateList()
   const hours = useWorkingHours()
   return useMemo(() => planData(x, templates, hours), [x, templates, hours])
-}
-
-/** The protocols list: add, reorder, remove, run. */
-export function ExperimentProtocols({ x, canAuthor }: { x: Experiment; canAuthor: boolean }) {
-  const { storage } = useStorage()
-  const navigate = useNavigate()
-  const { busy, error, run } = useAction()
-  const templates = useTemplateList()
-  const runs = useRuns().filter((r) => r.run.experiment_ref === x.id)
-  const ids = experimentProtocols(x)
-  const [adding, setAdding] = useState('')
-
-  const setIds = (next: string[]) => run(() => storage.save('experiments', experimentRow({ ...x, ...withProtocols(x, next) })))
-  const move = (i: number, by: number) => {
-    const next = ids.slice()
-    const [it] = next.splice(i, 1)
-    next.splice(i + by, 0, it)
-    void setIds(next)
-  }
-  const choices = templates.filter((t) => !t.archived && !ids.includes(t.templateId))
-  const layout = x.settings.layout ?? 'sequence'
-  const hours = useWorkingHours()
-
-  return (
-    <section className="section" aria-labelledby="s-protocols">
-      <div className="row-between">
-        <h2 className="h2" id="s-protocols">
-          {ids.length > 1 ? 'Protocols' : 'Protocol'}
-        </h2>
-        {ids.length > 1 && canAuthor && (
-          <div className="seg seg-inline" role="radiogroup" aria-label="How the protocols are run">
-            {(['sequence', 'parallel'] as Layout[]).map((l) => (
-              <button
-                key={l}
-                type="button"
-                role="radio"
-                aria-checked={layout === l}
-                aria-pressed={layout === l}
-                disabled={busy}
-                onClick={() => void run(() => storage.save('experiments', experimentRow({ ...x, settings: { ...x.settings, layout: l } })))}
-              >
-                {l === 'sequence' ? 'One after another' : 'In parallel'}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-      {error && <p className="error" role="alert">{error}</p>}
-      {ids.length === 0 && <div className="row muted">No protocol chosen.</div>}
-      <ol className="proto-list">
-        {ids.map((id, i) => {
-          const t = templates.find((x) => x.templateId === id)
-          const mine = runs.filter((r) => t?.versions.some((v) => v.id === r.run.protocol_version_id))
-          return (
-            <li key={id} className="proto-item">
-              <div className="row">
-                {ids.length > 1 && <span className="num step-no">{layout === 'parallel' ? '∥' : i + 1}</span>}
-                <span className="grow">
-                  {t ? (
-                    <Link to={`/protocols/${t.templateId}`} className="strong">
-                      {t.latest.name}
-                    </Link>
-                  ) : (
-                    <span className="muted">A protocol that is no longer on this device</span>
-                  )}
-                </span>
-                {t?.archived && <span className="tag idle">Archived</span>}
-                {t && (t.runnable ? <span className="tag ok">v{t.runnable.version_no} ready</span> : <span className="tag warn">Not locked yet</span>)}
-                {canAuthor && ids.length > 1 && (
-                  <>
-                    <button className="iconbtn sm" aria-label={`Move ${t?.latest.name ?? 'protocol'} up`} disabled={busy || i === 0} onClick={() => move(i, -1)}>
-                      ↑
-                    </button>
-                    <button className="iconbtn sm" aria-label={`Move ${t?.latest.name ?? 'protocol'} down`} disabled={busy || i === ids.length - 1} onClick={() => move(i, 1)}>
-                      ↓
-                    </button>
-                  </>
-                )}
-                {canAuthor && (
-                  <button className="iconbtn sm" aria-label={`Remove ${t?.latest.name ?? 'protocol'}`} disabled={busy} onClick={() => void setIds(ids.filter((x) => x !== id))}>
-                    ×
-                  </button>
-                )}
-                {t?.runnable && (
-                  <button
-                    className="btn sm primary"
-                    disabled={busy}
-                    onClick={() =>
-                      void run(async () => {
-                        const r = await startRun(storage, t.runnable!, x, canAuthor)
-                        navigate(`/runs/${r.id}`)
-                      })
-                    }
-                  >
-                    Start run
-                  </button>
-                )}
-              </div>
-              {mine.map(({ run: r, state }) => (
-                <Link className="row link sub" key={r.id} to={`/runs/${r.id}`}>
-                  <span className="grow">
-                    Run {new Date(r.started_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · v{String(r.protocol_snapshot.version_no)}
-                  </span>
-                  <span className="muted num">{state.done.size} done</span>
-                  <span className={`tag ${isOpen(r) ? 'live' : r.status === 'finished' ? 'ok' : 'warn'}`}>{r.status}</span>
-                </Link>
-              ))}
-            </li>
-          )
-        })}
-      </ol>
-      {/* Runs from a protocol since taken off the list stay visible. */}
-      {runs
-        .filter((r) => !ids.some((id) => templates.find((t) => t.templateId === id)?.versions.some((v) => v.id === r.run.protocol_version_id)))
-        .map(({ run: r, state }) => (
-          <Link className="row link" key={r.id} to={`/runs/${r.id}`}>
-            <span className="grow">
-              Run {new Date(r.started_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · {String(r.protocol_snapshot.name ?? 'protocol')} v
-              {String(r.protocol_snapshot.version_no)}
-            </span>
-            <span className="muted num">{state.done.size} done</span>
-            <span className={`tag ${isOpen(r) ? 'live' : r.status === 'finished' ? 'ok' : 'warn'}`}>{r.status}</span>
-          </Link>
-        ))}
-      {canAuthor && choices.length > 0 && (
-        <form
-          className="todo-add"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (adding) void setIds([...ids, adding]).then(() => setAdding(''))
-          }}
-        >
-          <select className="input" aria-label="Add a protocol" value={adding} onChange={(e) => setAdding(e.target.value)}>
-            <option value="">{ids.length ? 'Add another protocol…' : 'Choose a protocol…'}</option>
-            {choices.map((t) => (
-              <option key={t.templateId} value={t.templateId}>
-                {t.latest.name}
-              </option>
-            ))}
-          </select>
-          <button className="btn" disabled={busy || !adding}>
-            Add
-          </button>
-        </form>
-      )}
-      {ids.length > 1 && (
-        <p className="hint">
-          {layout === 'sequence'
-            ? `Each protocol starts when the one above it ends (the next morning if that is after ${hours.end}, the end of your working day). Reorder with the arrows.`
-            : 'All protocols start together on the planned day.'}
-        </p>
-      )}
-    </section>
-  )
 }
 
 /**

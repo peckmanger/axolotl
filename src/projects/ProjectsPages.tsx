@@ -47,7 +47,11 @@ import { useNotes } from '../notes/NotesPages'
 import { newNote, noteRow, noteTitle } from '../domain/notes'
 import { ExperimentCalcs } from '../experiments/ExperimentCalcs'
 import { RunOutputsSheet, useUndecidedOutputs } from '../samples/RunOutputs'
-import { ExperimentProtocols, ExperimentTimeline } from '../experiments/ExperimentPlan'
+import { ExperimentTimeline } from '../experiments/ExperimentPlan'
+import { ExperimentBuilder } from '../experiments/ExperimentBuilder'
+import { EverythingUsed } from '../experiments/EverythingUsed'
+import { versionsOf } from '../domain/experimentBuild'
+import { experimentProtocols } from '../domain/projects'
 import { ExperimentCultures } from '../cultures/ExperimentCultures'
 import { SignatureSection } from '../experiments/Signature'
 import { OFFLOAD_AFTER_DAYS, OFFLOADED_MESSAGE } from '../storage/offload'
@@ -801,7 +805,7 @@ export function ExperimentPage() {
       />
       <div className="page">
         {error && <p className="error" role="alert">{error}</p>}
-        <ExperimentProtocols x={x} canAuthor={edit} />
+        <ExperimentBuilder x={x} templates={templates} canAuthor={edit} />
         <ExperimentTimeline x={x} canAuthor={edit} />
         <section className="section">
           <h2 className="h2">Details</h2>
@@ -893,6 +897,11 @@ export function ExperimentPage() {
         <SignatureSection x={x} canAuthor={canAuthor} openRuns={runs.filter((r) => isOpen(r.run)).length} />
         <Attachments experiment={x} />
         <ExperimentNotes experiment={x} />
+        <EverythingUsed
+          experimentId={x.id}
+          versions={versionsOf(templates, experimentProtocols(x)).map((v) => ({ name: v.name, modules: v.modules }))}
+          runs={runs.map(({ run: r, entries }) => ({ run: r, entries }))}
+        />
         <section className="section">
           <h2 className="h2">Take it with you</h2>
           <p className="hint">
