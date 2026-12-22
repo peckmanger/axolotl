@@ -92,7 +92,10 @@ describe('the experiment editor', () => {
     await user.click(within(build).getByRole('button', { name: /^Verdict/ }))
     await user.click(await within(build).findByRole('radio', { name: 'It did not work' }))
 
-    expect(await within(build).findByText('It did not work')).toBeInTheDocument()
+    // The verdict reaches the card's own title once it is saved. Matching the
+    // title specifically, rather than the text anywhere, keeps this from
+    // racing the radio button of the same name in the open card below it.
+    expect(await within(build).findByText('It did not work', { selector: '.xb-title .grow' })).toBeInTheDocument()
     const kinds = within(build).getAllByText(/^(Aim|Verdict)$/, { selector: '.xb-kind' }).map((e) => e.textContent)
     expect(kinds).toEqual(['Aim', 'Verdict'])
   })
