@@ -1,6 +1,6 @@
 import { armLetter, conditionsFor, reactionCount, textForArm, type ConditionSet } from '../domain/conditions'
 import { COMPUTER } from '../lib/platform'
-import { formatDuration, plateWells, wellCounts, type Module, type PlateModule } from '../domain/modules'
+import { formatDuration, plateWells, wellCounts, type DnaSaved, type Module, type PlateModule } from '../domain/modules'
 import { showCode, type Experiment, type Project } from '../domain/projects'
 import type { ProtocolVersion } from '../domain/protocols'
 import { replay, snapshotOf, stepsOf, type Entry, type Run } from '../domain/runs'
@@ -64,6 +64,24 @@ function plateTable(m: PlateModule): Block {
 /** One module as print blocks, for the bench sheet (V2.8.0). */
 export const blocksOfModule = (m: Module, conds?: ConditionSet | null): Block[] => moduleBlocks(m, undefined, conds)
 
+/**
+ * A DNA tool in the write-up. The numbers come from the snapshot the editor
+ * saved, so an export is of what was planned, not of what this device would
+ * work out today.
+ */
+function dnaBlocks(type: 'pcr' | 'digest' | 'gibson', saved: DnaSaved | undefined, note: string | undefined): Block[] {
+  const what = type === 'pcr' ? 'PCR' : type === 'digest' ? 'Restriction digest' : 'Gibson assembly'
+  if (!saved) return [{ kind: 'para', text: `${what} — not worked out.` }, ...(note ? [{ kind: 'para', text: note } as Block] : [])]
+  return [
+    { kind: 'para', text: saved.summary },
+    { kind: 'kv', rows: saved.rows },
+    ...(saved.table ? [{ kind: 'table', title: saved.table.title, columns: saved.table.columns, rows: saved.table.rows } as Block] : []),
+    ...(saved.controls?.length ? [{ kind: 'table', title: 'Controls', columns: ['Set up as well'], rows: saved.controls.map((c) => [c]) } as Block] : []),
+    ...(saved.warnings?.length ? saved.warnings.map((w): Block => ({ kind: 'note', text: w, tone: 'warning' })) : []),
+    ...(note ? [{ kind: 'para', text: note } as Block] : []),
+  ]
+}
+
 function moduleBlocks(m: Module, live?: { checks?: boolean[]; table?: string[][]; lot?: LotUse }, conds?: ConditionSet | null): Block[] {
   const head: Block[] = m.title ? [{ kind: 'heading', text: m.title, level: 3 }] : []
   // A step done per condition: one column per arm, read across to pipette.
@@ -125,6 +143,17 @@ function moduleBlocks(m: Module, live?: { checks?: boolean[]; table?: string[][]
       return [...head, ...gelBlocks(m.gel)]
     case 'day':
       return [{ kind: 'heading', text: m.label || `Day ${m.day}`, level: 1 }]
+    case 'sequence':
+      return [
+        ...head,
+        { kind: 'para', text: `${m.name || 'DNA sequence'} · ${m.circular ? 'circular' : 'linear'}${m.sequence ? ` · ${m.sequence.length} bp` : ''}${m.note ? ` — ${m.note}` : ''}` },
+      ]
+    case 'pcr':
+    case 'digest':
+    case 'gibson':
+      return [...head, ...dnaBlocks(m.type, m.saved, m.note)]
+    case 'instrument':
+      return [...head, { kind: 'para', text: `Instrument${m.settings ? ` · ${m.settings}` : ''}${m.note ? ` — ${m.note}` : ''}` }]
     case 'conditions':
       return [
         { kind: 'heading', text: m.title || 'Conditions', level: 3 },

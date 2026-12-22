@@ -40,6 +40,7 @@ export const FOLDER_DIRS: Record<Kind, string> = {
   sample_boxes: 'storage/boxes',
   samples: 'storage/samples',
   sample_events: 'storage/history',
+  instruments: 'instruments',
   plasmids: 'plasmids',
   primers: 'plasmids/primers',
   user_settings: 'settings',

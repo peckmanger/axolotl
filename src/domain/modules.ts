@@ -1,4 +1,7 @@
 import { newGel, type GelData } from './gels'
+import { DIGEST_DEFAULTS, GIBSON_DEFAULTS, PCR_CONTROLS, type PcrControl } from './dnaPlans'
+import type { GelRules } from './gelPlan'
+import type { InstrumentType } from './instrumentRecords'
 import { tokensToText } from './hashCommands'
 import { newConditionSet, type ConditionSet } from './conditions'
 import type { CalcOutput } from '../calc/types'
@@ -119,7 +122,118 @@ export interface IncubationModule extends Base { type: 'incubation'; incubator: 
 /** Imaging on a named microscope, with what to set on it. */
 export interface ImagingModule extends Base { type: 'imaging'; microscope: string; settings?: string; note?: string }
 /** How a gel or blot is to be loaded: lanes, what goes in them, and the ladder. */
-export interface GelModule extends Base { type: 'gel'; gel: GelData }
+export interface GelModule extends Base {
+  type: 'gel'
+  gel: GelData
+  /**
+   * The step or element whose products this gel analyses (V2.24.0). With one
+   * set, the lanes, the percentage and the ladder are worked out from it and
+   * the plan can be put back into the lanes with one button.
+   */
+  analyses?: string
+  /** Keep the lane plan in step with the source, rather than only when asked. */
+  followSource?: boolean
+  /** Settings' gel rules, overridden for this protocol only. */
+  rules?: Partial<GelRules>
+}
+
+/**
+ * What a DNA tool worked out, kept on the module the way a calculator keeps
+ * its result (V2.22.0). The editor writes it on every change, so the phone,
+ * the print-out and the eLN export can read the numbers without having to
+ * fetch the sequence and work them out again. Anything that can recompute
+ * (the editor, the run) does so and ignores this.
+ */
+export interface DnaSaved {
+  summary: string
+  rows: { label: string; value: string }[]
+  table?: { title?: string; columns: string[]; rows: string[][] }
+  /** The control reactions, in the words the step shows. */
+  controls?: string[]
+  warnings?: string[]
+  savedAt: string
+}
+
+/**
+ * A piece of DNA the protocol works on (V2.21.0): a plasmid from the
+ * repository, or a sequence written into the protocol itself. It is the
+ * anchor the PCR, digest and Gibson tools attach to.
+ */
+export interface SequenceModule extends Base {
+  type: 'sequence'
+  /** A plasmid in the repository. */
+  plasmidId?: string
+  /** Or a sequence of its own, pasted or uploaded. */
+  name: string
+  sequence?: string
+  circular: boolean
+  /** Which way the step shows it. */
+  view: 'map' | 'sequence'
+  note?: string
+}
+
+/** Amplifying part of a sequence (V2.22.0). */
+export interface PcrModule extends Base {
+  type: 'pcr'
+  /** The sequence element this amplifies, by module id. */
+  templateModule?: string
+  /** Primers from the repository, or typed in. */
+  forwardPrimerId?: string
+  reversePrimerId?: string
+  forward?: string
+  reverse?: string
+  polymeraseId: string
+  reactions: number
+  /** Controls, each of which becomes a reaction and a gel lane. */
+  controls: PcrControl[]
+  /** Carry the product on as a numbered fragment. */
+  keepProduct: boolean
+  note?: string
+  saved?: DnaSaved
+}
+
+/** Cutting a sequence with restriction enzymes (V2.22.0). */
+export interface DigestModule extends Base {
+  type: 'digest'
+  templateModule?: string
+  enzymes: string[]
+  dnaUg: number
+  dnaNgPerUl: number
+  reactionUl: number
+  /** Fragments to carry on with, by their from-to key. */
+  keep: string[]
+  /** Set up each enzyme alone and an uncut control beside the double digest. */
+  includeControls: boolean
+  note?: string
+  saved?: DnaSaved
+}
+
+/** Joining fragments by overlap (V2.22.0). */
+export interface GibsonModule extends Base {
+  type: 'gibson'
+  /** Which fragment is the backbone, and which go into it, by product key. */
+  vector?: string
+  inserts: string[]
+  /** How concentrated each piece is, ng/µL, by product key. */
+  concentrations: Record<string, number>
+  reactionUl: number
+  vectorPmol: number
+  insertRatio: number
+  includeControls: boolean
+  note?: string
+  saved?: DnaSaved
+}
+
+/** A machine from the instrument list, attached to a step or standing alone (V2.20.0). */
+export interface InstrumentModule extends Base {
+  type: 'instrument'
+  instrumentId?: string
+  /** What to set on it for this step. */
+  settings?: string
+  note?: string
+  /** Which kinds to offer when nothing is chosen yet. */
+  want?: InstrumentType[]
+}
 
 export type Module =
   | TextModule
@@ -136,6 +250,11 @@ export type Module =
   | ImagingModule
   | GelModule
   | ConditionsModule
+  | SequenceModule
+  | PcrModule
+  | DigestModule
+  | GibsonModule
+  | InstrumentModule
 
 export type ModuleType = Module['type']
 
@@ -179,6 +298,11 @@ export const MODULE_INFO: ModuleInfo[] = [
   { type: 'imaging', label: 'Imaging', hint: 'Which microscope, and its settings', colour: 'var(--k-imaging)' },
   { type: 'gel', label: 'Gel / blot loading', hint: 'Lanes, samples and a ladder', colour: 'var(--k-gel)' },
   { type: 'conditions', label: 'Conditions', hint: 'The arms: vehicle, 5 mM, 10 mM…', colour: 'var(--k-plate)' },
+  { type: 'sequence', label: 'DNA sequence', hint: 'A plasmid or sequence the DNA tools work on', colour: 'var(--k-seq)' },
+  { type: 'pcr', label: 'PCR', hint: 'Primers on a sequence: product, Tm and cycling', colour: 'var(--k-pcr)' },
+  { type: 'digest', label: 'Restriction digest', hint: 'Enzymes, cut sites, fragments and the reaction', colour: 'var(--k-digest)' },
+  { type: 'gibson', label: 'Gibson assembly', hint: 'Join the fragments you kept, in picomoles', colour: 'var(--k-gibson)' },
+  { type: 'instrument', label: 'Instrument', hint: 'Which machine, and what to set on it', colour: 'var(--k-instrument)' },
 ]
 
 /**
@@ -188,7 +312,8 @@ export const MODULE_INFO: ModuleInfo[] = [
  */
 export const PALETTE_GROUPS: { id: string; label: string; types: ModuleType[]; folded?: boolean }[] = [
   { id: 'write', label: 'Write', types: ['text', 'checklist', 'callout', 'day', 'conditions'] },
-  { id: 'bench', label: 'At the bench', types: ['timer', 'incubation', 'imaging', 'reagent', 'equipment'] },
+  { id: 'bench', label: 'At the bench', types: ['timer', 'incubation', 'imaging', 'reagent', 'equipment', 'instrument'] },
+  { id: 'dna', label: 'DNA', types: ['sequence', 'pcr', 'digest', 'gibson'], folded: true },
   { id: 'tools', label: 'Tools', types: ['table', 'plate', 'gel'], folded: true },
 ]
 
@@ -229,6 +354,25 @@ export function newModule(type: ModuleType, id: string = newId()): Module {
       return { id, type, gel: newGel('agarose') }
     case 'conditions':
       return { id, type, set: newConditionSet() }
+    case 'sequence':
+      return { id, type, name: '', circular: true, view: 'map' }
+    case 'pcr':
+      return { id, type, polymeraseId: 'q5', reactions: 1, controls: PCR_CONTROLS.filter((c) => c.byDefault).map((c) => c.id), keepProduct: true }
+    case 'digest':
+      return { id, type, enzymes: [], dnaUg: DIGEST_DEFAULTS.dnaUg, dnaNgPerUl: DIGEST_DEFAULTS.dnaNgPerUl, reactionUl: DIGEST_DEFAULTS.reactionUl, keep: [], includeControls: true }
+    case 'gibson':
+      return {
+        id,
+        type,
+        inserts: [],
+        concentrations: {},
+        reactionUl: GIBSON_DEFAULTS.reactionUl,
+        vectorPmol: GIBSON_DEFAULTS.vectorPmol,
+        insertRatio: GIBSON_DEFAULTS.insertRatio,
+        includeControls: true,
+      }
+    case 'instrument':
+      return { id, type }
   }
 }
 
@@ -367,6 +511,16 @@ export function moduleSummary(m: Module): string {
       return t || `Image${m.microscope ? ` on ${m.microscope}` : ''}`
     case 'gel':
       return t || `${m.gel.kind === 'western' ? 'Western blot' : 'Gel'} · ${m.gel.lanes.length} lanes`
+    case 'sequence':
+      return t || m.name || 'DNA sequence'
+    case 'pcr':
+      return t || 'PCR'
+    case 'digest':
+      return t || (m.enzymes.length ? `Digest · ${m.enzymes.join(' + ')}` : 'Restriction digest')
+    case 'gibson':
+      return t || `Gibson · ${m.inserts.length + (m.vector ? 1 : 0)} pieces`
+    case 'instrument':
+      return t || 'Instrument'
     case 'conditions':
       return t || `${m.set.arms.length} condition${m.set.arms.length === 1 ? '' : 's'}${m.set.replicates > 1 ? ` × ${m.set.replicates}` : ''} · ${m.set.arms.map((a) => a.name).join(', ')}`
   }

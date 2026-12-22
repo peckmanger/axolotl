@@ -26,6 +26,11 @@
   --k-incub: #e0469a;
   --k-imaging: #00897b;
   --k-gel: #5c6bc0;
+  --k-seq: #00838f;
+  --k-pcr: #6a3df0;
+  --k-digest: #b24a00;
+  --k-gibson: #0f766e;
+  --k-instrument: #4a4a4a;
   /* What kind of sample a tube holds, as a dot in a box (V2.13.3). */
   --s-dna: #2f6fed;
   --s-rna: #00a9cc;
@@ -95,9 +100,19 @@
   --k-incub: #f06bb2;
   --k-imaging: #2fc2ae;
   --k-gel: #8e9bff;
+  --k-seq: #2bb8c9;
+  --k-pcr: #9b7dff;
+  --k-digest: #ff8a3d;
+  --k-gibson: #35c4b4;
+  --k-instrument: #c2c2c2;
     --k-incub: #f06bb2;
     --k-imaging: #2fc2ae;
     --k-gel: #8e9bff;
+    --k-seq: #2bb8c9;
+    --k-pcr: #9b7dff;
+    --k-digest: #ff8a3d;
+    --k-gibson: #35c4b4;
+    --k-instrument: #c2c2c2;
     /* Sample kinds, lifted for black (V2.13.3). */
     --s-dna: #5b92ff;
     --s-rna: #35c6ea;
@@ -139,6 +154,16 @@
   --k-calc: #35c489;
   --k-equip: #c2a06a;
   --k-day: #ededed;
+  /* These five were missing here, so a gel or an incubation step kept its
+     light-mode mark when dark was chosen by hand rather than by the system. */
+  --k-incub: #f06bb2;
+  --k-imaging: #2fc2ae;
+  --k-gel: #8e9bff;
+  --k-seq: #2bb8c9;
+  --k-pcr: #9b7dff;
+  --k-digest: #ff8a3d;
+  --k-gibson: #35c4b4;
+  --k-instrument: #c2c2c2;
   /* Sample kinds, lifted for black (V2.13.3). */
   --s-dna: #5b92ff;
   --s-rna: #35c6ea;
@@ -2204,3 +2229,80 @@ kbd { font-family: var(--f-mono); font-size: 12px; border: 1.5px solid var(--ink
 }
 .xb-arms { list-style: none; display: flex; flex-direction: column; gap: 6px; }
 .xb-arms li { display: grid; grid-template-columns: minmax(0, 1fr) 140px; gap: 10px; align-items: center; }
+
+/* ------------------------------------------------- instruments and DNA tools (V2.20–V2.24) */
+
+/* Generic bits these screens needed and the stylesheet did not have yet. */
+.card { border: var(--rule); padding: 14px 16px; background: var(--paper); display: flex; flex-direction: column; gap: 10px; }
+.card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.card-head .h3 { margin: 0; }
+.grid-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+.grid-three { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.field.inline { gap: 4px; }
+.field.inline > span:first-child { font-size: 10.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--grey); }
+.tbl.rows td { background: var(--paper); }
+tr.dim td { color: var(--grey); }
+.pick-list, .control-list, .frag-list, .warn-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.warn-list li { border-left: 3px solid var(--danger); padding: 4px 0 4px 10px; font-size: 13px; }
+.control-list li { border-left: 3px solid var(--signal); padding: 4px 0 4px 10px; font-size: 13px; }
+.hint.warn { color: var(--danger); }
+
+/* Where a service date stands. */
+.tag.service-overdue { --k: var(--danger); }
+.tag.service-soon { --k: var(--signal); }
+.tag.service-ok { --k: var(--ok); }
+.tag.service-unknown { --k: var(--grey); }
+
+.instrument-card { border: var(--hair); padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; font-size: 13.5px; }
+.instrument-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+/* A DNA sequence in a step. */
+.seq-step { display: flex; flex-direction: column; gap: 8px; }
+.seq-step-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+
+/* What a PCR, digest or Gibson step worked out. */
+.dna-result { display: flex; flex-direction: column; gap: 10px; border-top: var(--hair); padding-top: 10px; }
+.dna-result .kv { border-top: 0; }
+
+/* Fragments as bars: the picture a gel would give. */
+.frag-bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.frag-bars li { display: grid; grid-template-columns: minmax(0, 1fr) 70px auto; align-items: center; gap: 8px; font-size: 12.5px; }
+.frag-bar { height: 10px; background: var(--k-digest); display: block; }
+
+/* The gel plan above a gel element. */
+.gel-plan { border-bottom: var(--hair); padding-bottom: 10px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 8px; }
+.gel-suggest { display: flex; flex-direction: column; gap: 6px; }
+.gel-suggest p { margin: 0; }
+.lane-plan { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.lane-plan li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 3px 0; border-bottom: var(--hair); }
+.lane-plan li.control { color: var(--grey); }
+
+/* A gel at the bench. */
+.run-gel { display: flex; flex-direction: column; gap: 12px; }
+.run-gel .seg { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.run-gel .seg button.on { background: var(--ink); color: var(--paper); }
+.run-lanes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.run-lanes li { border-bottom: var(--hair); padding: 6px 0; }
+.run-lanes li.done { color: var(--grey); }
+.run-lanes .num { min-width: 22px; display: inline-block; }
+
+/* The primer designer. */
+.pair-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.pair-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+
+/* Calculation rules in Settings: the maths, then the numbers. */
+.maths { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--soft); }
+.maths li { border-left: 3px solid var(--signal); padding-left: 10px; }
+.rule-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.calibrate { border-top: var(--hair); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+
+/* A chip with a remove cross, for the enzymes picked in a digest. */
+.chip-x { border: 0; background: none; color: inherit; cursor: pointer; font-size: 14px; line-height: 1; padding: 0 0 0 4px; }
+
+/*
+ * A tick with its reason, inside a field. `.field label` shouts in capitals,
+ * which is right for "REACTIONS" and wrong for a sentence, so the tick row
+ * keeps sentence case and the reason sits under it, lined up with the words.
+ */
+.field label.check { font-size: 14px; font-weight: 600; letter-spacing: 0; text-transform: none; color: inherit; flex-wrap: wrap; }
+.check .hint { flex-basis: 100%; margin: 2px 0 0 30px; text-transform: none; letter-spacing: 0; font-weight: 500; }

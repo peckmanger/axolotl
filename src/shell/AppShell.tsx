@@ -40,6 +40,7 @@ export const NAV: { to: string; label: string; short: string; icon: IconName; ph
   { to: '/samples', label: 'Samples', short: 'Samp', icon: 'samples' },
   { to: '/plasmids', label: 'Plasmids', short: 'DNA', icon: 'plasmids' },
   { to: '/primers', label: 'Primers', short: 'Prim', icon: 'primers' },
+  { to: '/instruments', label: 'Instruments', short: 'Instr', icon: 'instruments' },
   { to: '/calendar', label: 'Calendar', short: 'Cal', icon: 'plan', phone: true },
   { to: '/todos', label: 'To-dos', short: 'To-do', icon: 'todos', phone: true },
   { to: '/calc', label: 'Calculators', short: 'Calc', icon: 'calc' },

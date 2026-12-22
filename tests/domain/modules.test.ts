@@ -1,8 +1,29 @@
 import { cloneModule, insertAt, MODULE_INFO, moduleSummary, moveItem, newModule, nextDayMarker, plateWells, readModules, setPlateFormat, wellRange, type PlateModule } from '../../src/domain/modules'
 
 describe('module set', () => {
-  it('has the ten v1 modules, each with a working default', () => {
-    expect(MODULE_INFO.map((m) => m.type)).toEqual(['text', 'checklist', 'timer', 'table', 'plate', 'reagent', 'calculator', 'equipment', 'day', 'callout', 'incubation', 'imaging', 'gel', 'conditions'])
+  it('has every element, each with a working default', () => {
+    expect(MODULE_INFO.map((m) => m.type)).toEqual([
+      'text',
+      'checklist',
+      'timer',
+      'table',
+      'plate',
+      'reagent',
+      'calculator',
+      'equipment',
+      'day',
+      'callout',
+      'incubation',
+      'imaging',
+      'gel',
+      'conditions',
+      // The DNA tools and the instruments (V2.20.0–V2.22.0).
+      'sequence',
+      'pcr',
+      'digest',
+      'gibson',
+      'instrument',
+    ])
     for (const { type } of MODULE_INFO) {
       const m = newModule(type)
       expect(m.type).toBe(type)

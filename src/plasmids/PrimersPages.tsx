@@ -51,6 +51,7 @@ export function PrimersPage() {
   const plasmids = usePlasmids()
   const { busy, error, run } = useAction()
   const navigate = useNavigate()
+  const openTab = useOpenTab()
   const [find, setFind] = useState('')
   const [purpose, setPurpose] = useState<PrimerPurpose | 'all'>('all')
   const [said, setSaid] = useState<string | null>(null)
@@ -97,6 +98,9 @@ export function PrimersPage() {
         actions={
           canWrite && (
             <>
+              <button className="btn" onClick={() => openTab('/primers/design', 'Primer designer')}>
+                Design a pair
+              </button>
               <label className="btn" style={{ cursor: 'pointer' }}>
                 Import from a file
                 <input

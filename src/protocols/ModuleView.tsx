@@ -6,6 +6,9 @@ import { CalcResultView } from '../calc/CalcModule'
 import { TokenText } from './HashInput'
 import { GelView } from '../gels/GelEditor'
 import { ConditionsView, PerConditionView, useConditionsFor } from './Conditions'
+import { SequencePreview } from '../dna/SequenceStep'
+import { DigestView, GibsonView, PcrView } from '../dna/DnaSteps'
+import { InstrumentView } from '../instruments/InstrumentStep'
 
 /** Small coloured square marking a module type. */
 export function TypeMark({ type }: { type: Module['type'] }) {
@@ -137,6 +140,16 @@ function ModuleBody({ m }: { m: Module }) {
       )
     case 'gel':
       return <GelView gel={m.gel} title={m.title ? ' ' : undefined} />
+    case 'sequence':
+      return <SequencePreview m={m} />
+    case 'pcr':
+      return <PcrView m={m} />
+    case 'digest':
+      return <DigestView m={m} />
+    case 'gibson':
+      return <GibsonView m={m} />
+    case 'instrument':
+      return <InstrumentView m={m} />
     case 'conditions':
       return <ConditionsView set={m.set} />
   }
