@@ -1,6 +1,6 @@
 import { armLetter, conditionsFor, reactionCount, textForArm, type ConditionSet } from '../domain/conditions'
 import { COMPUTER } from '../lib/platform'
-import { formatDuration, plateWells, wellCounts, type DnaSaved, type Module, type PlateModule } from '../domain/modules'
+import { dnaEntries, formatDuration, plateWells, wellCounts, type DnaSaved, type Module, type PlateModule } from '../domain/modules'
 import { showCode, type Experiment, type Project } from '../domain/projects'
 import type { ProtocolVersion } from '../domain/protocols'
 import { replay, snapshotOf, stepsOf, type Entry, type Run } from '../domain/runs'
@@ -143,6 +143,10 @@ function moduleBlocks(m: Module, live?: { checks?: boolean[]; table?: string[][]
       return [...head, ...gelBlocks(m.gel)]
     case 'day':
       return [{ kind: 'heading', text: m.label || `Day ${m.day}`, level: 1 }]
+    // The section itself prints as the list at the top of the sheet, so the
+    // element adds nothing of its own here (V2.25.0).
+    case 'dna_used':
+      return []
     case 'sequence':
       return [
         ...head,
@@ -167,10 +171,33 @@ function moduleBlocks(m: Module, live?: { checks?: boolean[]; table?: string[][]
   }
 }
 
+/**
+ * "Plasmids/DNA used in this protocol" at the top of a print-out (V2.25.0):
+ * the same pre-summary the app shows, so a sheet taken to the bench says what
+ * the protocol works on before the first step.
+ */
+function dnaUsedBlocks(modules: Module[]): Block[] {
+  const entries = dnaEntries(modules)
+  if (!entries.length) return []
+  return [
+    { kind: 'heading', text: 'Plasmids/DNA used in this protocol', level: 2 },
+    {
+      kind: 'table',
+      columns: ['Name', 'Length', 'Form', 'Note'],
+      rows: entries.map((e) => [
+        e.name || 'Unnamed',
+        e.sequence ? `${e.sequence.length} bp` : '—',
+        e.circular ? 'circular' : 'linear',
+        e.note ?? '',
+      ]),
+    },
+  ]
+}
+
 /** The protocol as written: what you would hand someone to follow. */
 export function protocolDoc(v: ProtocolVersion): ExportDoc {
   const steps = stepsOf(v)
-  const blocks: Block[] = []
+  const blocks: Block[] = [...dnaUsedBlocks(v.modules)]
   let day: string | null = null
   for (const s of steps) {
     if (s.day !== day) {
@@ -197,10 +224,11 @@ export function runDoc(run: Run, entries: Entry[], opts: { experiment?: string |
   const v = snapshotOf(run)
   const state = replay(entries)
   const steps = stepsOf(v)
+  const dnaUsed = dnaUsedBlocks(v.modules)
   const notesFor = (key: string) => state.notes.filter((n) => n.step_id === key)
   const deviations = state.notes.filter((n) => n.kind === 'deviation')
 
-  const blocks: Block[] = []
+  const blocks: Block[] = [...dnaUsed]
   if (deviations.length) {
     blocks.push({ kind: 'heading', text: `Deviations (${deviations.length})`, level: 1 })
     for (const d of deviations) {

@@ -50,7 +50,7 @@ import { RunOutputsSheet, useUndecidedOutputs } from '../samples/RunOutputs'
 import { ExperimentTimeline } from '../experiments/ExperimentPlan'
 import { ExperimentBuilder } from '../experiments/ExperimentBuilder'
 import { EverythingUsed } from '../experiments/EverythingUsed'
-import { versionsOf } from '../domain/experimentBuild'
+import { blocksOf, versionsOf } from '../domain/experimentBuild'
 import { experimentProtocols } from '../domain/projects'
 import { ExperimentCultures } from '../cultures/ExperimentCultures'
 import { SignatureSection } from '../experiments/Signature'
@@ -899,7 +899,7 @@ export function ExperimentPage() {
         <ExperimentNotes experiment={x} />
         <EverythingUsed
           experimentId={x.id}
-          versions={versionsOf(templates, experimentProtocols(x)).map((v) => ({ name: v.name, modules: v.modules }))}
+          versions={versionsOf(templates, experimentProtocols(x), blocksOf(x)).map((v) => ({ name: v.name, modules: v.modules }))}
           runs={runs.map(({ run: r, entries }) => ({ run: r, entries }))}
         />
         <section className="section">

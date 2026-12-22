@@ -5,6 +5,7 @@ import {
   BLOCK_INFO,
   blockInfo,
   blockSummary,
+  blockVersion,
   blocksOf,
   insertBlock,
   moveBlock,
@@ -16,17 +17,18 @@ import {
   type Verdict,
   type XBlock,
 } from '../domain/experimentBuild'
-import { groupSteps } from '../domain/modules'
+import { stepGroups } from '../domain/modules'
 import { armDescription } from '../domain/conditions'
 import { experimentRow, type Experiment } from '../domain/projects'
 import { isOpen } from '../domain/runs'
 import { formatMinutes, stepCost } from '../domain/schedule'
-import type { Template } from '../domain/protocols'
+import type { ProtocolVersion, Template } from '../domain/protocols'
 import { useAction } from '../lib/useAction'
 import { startRun } from '../runs/startRun'
 import { useRuns } from '../runs/useRuns'
 import { useStorage } from '../storage/StorageProvider'
 import { ProtocolPicker } from './ProtocolPicker'
+import { ProtocolReader } from '../protocols/ProtocolPages'
 
 // The experiment editor (V2.18.0) and the results elements that live in it
 // (V2.19.0). It is the protocol builder's shape — a palette on the left, the
@@ -141,9 +143,9 @@ export function ExperimentBuilder({ x, templates, canAuthor }: { x: Experiment; 
   // (V2.19.0) instead of once for the whole experiment.
   const arms = useMemo(() => {
     const out: string[] = []
-    for (const id of blocks.filter((b) => b.type === 'protocol' && b.templateId).map((b) => b.templateId!)) {
-      const t = templates.find((x) => x.templateId === id)
-      const v = t?.runnable ?? t?.latest
+    for (const b of blocks.filter((b) => b.type === 'protocol' && b.templateId)) {
+      const t = templates.find((x) => x.templateId === b.templateId)
+      const v = t ? blockVersion(b, t.versions, t.runnable, t.latest) : undefined
       for (const m of v?.modules ?? []) if (m.type === 'conditions') for (const a of m.set.arms) out.push(a.name || armDescription(m.set, a))
     }
     return out.filter((a, i) => out.indexOf(a) === i)
@@ -278,9 +280,10 @@ export function ExperimentBuilder({ x, templates, canAuthor }: { x: Experiment; 
                       canAuthor={canAuthor}
                       busy={busy}
                       onChange={() => setPicking({ replace: b.id })}
-                      onStart={(t) =>
+                      onVersion={(versionId) => edit(b.id, { versionId })}
+                      onStart={(_t, version) =>
                         void run(async () => {
-                          const r = await startRun(storage, t.runnable!, x, canAuthor)
+                          const r = await startRun(storage, version, x, canAuthor)
                           navigate(`/runs/${r.id}`)
                         })
                       }
@@ -369,6 +372,7 @@ function ProtocolCard({
   canAuthor,
   busy,
   onChange,
+  onVersion,
   onStart,
 }: {
   block: XBlock
@@ -377,8 +381,10 @@ function ProtocolCard({
   canAuthor: boolean
   busy: boolean
   onChange: () => void
-  onStart: (t: Template) => void
+  onVersion: (id: string | undefined) => void
+  onStart: (t: Template, v: ProtocolVersion) => void
 }) {
+  const [showSteps, setShowSteps] = useState(false)
   const t = templates.find((x) => x.templateId === block.templateId)
   if (!t)
     return (
@@ -392,8 +398,11 @@ function ProtocolCard({
         )}
       </div>
     )
-  const v = t.runnable ?? t.latest
-  const steps = groupSteps(v.modules).length
+  // Which version this experiment runs: the one it was planned around, not
+  // whatever is newest (V2.25.0).
+  const v = blockVersion(block, t.versions, t.runnable, t.latest)
+  const lockedVersions = t.versions.filter((ver) => ver.locked)
+  const steps = stepGroups(v.modules).length
   const cost = stepCost(v.modules)
   const minutes = Math.round(cost.active + cost.timer + cost.wait)
   const mine = runs.filter((r) => t.versions.some((ver) => ver.id === r.run.protocol_version_id))
@@ -401,10 +410,34 @@ function ProtocolCard({
     <div className="xb-body">
       <div className="row">
         <span className="grow muted small">
-          v{v.version_no} · {steps} step{steps === 1 ? '' : 's'}
+          {steps} step{steps === 1 ? '' : 's'}
           {minutes ? ` · ${formatMinutes(minutes)}` : ''}
           {t.archived ? ' · archived' : ''}
         </span>
+        {lockedVersions.length > 1 && canAuthor ? (
+          <label className="field inline sm">
+            <span className="muted small">Version</span>
+            <select
+              className="input sm"
+              aria-label={`Which version of ${t.latest.name} to run`}
+              value={v.id}
+              onChange={(e) => onVersion(e.target.value === (t.runnable?.id ?? '') ? undefined : e.target.value)}
+              disabled={busy}
+            >
+              {lockedVersions.map((ver) => (
+                <option key={ver.id} value={ver.id}>
+                  v{ver.version_no}
+                  {ver.id === t.runnable?.id ? ' · newest' : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <span className="muted small">v{v.version_no}</span>
+        )}
+        <button className="linkbtn" onClick={() => setShowSteps((o) => !o)} aria-expanded={showSteps}>
+          {showSteps ? 'Hide the steps' : 'Show the steps'}
+        </button>
         <Link className="linkbtn" to={`/protocols/${t.templateId}`}>
           Open
         </Link>
@@ -413,14 +446,21 @@ function ProtocolCard({
             Change
           </button>
         )}
-        {t.runnable ? (
-          <button className="btn sm primary" disabled={busy} onClick={() => onStart(t)}>
+        {v.locked ? (
+          <button className="btn sm primary" disabled={busy} onClick={() => onStart(t, v)}>
             Start run
           </button>
         ) : (
           <span className="tag warn">Not locked yet</span>
         )}
       </div>
+      {/* The protocol as it will be run, inside the experiment: the volumes,
+          the cycling and the lane plan, not only a step count (V2.25.0). */}
+      {showSteps && (
+        <div className="xb-steps">
+          <ProtocolReader v={v} ctx="plan" timeline={false} />
+        </div>
+      )}
       {mine.map(({ run: r, state }) => (
         <Link className="row link sub" key={r.id} to={`/runs/${r.id}`}>
           <span className="grow">

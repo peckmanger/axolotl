@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent } from 'react'
-import { CALC_KINDS, cloneModule, groupSteps, insertAt, joinStepAbove, keyForDrop, MODULE_INFO, moduleInfo, PALETTE_GROUPS, type CalcKind, moduleSummary, newModule, nextDayMarker, normaliseSteps, splitStepAt, type Module, type ModuleType } from '../domain/modules'
+import { CALC_KINDS, cloneModule, dnaSectionOf, ensureDnaUsed, groupSteps, hoistDnaHead, insertAt, isDnaHead, joinStepAbove, keyForDrop, MODULE_INFO, moduleInfo, PALETTE_GROUPS, type CalcKind, moduleSummary, newModule, nextDayMarker, normaliseSteps, splitStepAt, type Module, type ModuleType } from '../domain/modules'
 import { normaliseFolder, parseTags, versionRow, type ProtocolVersion } from '../domain/protocols'
 import { errorText } from '../lib/useAction'
 import { useStorage } from '../storage/StorageProvider'
@@ -9,6 +9,7 @@ import { TypeMark } from './ModuleView'
 import { HashScopeProvider } from './HashInput'
 import { useDnaProducts } from '../dna/useDna'
 import { ProtocolModules } from './Conditions'
+import { DnaUsedEditor } from './DnaUsed'
 import { reflow } from '../calc/chain'
 import { chainSettings } from '../domain/chainRules'
 import { ProtocolTimeline, type TimelineEdit } from '../plan/Timeline'
@@ -115,7 +116,11 @@ export function Builder({ version, folders, onlyVersion, onDiscarded }: { versio
   // Chained calculators and condition counts follow whatever changed upstream.
   const setModules = (modules: Module[]) => {
     const rules = chainSettings()
-    update({ ...latest.current, modules: keepProtocolStart(normaliseSteps(reflow(modules, { reflow: rules.reflow, countFromConditions: rules.countFromConditions }))) })
+    // The DNA section and its entries are kept at the head of the list, so the
+    // steps below are only ever the steps (V2.25.0), and the section appears
+    // by itself as soon as the protocol works on DNA at all.
+    const ordered = hoistDnaHead(ensureDnaUsed(modules))
+    update({ ...latest.current, modules: keepProtocolStart(normaliseSteps(reflow(ordered, { reflow: rules.reflow, countFromConditions: rules.countFromConditions }))) })
   }
   const mods = () => latest.current.modules
 
@@ -153,7 +158,14 @@ export function Builder({ version, folders, onlyVersion, onDiscarded }: { versio
       (target, a) => takeAnswer.current(target, a),
     )
   }, [version.id])
-  const remove = (id: string) => setModules(mods().filter((x) => x.id !== id))
+  const remove = (id: string) =>
+    setModules(
+      mods()
+        .filter((x) => x.id !== id)
+        // A step that pointed at a DNA entry that has gone keeps its own
+        // settings but loses the sequence, rather than pointing at nothing.
+        .map((x) => ((x.type === 'pcr' || x.type === 'digest') && x.templateModule === id ? { ...x, templateModule: undefined } : x)),
+    )
   const duplicate = (i: number) => {
     const c = cloneModule(mods()[i])
     delete c.dayStart
@@ -172,11 +184,12 @@ export function Builder({ version, folders, onlyVersion, onDiscarded }: { versio
     else delete moved.step
     setModules(insertAt(rest, at, moved))
   }
-  /** Swaps a whole step with its neighbour. */
-  const moveStep = (gi: number, dir: -1 | 1) => {
+  /** Swaps a whole step with its neighbour. The DNA section at the top never moves. */
+  const moveStep = (key: string, dir: -1 | 1) => {
     const groups = groupSteps(mods())
+    const gi = groups.findIndex((g) => g.key === key)
     const j = gi + dir
-    if (j < 0 || j >= groups.length) return
+    if (gi < 0 || j < 0 || j >= groups.length || isDnaHead(groups[j].modules[0])) return
     ;[groups[gi], groups[j]] = [groups[j], groups[gi]]
     setModules(groups.flatMap((g) => g.modules))
   }
@@ -411,12 +424,22 @@ export function Builder({ version, folders, onlyVersion, onDiscarded }: { versio
           </span>
         </div>
         {error && <p className="error" role="alert">{error}</p>}
+        {dnaSectionOf(draft.modules) && (
+          <DnaUsedEditor
+            m={dnaSectionOf(draft.modules)!}
+            modules={draft.modules}
+            onAdd={(entry) => setModules([...mods(), entry])}
+            onChangeEntry={change}
+            onRemoveEntry={remove}
+          />
+        )}
         <ProtocolTimeline modules={draft.modules} name={draft.name} edit={timelineEdit} />
 
         <HashScopeProvider value={hashTexts}>
         <div className="mlist" role="list" aria-label="Protocol steps" onDragOver={(e) => drag.current && e.preventDefault()} onDrop={(e) => drop(e, dropAt)}>
           {(() => {
-            const groups = groupSteps(draft.modules)
+            // The DNA section and its entries are shown above, not as steps.
+            const groups = groupSteps(draft.modules).filter((g) => !isDnaHead(g.modules[0]))
             let stepNo = 0
             return groups.map((g, gi) => {
               const isDay = g.modules[0].type === 'day'
@@ -440,10 +463,10 @@ export function Builder({ version, folders, onlyVersion, onDiscarded }: { versio
                         )}
                         {multi && (
                           <>
-                            <button type="button" className="iconbtn" aria-label={`Move step ${no} up`} disabled={gi === 0} onClick={() => moveStep(gi, -1)}>
+                            <button type="button" className="iconbtn" aria-label={`Move step ${no} up`} disabled={gi === 0} onClick={() => moveStep(g.key, -1)}>
                               ↑
                             </button>
-                            <button type="button" className="iconbtn" aria-label={`Move step ${no} down`} disabled={gi === groups.length - 1} onClick={() => moveStep(gi, 1)}>
+                            <button type="button" className="iconbtn" aria-label={`Move step ${no} down`} disabled={gi === groups.length - 1} onClick={() => moveStep(g.key, 1)}>
                               ↓
                             </button>
                           </>
@@ -455,8 +478,8 @@ export function Builder({ version, folders, onlyVersion, onDiscarded }: { versio
                     const i = g.start + k
                     const info = moduleInfo(m.type)
                     const isOpen = open.has(m.id)
-                    const up = () => (multi ? move(i, i - 1, g.key) : moveStep(gi, -1))
-                    const down = () => (multi ? move(i, i + 2, g.key) : moveStep(gi, 1))
+                    const up = () => (multi ? move(i, i - 1, g.key) : moveStep(g.key, -1))
+                    const down = () => (multi ? move(i, i + 2, g.key) : moveStep(g.key, 1))
                     const upOff = multi ? k === 0 : gi === 0
                     const downOff = multi ? k === g.modules.length - 1 : gi === groups.length - 1
                     return (
@@ -509,7 +532,7 @@ export function Builder({ version, folders, onlyVersion, onDiscarded }: { versio
                         </div>
                         {isOpen && (
                           <div className="mcard-body">
-                            <ModuleEditor m={m} onChange={change} modules={draft.modules} onChangeOther={change} />
+                            <ModuleEditor m={m} onChange={change} modules={draft.modules} onChangeOther={change} onAddModule={(mod) => setModules([...mods(), mod])} />
                           </div>
                         )}
                       </div>

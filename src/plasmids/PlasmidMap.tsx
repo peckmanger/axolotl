@@ -50,6 +50,12 @@ export interface MapProps {
   onCentre?: (base: number) => void
   /** Draw the other strand under the bases once they appear (default on). */
   complement?: boolean
+  /**
+   * A still map: the whole plasmid, annotated, with no zooming, turning or
+   * tools under it. This is what a protocol shows (V2.25.0) — the full,
+   * interactive map lives in the plasmid editor.
+   */
+  still?: boolean
 }
 
 interface View {
@@ -96,7 +102,7 @@ class MapGuard extends Component<{ children: ReactNode }, { failed: boolean; rou
   }
 }
 
-function MapDrawing({ plasmid, features, cuts = [], primers = [], selected, onSelect, onCentre, complement = true }: MapProps) {
+function MapDrawing({ plasmid, features, cuts = [], primers = [], selected, onSelect, onCentre, complement = true, still = false }: MapProps) {
   const length = plasmidLength(plasmid)
   const label = plasmid.name || 'Plasmid'
   const circular = plasmid.circular
@@ -121,7 +127,7 @@ function MapDrawing({ plasmid, features, cuts = [], primers = [], selected, onSe
   // passive listener may not stop the page scrolling under the map.
   useEffect(() => {
     const el = svg.current
-    if (!el || !length) return
+    if (!el || !length || still) return
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
       const box = el.getBoundingClientRect()
@@ -145,7 +151,7 @@ function MapDrawing({ plasmid, features, cuts = [], primers = [], selected, onSe
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
-  }, [length, maxZoom, circular, usable])
+  }, [length, maxZoom, circular, usable, still])
 
   useEffect(() => {
     if (onCentre) onCentre(Math.round(centre))
@@ -257,7 +263,7 @@ function MapDrawing({ plasmid, features, cuts = [], primers = [], selected, onSe
     viewFrom: from,
     viewTo: to,
     onPointerDown: (e: React.PointerEvent) => {
-      if (e.button !== 0) return
+      if (e.button !== 0 || still) return
       // No text selection, no native image drag: the gesture belongs to the map.
       e.preventDefault()
       dragged.current = false
@@ -266,7 +272,7 @@ function MapDrawing({ plasmid, features, cuts = [], primers = [], selected, onSe
   }
 
   return (
-    <div className="pmap-box">
+    <div className={`pmap-box${still ? ' still' : ''}`}>
       <svg
         ref={svg}
         className={`pmap${zoom > 1 ? ' zoomed' : ''}`}
@@ -276,7 +282,7 @@ function MapDrawing({ plasmid, features, cuts = [], primers = [], selected, onSe
       >
         {circular ? <Circular {...common} /> : <Linear {...common} />}
       </svg>
-      {zoom > 1 && shownFraction < 1 && (
+      {!still && zoom > 1 && shownFraction < 1 && (
         <MapScrollbar
           fraction={shownFraction}
           start={clamp((from - 1) / length, 0, 1 - shownFraction)}
@@ -284,6 +290,7 @@ function MapDrawing({ plasmid, features, cuts = [], primers = [], selected, onSe
           label={`Position along ${label}`}
         />
       )}
+      {!still && (
       <div className="pmap-tools">
         <button className="iconbtn" aria-label="Zoom out" title="Zoom out" onClick={() => step(1 / 1.6)} disabled={zoom <= 1}>
           −
@@ -301,6 +308,7 @@ function MapDrawing({ plasmid, features, cuts = [], primers = [], selected, onSe
           {circular && zoom > 1 ? 'drag to turn it' : zoom > 1 ? 'drag to move along' : 'scroll or pinch to zoom in'}
         </span>
       </div>
+      )}
     </div>
   )
 }

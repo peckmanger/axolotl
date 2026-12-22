@@ -1,7 +1,7 @@
 import { showCode } from '../domain/codes'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { formatDuration, moduleSummary, type CalculatorModule, type Module, type ChecklistModule, type GelModule, type IncubationModule, type TableModule, type TimerModule } from '../domain/modules'
+import { dnaSectionOf, formatDuration, moduleSummary, type CalculatorModule, type Module, type ChecklistModule, type GelModule, type IncubationModule, type TableModule, type TimerModule } from '../domain/modules'
 import { pauseAfter, type Pause } from '../domain/runFlow'
 import { outputsOfRun } from '../domain/runOutputs'
 import { TokenText } from '../protocols/HashInput'
@@ -92,6 +92,7 @@ function RunScreen({ run, state, entries }: { run: Run; state: RunState; entries
   const [noteText, setNoteText] = useState('')
   const v = useMemo(() => snapshotOf(run), [run])
   const steps = useMemo(() => stepsOf(v), [v])
+  const dnaSection = dnaSectionOf(v.modules)
   const experiments = useRecords('experiments').map((r) => toExperiment(r.data))
   const experiment = experiments.find((e) => e.id === run.experiment_ref)
   // Several protocols in one experiment: which one this is, and what comes next.
@@ -234,6 +235,17 @@ function RunScreen({ run, state, entries }: { run: Run; state: RunState; entries
             {done && <span className="tag ok">Done</span>}
           </div>
           <ProtocolModules.Provider value={v.modules}>
+            {/* What the protocol works on, folded away on the first step: at
+                the bench the step comes first, but the DNA is one tap away
+                when you are standing at the freezer (V2.25.0). */}
+            {i === 0 && dnaSection && (
+              <details className="run-dna">
+                <summary>Plasmids/DNA used in this protocol</summary>
+                <section className="run-module">
+                  <ModuleView m={dnaSection} ctx="run" />
+                </section>
+              </details>
+            )}
             {step.modules.map((m) => (
               <section key={m.id} className="run-module">
                 <RunModule run={run} state={state} step={m} stepKey={step.key} open={open} log={log} />
@@ -393,9 +405,9 @@ function RunModule({ run, state, step, stepKey, open, log }: { run: Run; state: 
     case 'timer':
       return <RunTimer m={step} run={run} state={state} open={open} log={log} />
     case 'table':
-      return step.editableAtRun ? <RunTable m={step} state={state} open={open} log={log} /> : <ModuleView m={step} />
+      return step.editableAtRun ? <RunTable m={step} state={state} open={open} log={log} /> : <ModuleView m={step} ctx="run" />
     case 'calculator':
-      return step.perCondition && step.armResults ? <ModuleView m={step} /> : <RunCalculator m={step} run={run} state={state} open={open} log={log} />
+      return step.perCondition && step.armResults ? <ModuleView m={step} ctx="run" /> : <RunCalculator m={step} run={run} state={state} open={open} log={log} />
     case 'reagent':
       return <RunReagent m={step} run={run} state={state} open={open} stepKey={stepKey} />
     case 'incubation':
@@ -403,7 +415,7 @@ function RunModule({ run, state, step, stepKey, open, log }: { run: Run; state: 
     case 'gel':
       return <RunGelStep m={step} state={state} open={open} log={log} />
     default:
-      return <ModuleView m={step} />
+      return <ModuleView m={step} ctx="run" />
   }
 }
 
@@ -592,7 +604,7 @@ function RunTable({ m, state, open, log }: { m: TableModule; state: RunState; op
 function RunIncubation({ m, run, state, open, log }: { m: IncubationModule; run: Run; state: RunState; open: boolean; log: Log }) {
   return (
     <div className="stack-s">
-      <ModuleView m={m} />
+      <ModuleView m={m} ctx="run" />
       {m.timer && <RunTimer m={{ id: m.id, type: 'timer', label: m.incubator ? `Incubate · ${m.incubator}` : 'Incubate', seconds: m.seconds, note: m.temperature }} run={run} state={state} open={open} log={log} />}
     </div>
   )

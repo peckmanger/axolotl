@@ -17,7 +17,9 @@ describe('module set', () => {
       'imaging',
       'gel',
       'conditions',
-      // The DNA tools and the instruments (V2.20.0–V2.22.0).
+      // The DNA tools and the instruments (V2.20.0–V2.22.0), and the section
+      // that gathers the DNA at the top of a protocol (V2.25.0).
+      'dna_used',
       'sequence',
       'pcr',
       'digest',

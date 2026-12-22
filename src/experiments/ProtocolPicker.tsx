@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { groupSteps } from '../domain/modules'
+import { stepGroups } from '../domain/modules'
 import { filterTemplates, sortTemplates, type Template, type TemplateSort, type TemplateState } from '../domain/protocols'
 import { stepCost } from '../domain/schedule'
 import { formatMinutes } from '../domain/schedule'
@@ -95,7 +95,7 @@ export function ProtocolPicker({ templates, taken, onPick, onClose }: { template
             <ul className="shelf-list">
               {shown.map((t) => {
                 const v = t.runnable ?? t.latest
-                const steps = groupSteps(v.modules).length
+                const steps = stepGroups(v.modules).length
                 // Hands-on plus what the protocol waits for, which is the
                 // length a day of the bench actually costs you.
                 const cost = stepCost(v.modules)

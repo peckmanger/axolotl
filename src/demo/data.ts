@@ -89,8 +89,10 @@ function protocolClone(plasmidId: string, thermocycler: string): Module[] {
   const insertKey = productKey('m-c-pcr', 0)
   const vectorKey = productKey('m-c-digest', 0)
   return [
-    { id: 'm-c-day1', type: 'day', label: 'Day 1 · the two pieces', day: 1, start: '09:00' },
+    // The DNA this protocol works on, gathered at the top (V2.25.0).
+    { id: 'm-c-dna', type: 'dna_used' } as Module,
     { id: 'm-c-seq', type: 'sequence', plasmidId, name: 'pK13-GFP', circular: true, view: 'map', title: 'The plasmid', note: 'Everything below reads this element, so the sequence is written down once.' } as Module,
+    { id: 'm-c-day1', type: 'day', label: 'Day 1 · the two pieces', day: 1, start: '09:00' },
     {
       id: 'm-c-pcr',
       type: 'pcr',
@@ -220,16 +222,16 @@ export function demoRecords(now = new Date()): { kind: Kind; row: Row }[] {
   experiment(6, id('project', 1), '0001-0000-0004', 'RSA on isolate PF-2026-12', 'planned', d(3), id('tmpl', 'srsa'))
 
   // ---------------------------------------------------------- a finished run
-  add('runs', { id: id('run', 1), protocol_version_id: id('pv', 'srsa1'), experiment_ref: id('experiment', 1), protocol_snapshot: { id: id('pv', 'srsa1'), name: 'Ring-stage survival assay (0–3 h)', modules: [] }, status: 'finished', started_at: at(d(-9), '08:34'), finished_at: at(d(-8), '17:05'), device: 'iPhone' })
+  add('runs', { id: id('run', 1), protocol_version_id: id('pv', 'srsa1'), experiment_ref: id('experiment', 1), protocol_snapshot: { id: id('pv', 'srsa1'), name: 'Ring-stage survival assay (0–3 h)', version_no: 1, modules: [] }, status: 'finished', started_at: at(d(-9), '08:34'), finished_at: at(d(-8), '17:05'), device: 'iPhone' })
   add('run_entries', { id: id('entry', 1), run_id: id('run', 1), kind: 'step_done', step_id: 'm-r-1', body: {}, recorded_at: at(d(-9), '09:15') })
   add('run_entries', { id: id('entry', 2), run_id: id('run', 1), kind: 'note', step_id: 'm-r-2', body: { text: 'Sorbitol stood 11 min, the phone rang.' }, recorded_at: at(d(-9), '09:30') })
   add('run_entries', { id: id('entry', 3), run_id: id('run', 1), kind: 'step_done', step_id: 'm-r-4', body: {}, recorded_at: at(d(-8), '15:40') })
   add('run_entries', { id: id('entry', 4), run_id: id('run', 1), kind: 'deviation', step_id: 'm-r-4', body: { text: 'Pulse ran 6 h 20 min: the incubator door was open for a fetch.' }, recorded_at: at(d(-8), '16:05') })
   // and one still going, started on the phone
-  add('runs', { id: id('run', 2), protocol_version_id: id('pv', 'pcr1'), experiment_ref: id('experiment', 2), protocol_snapshot: { id: id('pv', 'pcr1'), name: 'Kelch13 PCR and gel', modules: [] }, status: 'running', started_at: at(d(-1), '10:12'), finished_at: null, device: 'iPhone' })
+  add('runs', { id: id('run', 2), protocol_version_id: id('pv', 'pcr1'), experiment_ref: id('experiment', 2), protocol_snapshot: { id: id('pv', 'pcr1'), name: 'Kelch13 PCR and gel', version_no: 1, modules: [] }, status: 'running', started_at: at(d(-1), '10:12'), finished_at: null, device: 'iPhone' })
   // A cloning run on the bench right now, so the gel's pour → load → run view
   // has something to show (V2.24.0).
-  add('runs', { id: id('run', 3), protocol_version_id: id('pv', 'clone1'), experiment_ref: null, protocol_snapshot: { id: id('pv', 'clone1'), name: 'Clone GFP into pK13 (Gibson)', modules: protocolClone(id('plasmid', 1), id('instrument', 1)) }, status: 'running', started_at: at(d(0), '09:05'), finished_at: null, device: 'Mac' })
+  add('runs', { id: id('run', 3), protocol_version_id: id('pv', 'clone1'), experiment_ref: null, protocol_snapshot: { id: id('pv', 'clone1'), name: 'Clone GFP into pK13 (Gibson)', version_no: 1, modules: protocolClone(id('plasmid', 1), id('instrument', 1)) }, status: 'running', started_at: at(d(0), '09:05'), finished_at: null, device: 'Mac' })
   add('run_entries', { id: id('entry', 5), run_id: id('run', 2), kind: 'step_done', step_id: 'm-p-1', body: {}, recorded_at: at(d(-1), '10:35') })
 
   // ---------------------------------------------------------- plasmid and primers

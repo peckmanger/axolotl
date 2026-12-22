@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { bpLabel, type Fragment } from '../domain/enzymes'
 import {
   PCR_CONTROLS,
@@ -14,11 +14,13 @@ import {
   type PcrControl,
 } from '../domain/dnaPlans'
 import { useCalcRules } from '../domain/calcRules'
-import { formatDuration, type DigestModule, type DnaSaved, type GibsonModule, type Module, type PcrModule } from '../domain/modules'
+import { formatDuration, type DigestModule, type DnaSaved, type GibsonModule, type Module, type PcrModule, type ViewCtx } from '../domain/modules'
 import { polymerase, usePolymerases } from '../calc/polymerases'
 import { useEnzymes } from '../plasmids/useEnzymes'
+import { EnzymePicker } from './EnzymePicker'
 import { usePrimers } from '../plasmids/PlasmidsPages'
 import { useOpenTab } from '../shell/tabs'
+import { entryForPlasmid, PlasmidSearch } from '../protocols/DnaUsed'
 import { productsBefore, sequenceModules, useDnaProducts, usePrimerSequence, useTemplateFor } from './useDna'
 
 // The three DNA tools in a protocol (V2.22.0). Each one points at a sequence
@@ -52,19 +54,29 @@ function useSaved(m: { saved?: DnaSaved }, next: Omit<DnaSaved, 'savedAt'>, onCh
   }, [key, onChange])
 }
 
-/** The "which sequence?" dropdown every DNA tool starts with. */
+/**
+ * The "which sequence?" dropdown every DNA tool starts with.
+ *
+ * It offers what the "Plasmids/DNA used in this protocol" section lists
+ * (V2.25.0). The whole repository can still be searched from here, and
+ * anything picked that way is added to that section, so the top of the
+ * protocol always says what the protocol uses.
+ */
 function TemplatePicker({
   id,
   modules,
   value,
   onChange,
+  onAddModule,
 }: {
   id: string
   modules: Module[] | undefined
   value: string | undefined
   onChange: (id: string | undefined) => void
+  onAddModule?: (m: Module) => void
 }) {
   const options = sequenceModules(modules ?? [])
+  const [searching, setSearching] = useState(false)
   return (
     <div className="field">
       <label htmlFor={id}>Sequence</label>
@@ -76,7 +88,27 @@ function TemplatePicker({
           </option>
         ))}
       </select>
-      <p className="hint">{options.length ? 'One of the DNA sequence elements in this protocol.' : 'Add a DNA sequence element above this step first.'}</p>
+      <p className="hint">
+        {options.length
+          ? 'From the Plasmids/DNA used in this protocol section at the top.'
+          : 'Nothing in the protocol yet: search the repository below and it is added to the section at the top.'}
+      </p>
+      {onAddModule &&
+        (searching ? (
+          <PlasmidSearch
+            exclude={options.map((o) => o.plasmidId).filter((x): x is string => !!x)}
+            onPick={(p) => {
+              const entry = entryForPlasmid(p.id, p.name, p.circular)
+              onAddModule(entry)
+              onChange(entry.id)
+              setSearching(false)
+            }}
+          />
+        ) : (
+          <button type="button" className="linkbtn" onClick={() => setSearching(true)}>
+            Search the whole repository…
+          </button>
+        ))}
     </div>
   )
 }
@@ -174,7 +206,7 @@ function usePcr(m: PcrModule, modules: Module[] | undefined) {
   return { plan, template, forward, reverse, pol, controls, saved }
 }
 
-export function PcrEditor({ m, onChange, modules }: { m: PcrModule; onChange: (m: PcrModule) => void; modules?: Module[] }) {
+export function PcrEditor({ m, onChange, modules, onAddModule }: { m: PcrModule; onChange: (m: PcrModule) => void; modules?: Module[]; onAddModule?: (mod: Module) => void }) {
   const primers = usePrimers()
   const polymerases = usePolymerases()
   const openTab = useOpenTab()
@@ -217,7 +249,7 @@ export function PcrEditor({ m, onChange, modules }: { m: PcrModule; onChange: (m
 
   return (
     <div className="stack-s">
-      <TemplatePicker id={`${m.id}-template`} modules={modules} value={m.templateModule} onChange={(id) => set({ templateModule: id })} />
+      <TemplatePicker id={`${m.id}-template`} modules={modules} value={m.templateModule} onChange={(id) => set({ templateModule: id })} onAddModule={onAddModule} />
       <div className="grid-two">
         {primerField('forward')}
         {primerField('reverse')}
@@ -281,6 +313,7 @@ export function PcrEditor({ m, onChange, modules }: { m: PcrModule; onChange: (m
 function PcrResult({
   plan,
   saved,
+  ctx = 'edit',
 }: {
   plan: ReturnType<typeof pcrPlan>
   template?: string
@@ -288,18 +321,24 @@ function PcrResult({
   reverse: string
   controls: string[]
   saved: Omit<DnaSaved, 'savedAt'>
+  ctx?: ViewCtx
 }) {
+  // At the bench the cycling block is the instruction; the Tm and the product
+  // length are the reasoning behind it, so they move below it.
+  const rows = (
+    <dl className="kv">
+      {saved.rows.map((r) => (
+        <div key={r.label}>
+          <dt>{r.label}</dt>
+          <dd className="num">{r.value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
   return (
     <div className="dna-result">
       <p className="strong">{saved.summary}</p>
-      <dl className="kv">
-        {saved.rows.map((r) => (
-          <div key={r.label}>
-            <dt>{r.label}</dt>
-            <dd className="num">{r.value}</dd>
-          </div>
-        ))}
-      </dl>
+      {ctx !== 'run' && rows}
       {saved.table && (
         <div className="table-wrap">
           <table className="tbl">
@@ -324,6 +363,7 @@ function PcrResult({
           </table>
         </div>
       )}
+      {ctx === 'run' && rows}
       {!!saved.controls?.length && (
         <p className="muted">
           Also set up: {saved.controls.join(', ')}.
@@ -334,31 +374,82 @@ function PcrResult({
   )
 }
 
-export function PcrView({ m, modules }: { m: PcrModule; modules?: Module[] }) {
+export function PcrView({ m, modules, ctx = 'plan' }: { m: PcrModule; modules?: Module[]; ctx?: ViewCtx }) {
   const { plan, template, forward, reverse, controls, saved } = usePcr(m, modules)
-  if (!modules && m.saved) return <SavedView saved={m.saved} note={m.note} />
+  if (!modules && m.saved) return <SavedView saved={m.saved} note={m.note} ctx={ctx} />
   return (
     <>
-      <PcrResult plan={plan} template={template?.name} forward={forward.name} reverse={reverse.name} controls={controls.map((c) => c.label)} saved={saved} />
+      <PcrResult plan={plan} template={template?.name} forward={forward.name} reverse={reverse.name} controls={controls.map((c) => c.label)} saved={saved} ctx={ctx} />
       {m.note && <p className="muted">{m.note}</p>}
     </>
   )
 }
 
-/** What a step shows where the sequences are out of reach: the saved answer. */
-function SavedView({ saved, note }: { saved: DnaSaved; note?: string }) {
+/** A table kept on a module, drawn the way the editor drew it. */
+function SavedTable({ table }: { table: NonNullable<DnaSaved['table']> }) {
+  return (
+    <div className="table-wrap">
+      {table.title && <p className="eyebrow">{table.title}</p>}
+      <table className="tbl">
+        <thead>
+          <tr>
+            {table.columns.map((c) => (
+              <th key={c} className={c === 'Component' || c === 'Stage' || c === 'Piece' ? undefined : 'num'}>
+                {c}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {table.rows.map((r, i) => (
+            <tr key={`${r[0]}-${i}`}>
+              {r.map((cell, j) => (
+                <td key={j} className={j ? 'num' : undefined}>
+                  {cell}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+/**
+ * What a step shows where the sequences are out of reach: the answer saved on
+ * the module. Its table goes with it — the reaction's volumes are the one
+ * thing you need at the bench, and leaving them out was why a digest read
+ * well in the builder and badly inside an experiment (V2.25.0).
+ */
+function SavedView({ saved, note, ctx = 'plan' }: { saved: DnaSaved; note?: string; ctx?: ViewCtx }) {
+  const table = saved.table ? <SavedTable table={saved.table} /> : null
+  const rows = (
+    <dl className="kv">
+      {saved.rows.map((r) => (
+        <div key={r.label}>
+          <dt>{r.label}</dt>
+          <dd className="num">{r.value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
   return (
     <div className="dna-result">
       <p className="strong">{saved.summary}</p>
-      <dl className="kv">
-        {saved.rows.map((r) => (
-          <div key={r.label}>
-            <dt>{r.label}</dt>
-            <dd className="num">{r.value}</dd>
-          </div>
-        ))}
-      </dl>
+      {ctx === 'run' ? (
+        <>
+          {table}
+          {rows}
+        </>
+      ) : (
+        <>
+          {rows}
+          {table}
+        </>
+      )}
       {!!saved.controls?.length && <p className="muted">Also set up: {saved.controls.join(', ')}.</p>}
+      {!!saved.warnings?.length && <Warnings list={saved.warnings} />}
       {note && <p className="muted">{note}</p>}
     </div>
   )
@@ -405,7 +496,7 @@ function useDigest(m: DigestModule, modules: Module[] | undefined) {
   return { plan, template, kept, controls, saved }
 }
 
-export function DigestEditor({ m, onChange, modules }: { m: DigestModule; onChange: (m: DigestModule) => void; modules?: Module[] }) {
+export function DigestEditor({ m, onChange, modules, onAddModule }: { m: DigestModule; onChange: (m: DigestModule) => void; modules?: Module[]; onAddModule?: (mod: Module) => void }) {
   const enzymes = useEnzymes()
   const { plan, template, controls, saved } = useDigest(m, modules)
   const set = (patch: Partial<DigestModule>) => onChange({ ...m, ...patch })
@@ -418,7 +509,7 @@ export function DigestEditor({ m, onChange, modules }: { m: DigestModule; onChan
 
   return (
     <div className="stack-s">
-      <TemplatePicker id={`${m.id}-template`} modules={modules} value={m.templateModule} onChange={(id) => set({ templateModule: id, keep: [] })} />
+      <TemplatePicker id={`${m.id}-template`} modules={modules} value={m.templateModule} onChange={(id) => set({ templateModule: id, keep: [] })} onAddModule={onAddModule} />
       <div className="field">
         <label htmlFor={`${m.id}-enzymes`}>Enzymes</label>
         <div className="chips">
@@ -431,21 +522,7 @@ export function DigestEditor({ m, onChange, modules }: { m: DigestModule; onChan
             </span>
           ))}
         </div>
-        <select
-          id={`${m.id}-enzymes`}
-          className="input sm"
-          value=""
-          onChange={(e) => e.target.value && set({ enzymes: [...m.enzymes, e.target.value], keep: [] })}
-        >
-          <option value="">Add an enzyme…</option>
-          {enzymes
-            .filter((e) => !m.enzymes.includes(e.name))
-            .map((e) => (
-              <option key={e.name} value={e.name}>
-                {e.name} · {e.site}
-              </option>
-            ))}
-        </select>
+        <EnzymePicker id={`${m.id}-enzymes`} enzymes={enzymes} chosen={m.enzymes} onPick={(name) => set({ enzymes: [...m.enzymes, name], keep: [] })} />
       </div>
       <div className="grid-three">
         <div className="field">
@@ -495,16 +572,22 @@ function DigestResult({
   plan,
   saved,
   controls,
+  ctx = 'edit',
 }: {
   plan: ReturnType<typeof digestPlan>
   saved: Omit<DnaSaved, 'savedAt'>
   controls: { label: string; why: string }[]
+  ctx?: ViewCtx
 }) {
+  // What to pipette comes first at the bench; the fragments you expect to see
+  // come first everywhere else, because there they are the point of the step.
+  const bar = plan.fragments.length ? <FragmentBar fragments={plan.fragments} /> : null
   return (
     <div className="dna-result">
       <p className="strong">{saved.summary}</p>
-      {!!plan.fragments.length && <FragmentBar fragments={plan.fragments} />}
+      {ctx !== 'run' && bar}
       <Mix rows={plan.mix} total={plan.totalUl} />
+      {ctx === 'run' && bar}
       {!!controls.length && (
         <ul className="control-list">
           {controls.map((c) => (
@@ -536,12 +619,12 @@ function FragmentBar({ fragments }: { fragments: Fragment[] }) {
   )
 }
 
-export function DigestView({ m, modules }: { m: DigestModule; modules?: Module[] }) {
+export function DigestView({ m, modules, ctx = 'plan' }: { m: DigestModule; modules?: Module[]; ctx?: ViewCtx }) {
   const { plan, controls, saved } = useDigest(m, modules)
-  if (!modules && m.saved) return <SavedView saved={m.saved} note={m.note} />
+  if (!modules && m.saved) return <SavedView saved={m.saved} note={m.note} ctx={ctx} />
   return (
     <>
-      <DigestResult plan={plan} saved={saved} controls={controls} />
+      <DigestResult plan={plan} saved={saved} controls={controls} ctx={ctx} />
       {m.note && <p className="muted">{m.note}</p>}
     </>
   )
@@ -770,9 +853,9 @@ function GibsonResult({ plan, saved, showControls }: { plan: ReturnType<typeof g
   )
 }
 
-export function GibsonView({ m, modules }: { m: GibsonModule; modules?: Module[] }) {
+export function GibsonView({ m, modules, ctx = 'plan' }: { m: GibsonModule; modules?: Module[]; ctx?: ViewCtx }) {
   const { plan, saved } = useGibson(m, modules)
-  if (!modules && m.saved) return <SavedView saved={m.saved} note={m.note} />
+  if (!modules && m.saved) return <SavedView saved={m.saved} note={m.note} ctx={ctx} />
   return (
     <>
       <GibsonResult plan={plan} saved={saved} showControls={m.includeControls} />

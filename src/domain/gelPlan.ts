@@ -37,6 +37,14 @@ export interface GelRules {
   runCm: number
   /** Mobility constant k in speed = k · (V/cm) / percent, cm/h. */
   k: number
+  /**
+   * An uncut plasmid is supercoiled, and supercoiled DNA runs ahead of
+   * linear DNA of the same length: it behaves like a shorter fragment. This
+   * is the apparent size as a fraction of the true length (V2.25.0).
+   */
+  supercoiledFactor: number
+  /** The nicked, open-circular form in the same prep runs behind linear DNA. */
+  openCircleFactor: number
 }
 
 export const GEL_DEFAULTS: GelRules = {
@@ -44,6 +52,37 @@ export const GEL_DEFAULTS: GelRules = {
   tankCm: 20,
   runCm: 6,
   k: 1.4,
+  supercoiledFactor: 0.7,
+  openCircleFactor: 1.5,
+}
+
+/**
+ * The bands an uncut plasmid prep gives, as apparent sizes against a linear
+ * ladder (V2.25.0).
+ *
+ * A miniprep is mostly covalently closed, supercoiled circles with some
+ * nicked, open circles beside them. Neither runs where its length says it
+ * should: the supercoiled form is compact and runs ahead, the open circle
+ * drags and runs behind, and only a linearised plasmid runs at its length.
+ * So the no-enzyme lane of a digest is two bands bracketing the true size,
+ * not one band at it — which is exactly what makes it the control lane.
+ *
+ * The two factors depend on the percentage, the dye and the buffer, so they
+ * are Settings numbers like k, not constants.
+ */
+export function uncutForms(bp: number, rules: GelRules = GEL_DEFAULTS): { label: string; apparent: number }[] {
+  if (!(bp > 0)) return []
+  return [
+    { label: 'supercoiled', apparent: Math.round(bp * rules.supercoiledFactor) },
+    { label: 'open circle', apparent: Math.round(bp * rules.openCircleFactor) },
+  ]
+}
+
+/** "≈2.8 kb supercoiled + ≈6.0 kb open circle (4.0 kb uncut)" — the lane in words. */
+export function uncutLabel(bp: number, rules: GelRules = GEL_DEFAULTS): string {
+  const forms = uncutForms(bp, rules)
+  if (!forms.length) return ''
+  return `${forms.map((f) => `≈${bpLabel(f.apparent)} ${f.label}`).join(' + ')} (${bpLabel(bp)} uncut)`
 }
 
 /**
@@ -148,6 +187,8 @@ export interface PlannedLane {
   sample: string
   /** The sizes expected in it, bp. */
   sizes: number[]
+  /** Overrides how those sizes are written, where a plain list would mislead. */
+  expected?: string
   ladder?: boolean
   /** A control lane, drawn dimmer and labelled as such. */
   control?: boolean
@@ -158,7 +199,7 @@ export interface LanePlanSource {
   /** The step or element this gel analyses, in plain words. */
   what: string
   /** One entry per thing loaded: a digest, a PCR product, an arm of the conditions. */
-  samples: { name: string; sizes: number[]; control?: boolean; note?: string }[]
+  samples: { name: string; sizes: number[]; control?: boolean; note?: string; expected?: string }[]
 }
 
 /**
@@ -171,8 +212,8 @@ export function planLanes(source: LanePlanSource, ladderName = 'Ladder'): Planne
   const samples = source.samples.filter((s) => !s.control)
   const controls = source.samples.filter((s) => s.control)
   const lanes: PlannedLane[] = [{ sample: ladderName, sizes: [], ladder: true }]
-  for (const s of samples) lanes.push({ sample: s.name, sizes: s.sizes, note: s.note })
-  for (const s of controls) lanes.push({ sample: s.name, sizes: s.sizes, control: true, note: s.note })
+  for (const s of samples) lanes.push({ sample: s.name, sizes: s.sizes, note: s.note, expected: s.expected })
+  for (const s of controls) lanes.push({ sample: s.name, sizes: s.sizes, control: true, note: s.note, expected: s.expected })
   if (lanes.length > 9) lanes.push({ sample: ladderName, sizes: [], ladder: true })
   return lanes
 }
