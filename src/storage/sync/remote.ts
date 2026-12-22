@@ -3,6 +3,13 @@ import type { Kind, Row } from '../kinds'
 
 export type ServerRow = Record<string, unknown> & { id: string; updated_at: string }
 
+/** One table's share of the cloud. */
+export interface CloudUsage {
+  kind: string
+  rows: number
+  bytes: number
+}
+
 /** Keyset position for paging: rows strictly after (updatedAt, id). */
 export interface SyncPosition {
   updatedAt: string
@@ -22,6 +29,12 @@ export interface RemoteStore {
   purgeMany(kind: Kind, ids: string[]): Promise<void>
   /** Every id the server holds for this kind. The phone uses it to drop what the cloud gave up. */
   listIds(kind: Kind): Promise<string[]>
+  /**
+   * How much of the cloud this account is using, table by table (V2.30.0).
+   * Optional: a server that cannot answer simply does not, and Settings says
+   * so rather than guessing.
+   */
+  usage?(): Promise<CloudUsage[]>
 }
 
 export class RemoteError extends Error {
@@ -91,6 +104,16 @@ export function createSupabaseRemote(supabase: SupabaseClient): RemoteStore {
         if (!existing.error) return existing.data as ServerRow
       }
       throw toRemoteError(error, status)
+    },
+
+    async usage() {
+      const { data, error, status } = await supabase.rpc('storage_usage')
+      if (error) throw toRemoteError(error, status)
+      return ((data ?? []) as { kind: string; rows: number | string; bytes: number | string }[]).map((r) => ({
+        kind: String(r.kind),
+        rows: Number(r.rows) || 0,
+        bytes: Number(r.bytes) || 0,
+      }))
     },
 
     async changesSince(kind, after, limit) {

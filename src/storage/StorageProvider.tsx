@@ -1,5 +1,6 @@
 import { COMPUTER } from '../lib/platform'
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import { backupSettings } from '../lib/backupStore'
 import type { LocalRecord } from './cache'
 import type { FolderStatus } from './folder/folderStore'
 import { RULES, type Kind } from './kinds'
@@ -22,6 +23,8 @@ export function StorageProvider({ storage, children }: { storage: Storage; child
   const [online, setOnline] = useState(navigator.onLine)
 
   useEffect(() => {
+    // Settings → Backup and security can stop this device syncing (V2.30.0).
+    storage.syncPaused = backupSettings().syncPaused
     const offFolder = storage.folder.subscribe(setFolder)
     const offSync = storage.onStatus(setSync)
     void storage.start()

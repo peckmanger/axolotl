@@ -1,6 +1,8 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import { alertsFor, worstLevel, type Alert } from '../domain/alerts'
+import { backupDue, LAST_BACKUP_KEY } from '../domain/backup'
+import { useBackupSettings } from '../lib/backupStore'
 import { useCultures } from '../cultures/useCultures'
 import { localToday, toLot, toReagent } from '../domain/reagents'
 import { toTask } from '../domain/tasks'
@@ -22,6 +24,15 @@ export function useAlerts(): Alert[] {
   const hours = useWorkingHours()
   const today = localToday()
   const folderMissing = storage.role === 'master' && !storage.readOnly && folder.state !== 'ready'
+  // When the last backup was. Read once; a backup made now rewrites it and
+  // the next read picks it up.
+  const { everyDays } = useBackupSettings()
+  const [lastBackup, setLastBackup] = useState<string | null | undefined>(undefined)
+  useEffect(() => {
+    void storage.cache.getMeta<string>(LAST_BACKUP_KEY).then((v) => setLastBackup(v ?? null))
+  }, [storage])
+  // The demo site and the phone are not where a backup is made.
+  const backup = lastBackup === undefined || storage.readOnly || storage.role !== 'master' ? undefined : backupDue(lastBackup, sync.pending ?? 0, new Date(), everyDays)
   const held = storage.held?.items.length ?? 0
   return useMemo(
     () =>
@@ -37,8 +48,9 @@ export function useAlerts(): Alert[] {
         sync: { error: sync.state === 'error', offline: !online || sync.state === 'offline', pending: sync.pending },
         folderMissing,
         held,
+        backup,
       }),
-    [today, reagentRecords, lotRecords, lines, logs, taskRecords, samples, hours, sync.state, sync.pending, online, folderMissing, held],
+    [today, reagentRecords, lotRecords, lines, logs, taskRecords, samples, hours, sync.state, sync.pending, online, folderMissing, held, backup],
   )
 }
 

@@ -17,6 +17,8 @@ export interface CultureLine {
   name: string
   organism: string | null
   strain: string | null
+  /** The parasite line in Settings whose cycle and stages this culture follows (V2.28.0). */
+  parasite_line: string | null
   source: string | null
   thawed_on: string | null
   project_id: string | null
@@ -67,6 +69,7 @@ export function toLine(d: Record<string, unknown>): CultureLine {
     name: String(d.name ?? ''),
     organism: str(d.organism),
     strain: str(d.strain),
+    parasite_line: str(d.parasite_line),
     source: str(d.source),
     thawed_on: day(d.thawed_on),
     project_id: str(d.project_id),
@@ -116,6 +119,7 @@ export function newLine(name: string, today: string): CultureLine {
     name: name.trim(),
     organism: null,
     strain: null,
+    parasite_line: null,
     source: null,
     thawed_on: today,
     project_id: null,

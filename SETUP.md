@@ -1308,3 +1308,46 @@ date, so old runs still name the machine they were run on. Nothing else needs
 a migration for V2.21.0 to V2.24.0 — the sequence, PCR, digest, Gibson and gel
 elements all live inside the protocol's own JSON.
 
+
+## Part 26 · Recipes, parasite stages, deleting for good, cloud usage (V2.26.0–V2.30.0)
+
+Four migrations, in this order. Each one is safe to run more than once. For
+each: Supabase dashboard → your project → **SQL Editor** → **New query** →
+paste the file → **Run**.
+
+1. `supabase/migrations/20261222140000_recipes.sql` — the `recipes` table
+   behind the new Recipes tab: what a medium, buffer, solution or gel is made
+   of, the batch it is written for, how it is stored and how long it keeps.
+   Yours alone, second factor required, archived rather than deleted.
+2. `supabase/migrations/20261222150000_parasite_stages.sql` — adds
+   `culture_lines.parasite_line`, one nullable column, so a culture can say
+   which life cycle it follows. The stages themselves are a setting, not a
+   table, so there is nothing else to run.
+3. `supabase/migrations/20261222160000_archive_deletes.sql` — lets you really
+   delete your own rows in the repositories (recipes, reagents, reagent lots,
+   plasmids, primers, instruments, storage units, boxes and samples). Until now
+   **Delete for good** only hid the row on this device; the row stayed in the
+   cloud. Histories stay protected: sample events, run entries and settings
+   still cannot be deleted.
+4. `supabase/migrations/20261222170000_cloud_usage.sql` — a `storage_usage()`
+   function that reports how many rows and bytes you hold, per kind. Settings →
+   Backup and security reads it to draw the usage bar. It only ever counts your
+   own rows.
+
+V2.27.0 (prep-ahead) needs no migration: it is computed from the plan.
+
+### The restore drill
+
+A backup is only real once you have restored one. Settings → **Backup and
+security** → **Download a backup** writes a single zip: every record as JSON,
+every run and protocol version as Markdown, and every attachment and sequence
+file from the Mac folder. The zip carries its own README with the drill and the
+lost-device steps. Do the drill once now and once a year:
+
+1. Download a backup.
+2. Open the zip and read one run's Markdown file. It should read as the lab
+   book does, with no app needed.
+3. Keep the zip somewhere that is not the Mac folder and not Supabase.
+
+The app reminds you when the newest backup is more than 30 days old and there
+has been work since; the interval is in the same screen.

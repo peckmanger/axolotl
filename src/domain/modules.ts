@@ -78,6 +78,8 @@ export interface ReagentModule extends Base {
   note?: string
   /** The reagent on your shelf this step means, so a run can offer its lots. */
   reagentId?: string
+  /** The recipe it is made from (V2.26.0), so Prep-ahead knows it has to be made rather than bought. */
+  recipeId?: string
 }
 export interface CalcSaved {
   calc: CalcKind

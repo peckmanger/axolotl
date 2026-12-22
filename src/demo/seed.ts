@@ -11,7 +11,7 @@ import { demoRecords } from './data'
 
 const SEEDED = 'demo:seeded'
 /** Bumped when the demo data changes, so an old browser copy is replaced. */
-const VERSION = 2
+const VERSION = 3
 
 /** StrictMode opens the storage twice; the lab is only filled once. */
 let filling: Promise<void> | null = null

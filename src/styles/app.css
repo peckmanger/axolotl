@@ -2355,3 +2355,7 @@ tr.dim td { color: var(--grey); }
 .run-dna { border: var(--hair); padding: 8px 12px; }
 .run-dna > summary { cursor: pointer; font-weight: 600; }
 .run-dna .dnau { border: 0; padding: 0; margin: 10px 0 0; }
+
+/* The cloud-usage bar in Settings → Backup and security (V2.30.0). */
+.meter { height: 10px; border: var(--rule); background: var(--wash); margin: 6px 0 12px; }
+.meter > span { display: block; height: 100%; background: var(--signal); }

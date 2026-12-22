@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { newPlasmid, newPrimer, plasmidRow, primerRow } from '../../src/domain/plasmids'
 import { PlasmidPage, PlasmidsPage } from '../../src/plasmids/PlasmidsPages'
 import { PrimerPage, PrimersPage } from '../../src/plasmids/PrimersPages'
-import { SequenceArchive } from '../../src/settings/SequenceArchive'
+import { ArchiveScreen } from '../../src/settings/ArchiveScreen'
 import { LocalCache } from '../../src/storage/cache'
 import { FolderStore } from '../../src/storage/folder/folderStore'
 import { Storage } from '../../src/storage/storage'
@@ -41,7 +41,7 @@ function app(storage: Storage, path: string) {
           <Route path="/plasmids/:id" element={<PlasmidPage />} />
           <Route path="/primers" element={<PrimersPage />} />
           <Route path="/primers/:id" element={<PrimerPage />} />
-          <Route path="/archive" element={<SequenceArchive />} />
+          <Route path="/archive" element={<ArchiveScreen />} />
           <Route path="*" element={<p>elsewhere</p>} />
         </Routes>
       </MemoryRouter>
@@ -262,9 +262,12 @@ describe('the editor', () => {
     view.unmount()
 
     app(storage, '/archive')
-    expect(await screen.findByRole('cell', { name: 'pGone' })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Restore' }))
-    await waitFor(() => expect(screen.getByText('Nothing is archived.')).toBeInTheDocument())
+    // One Archive screen, a section per kind (V2.29.0): open Plasmids, tick
+    // the plasmid, put it back.
+    await user.click(await screen.findByRole('button', { name: 'Plasmids' }))
+    await user.click(await screen.findByRole('checkbox', { name: 'pGone' }))
+    await user.click(screen.getByRole('button', { name: 'Put back (1)' }))
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'pGone' })).not.toBeInTheDocument())
   })
 
   it('deletes for good from the archive, and only from there', async () => {
@@ -273,9 +276,10 @@ describe('the editor', () => {
     const user = userEvent.setup()
     app(storage, '/archive')
 
-    await user.click(await screen.findByRole('button', { name: 'Delete for good' }))
-    await waitFor(() => expect(screen.getByText('Nothing is archived.')).toBeInTheDocument())
-    expect(await storage.cache.list('plasmids')).toHaveLength(0)
+    await user.click(await screen.findByRole('button', { name: 'Plasmids' }))
+    await user.click(await screen.findByRole('checkbox', { name: 'pDone' }))
+    await user.click(screen.getByRole('button', { name: 'Delete for good (1)' }))
+    await waitFor(async () => expect(await storage.cache.list('plasmids')).toHaveLength(0))
   })
   it('takes an enzyme off the map from its own row, with no trip to the long list', async () => {
     const { storage } = await mac()

@@ -1,4 +1,5 @@
 import { showCode } from '../domain/codes'
+import { useAttachments } from '../experiments/Attachments'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { dnaSectionOf, formatDuration, moduleSummary, type CalculatorModule, type Module, type ChecklistModule, type GelModule, type IncubationModule, type TableModule, type TimerModule } from '../domain/modules'
@@ -95,6 +96,8 @@ function RunScreen({ run, state, entries }: { run: Run; state: RunState; entries
   const dnaSection = dnaSectionOf(v.modules)
   const experiments = useRecords('experiments').map((r) => toExperiment(r.data))
   const experiment = experiments.find((e) => e.id === run.experiment_ref)
+  // The experiment's files go into the run export too (V2.29.0).
+  const attachments = useAttachments(run.experiment_ref ?? '')
   // Several protocols in one experiment: which one this is, and what comes next.
   const order = ((experiment?.settings as { protocols?: { templateId: string }[] } | undefined)?.protocols ?? []).map((p) => p.templateId)
   const templateId = v.template_id
@@ -157,7 +160,10 @@ function RunScreen({ run, state, entries }: { run: Run; state: RunState; entries
         title={`Step ${i + 1} of ${steps.length}`}
         actions={
           <span className="actions tight" style={{ paddingTop: 0 }}>
-            <ExportButton make={() => runDoc(run, entries, { experiment: experiment ? `${showCode(experiment.code)} · ${experiment.name}` : null })} label="Export run" />
+            <ExportButton make={() => runDoc(run, entries, {
+                  experiment: experiment ? `${showCode(experiment.code)} · ${experiment.name}` : null,
+                  attachments: attachments.map((a) => ({ name: a.file_name, caption: a.caption, kind: a.kind })),
+                })} label="Export run" />
             <button className="btn" onClick={() => setOutline((o) => !o)} aria-expanded={outline}>
               {outline ? 'Close outline' : 'Outline'}
             </button>

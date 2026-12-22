@@ -220,7 +220,15 @@ export function protocolDoc(v: ProtocolVersion): ExportDoc {
 }
 
 /** The run as executed: the protocol, what was ticked, and everything recorded against it. */
-export function runDoc(run: Run, entries: Entry[], opts: { experiment?: string | null } = {}): ExportDoc {
+export function runDoc(
+  run: Run,
+  entries: Entry[],
+  opts: {
+    experiment?: string | null
+    /** The experiment's files (V2.29.0): what was photographed or scanned belongs with the run that produced it. */
+    attachments?: { name: string; caption?: string | null; kind?: string | null }[]
+  } = {},
+): ExportDoc {
   const v = snapshotOf(run)
   const state = replay(entries)
   const steps = stepsOf(v)
@@ -272,6 +280,16 @@ export function runDoc(run: Run, entries: Entry[], opts: { experiment?: string |
       columns: ['Reagent', 'Lot', 'Supplier', 'Expires'],
       rows: used.map((u) => [u.reagent, u.lot_no, [u.supplier, u.catalogue_no].filter(Boolean).join(' '), `${u.expires_on ?? '—'}${u.expired ? ' (past its date)' : ''}`]),
     })
+  }
+
+  // Files attached to the experiment this run belongs to (V2.29.0). The
+  // files stay in the folder; the export says which ones there are, so a run
+  // printed for a reviewer is not silently missing its gel pictures.
+  const attachments = opts.attachments ?? []
+  if (attachments.length) {
+    blocks.push({ kind: 'heading', text: 'Attachments', level: 1 })
+    blocks.push({ kind: 'table', columns: ['File', 'What it is'], rows: attachments.map((a) => [a.name, a.caption || a.kind || '']) })
+    blocks.push({ kind: 'para', text: `The files themselves are in the lab book folder on the ${COMPUTER}, with the experiment.` })
   }
 
   const loose = state.notes.filter((n) => !n.step_id || !steps.some((s) => s.key === n.step_id))

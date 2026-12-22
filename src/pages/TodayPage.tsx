@@ -11,6 +11,7 @@ import { Empty } from './Page'
 import { ExpiringLots } from '../reagents/ReagentsPage'
 import { useOpenTab, useTabTitle } from '../shell/tabs'
 import { TodayCultures } from '../cultures/CareList'
+import { PrepAhead } from '../plan/PrepAhead'
 import { splitEventId } from '../domain/cultureCare'
 import { useCultures } from '../cultures/useCultures'
 import { daysOf, isPlanView, openingView, PLAN_VIEWS, usePlanSettings, viewInfo, type PlanView } from '../domain/planView'
@@ -58,6 +59,7 @@ export function TodayPage() {
         ))}
       </nav>
       {days.length === 1 ? <DayPlan day={days[0]} /> : <WeekPlan days={days} />}
+      {days.length > 1 && <PrepAhead days={days} />}
       <WorkingOn />
       {view === 'today' && <ExpiringLots />}
     </div>

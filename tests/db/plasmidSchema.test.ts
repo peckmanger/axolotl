@@ -37,11 +37,16 @@ describe('plasmids', () => {
     await expect(as(db, A1, () => q(`insert into plasmids (id, name) values ($1, 'pX')`, [uuid()]))).rejects.toThrow()
   })
 
-  it('is retired, never deleted', async () => {
+  it('is retired in the ordinary way, and only its owner can delete it for good', async () => {
     const id = await addPlasmid()
-    await expect(as(db, A2, () => q('delete from plasmids where id = $1', [id]))).rejects.toThrow(/permission denied/)
     await as(db, A2, () => q('update plasmids set deleted_at = now() where id = $1', [id]))
     expect((await as(db, A2, () => q('select count(*) from plasmids where deleted_at is not null'))).rows[0]).toEqual({ count: 1 })
+    // V2.29.0: "delete for good" in Settings → Archive really does remove the
+    // row — for the owner, and for nobody else.
+    await as(db, B2, () => q('delete from plasmids where id = $1', [id]))
+    expect((await as(db, A2, () => q('select count(*) from plasmids'))).rows[0]).toEqual({ count: 1 })
+    await as(db, A2, () => q('delete from plasmids where id = $1', [id]))
+    expect((await as(db, A2, () => q('select count(*) from plasmids'))).rows[0]).toEqual({ count: 0 })
   })
 
   it('refuses anything that is not a sequence', async () => {
