@@ -2,7 +2,7 @@
 // next day can start once today's last step is done. Used by experiment mode
 // for its "end of the day" screen.
 
-import { groupSteps, type DayModule, type IncubationModule, type Module } from './modules'
+import { stepGroups, type DayModule, type IncubationModule, type Module } from './modules'
 import { timeTokens } from './hashCommands'
 
 export interface FlowStep {
@@ -18,7 +18,7 @@ export const DEFAULT_START = '10:00'
 export function flowSteps(modules: Module[]): FlowStep[] {
   const out: FlowStep[] = []
   let day: DayModule | null = null
-  for (const g of groupSteps(modules)) {
+  for (const g of stepGroups(modules)) {
     const first = g.modules[0]
     if (first.type === 'day') {
       day = first

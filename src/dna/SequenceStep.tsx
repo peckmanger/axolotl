@@ -6,7 +6,6 @@ import { useOpenTab } from '../shell/tabs'
 import { newPlasmid } from '../domain/plasmids'
 import { usePlasmids } from '../plasmids/PlasmidsPages'
 import { PlasmidMap } from '../plasmids/PlasmidMap'
-import { SequenceView } from '../plasmids/SequenceView'
 import { useTemplate } from './useDna'
 
 // The DNA sequence element (V2.21.0). It is the anchor the PCR, digest and
@@ -103,13 +102,6 @@ export function SequenceEditor({ m, onChange }: { m: SequenceModule; onChange: (
       )}
 
       <div className="field">
-        <label htmlFor={`${m.id}-view`}>Shown as</label>
-        <select id={`${m.id}-view`} className="input sm" value={m.view} onChange={(e) => set({ view: e.target.value === 'sequence' ? 'sequence' : 'map' })}>
-          <option value="map">A map</option>
-          <option value="sequence">The bases</option>
-        </select>
-      </div>
-      <div className="field">
         <label htmlFor={`${m.id}-note`}>Note (optional)</label>
         <input id={`${m.id}-note`} className="input sm" value={m.note ?? ''} onChange={(e) => set({ note: e.target.value || undefined })} />
       </div>
@@ -119,8 +111,15 @@ export function SequenceEditor({ m, onChange }: { m: SequenceModule; onChange: (
   )
 }
 
-/** What the step shows: the map or the bases, with the numbers under it. */
-export function SequencePreview({ m }: { m: SequenceModule }) {
+/**
+ * What the section shows for an entry: the annotated map, and nothing you can
+ * zoom, turn or read base by base (V2.25.0).
+ *
+ * A protocol is not the place to work on a sequence — the full editor is one
+ * click away in a tab of its own — and a map you can drag out of position
+ * inside a protocol card only ever got in the way.
+ */
+export function SequencePreview({ m, compact = false }: { m: SequenceModule; compact?: boolean }) {
   const template = useTemplate(m)
   const plasmids = usePlasmids()
   const openTab = useOpenTab()
@@ -128,34 +127,30 @@ export function SequencePreview({ m }: { m: SequenceModule }) {
   if (!template) return null
   if (template.problem) return <p className="muted">{template.problem}</p>
   const seq = template.sequence
-  // A sequence written into the protocol is shown through the same views as a
+  // A sequence written into the protocol is drawn through the same map as a
   // repository plasmid, so it gets a plasmid-shaped object of its own.
   const shown = plasmid ?? { ...newPlasmid(template.name), sequence: seq, length: seq.length, circular: template.circular }
   return (
-    <div className="seq-step">
-      <div className="seq-step-head">
-        <span className="strong">{template.name}</span>
-        <span className="muted num">
-          {bpLabel(seq.length)} · {template.circular ? 'circular' : 'linear'} · {gcPercent(seq).toFixed(0)} % GC
-        </span>
-        {plasmid && (
-          <button className="linkbtn" type="button" onClick={() => openTab(`/plasmids/${plasmid.id}`, plasmid.name)}>
-            Open the full editor
-          </button>
-        )}
-      </div>
-      {m.view === 'sequence' || !plasmid ? (
-        <SequenceView
-          plasmid={shown}
-          features={shown.features}
-          cuts={[]}
-          primers={[]}
-          show={{ features: true, cuts: false, primers: false, complement: false }}
-          selection={null}
-          onSelect={() => undefined}
-        />
-      ) : (
-        <PlasmidMap plasmid={shown} features={shown.features} />
+    <div className={`seq-step${compact ? ' compact' : ''}`}>
+      {!compact && (
+        <div className="seq-step-head">
+          <span className="strong">{template.name}</span>
+          <span className="muted num">
+            {bpLabel(seq.length)} · {template.circular ? 'circular' : 'linear'} · {gcPercent(seq).toFixed(0)} % GC
+          </span>
+          {plasmid && (
+            <button className="linkbtn" type="button" onClick={() => openTab(`/plasmids/${plasmid.id}`, plasmid.name)}>
+              Open the full editor
+            </button>
+          )}
+        </div>
+      )}
+      <PlasmidMap plasmid={shown} features={shown.features} still />
+      {compact && (
+        <p className="hint">
+          {gcPercent(seq).toFixed(0)} % GC · {shown.features.length} feature{shown.features.length === 1 ? '' : 's'} annotated
+          {plasmid ? ' · the full editor opens in a tab of its own' : ''}
+        </p>
       )}
       {m.note && <p className="muted">{m.note}</p>}
     </div>

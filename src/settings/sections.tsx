@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { About } from './About'
 import { PurgeProject } from '../projects/PurgeProject'
 import { Appearance } from './Appearance'
 import { ProtocolArchive } from './ProtocolArchive'
@@ -50,6 +51,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'enzymes', label: 'Restriction enzymes', blurb: 'The enzymes a plasmid map offers', render: () => <EnzymeSettings /> },
   { id: 'shortcuts', label: 'Keyboard shortcuts', blurb: 'Option + Space for Search, tabs from the keyboard', render: () => <ShortcutSettings /> },
   { id: 'security', label: 'Security', blurb: 'Profile picture, password, two-factor, recovery codes', render: () => <SecuritySettings /> },
+  { id: 'about', label: 'About', blurb: 'Which version of Axolotl this is', render: () => <About /> },
   {
     id: 'archive',
     label: 'Archive',

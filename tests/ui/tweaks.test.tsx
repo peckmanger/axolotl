@@ -85,6 +85,7 @@ describe('settings', () => {
       'Restriction enzymes',
       'Keyboard shortcuts',
       'Security',
+      'About',
       'Archive',
     ])
     await user.click(within(nav).getByRole('link', { name: 'Archive' }))

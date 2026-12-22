@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { bpLabel } from '../domain/enzymes'
-import { expectedLabel, planLanes, runEstimate, suggestLadder, suggestPercent, unresolvable, type LanePlanSource } from '../domain/gelPlan'
+import { expectedLabel, planLanes, runEstimate, suggestLadder, suggestPercent, uncutForms, uncutLabel, unresolvable, type LanePlanSource } from '../domain/gelPlan'
 import { useCalcRules } from '../domain/calcRules'
 import { digestControls, digestPlan, pcrPlan, PCR_CONTROLS } from '../domain/dnaPlans'
 import { newLane, type GelData } from '../domain/gels'
@@ -66,26 +66,42 @@ export function useLaneSource(modules: Module[] | undefined, analyses: string | 
       const samples = arms.length
         ? arms.map((a) => ({ name: `${m.enzymes.join(' + ')} · ${a.name}`, sizes: all }))
         : [{ name: m.enzymes.join(' + ') || 'Digest', sizes: all }]
+      // The uncut lane. A circular plasmid does not run at its length: the
+      // supercoiled form runs ahead of it and the nicked, open circle behind
+      // it, so the lane is drawn as those two apparent sizes (V2.25.0). A
+      // linear template has only one form, and runs where its length says.
+      const fullBp = cleanSequence(t.sequence).length
+      const forms = t.circular ? uncutForms(fullBp, rules.gel) : []
       const controls = m.includeControls
-        ? digestControls(m.enzymes).map((c) => ({
-            name: c.label,
-            // One enzyme alone cuts only at its own sites; uncut is the whole
-            // thing, which on a circle runs as supercoiled DNA anyway.
-            sizes: c.label.startsWith('No-enzyme')
-              ? [cleanSequence(t.sequence).length].filter((n) => n > 0)
-              : digestPlan({
-                  ...rules.digest,
-                  dnaUg: m.dnaUg,
-                  dnaNgPerUl: m.dnaNgPerUl,
-                  reactionUl: m.reactionUl,
-                  sequence: t.sequence,
-                  circular: t.circular,
-                  enzymes: [c.label.replace(' alone', '')],
-                  enzymes_: enzymes,
-                }).fragments.map((f) => f.bp),
-            control: true,
-            note: c.label.startsWith('No-enzyme') ? 'Uncut: supercoiled plasmid runs ahead of its length' : undefined,
-          }))
+        ? digestControls(m.enzymes).map((c) => {
+            const uncut = c.label.startsWith('No-enzyme')
+            if (uncut)
+              return {
+                name: c.label,
+                sizes: forms.length ? forms.map((f) => f.apparent) : [fullBp].filter((n) => n > 0),
+                control: true,
+                expected: forms.length ? uncutLabel(fullBp, rules.gel) : undefined,
+                note: forms.length
+                  ? 'Uncut plasmid is supercoiled: it runs ahead of its length, with the nicked open circle behind it. Neither band is at 1× unless it is cut.'
+                  : 'Uncut: a linear template runs at its length.',
+              }
+            // One enzyme alone cuts only at its own sites.
+            return {
+              name: c.label,
+              sizes: digestPlan({
+                ...rules.digest,
+                dnaUg: m.dnaUg,
+                dnaNgPerUl: m.dnaNgPerUl,
+                reactionUl: m.reactionUl,
+                sequence: t.sequence,
+                circular: t.circular,
+                enzymes: [c.label.replace(' alone', '')],
+                enzymes_: enzymes,
+              }).fragments.map((f) => f.bp),
+              control: true,
+              note: undefined,
+            }
+          })
         : []
       return { what: `the digest · ${moduleSummary(m)}`, samples: [...samples, ...controls] }
     }
@@ -156,7 +172,7 @@ export function useGelSuggestion(source: LanePlanSource | null, rulesOverride?: 
     const run = runEstimate(pct.percent, gelRules)
     const lanes = planLanes(source, ladder?.name ?? 'Ladder').map((l) => ({
       sample: l.sample,
-      expected: expectedLabel(l.sizes),
+      expected: l.expected ?? expectedLabel(l.sizes),
       ladder: l.ladder,
       control: l.control,
       note: l.note,
@@ -173,6 +189,48 @@ export function useGelSuggestion(source: LanePlanSource | null, rulesOverride?: 
       lanes,
     }
   }, [source, ladders, rules.gel, rulesOverride])
+}
+
+/**
+ * What a gel's plan says, read-only (V2.25.0): the percentage, the ladder and
+ * the run time, with the lanes under them. This is what the gel needs to show
+ * once the protocol is locked — in an experiment and at the bench you cannot
+ * change the plan, but you do need to know what to pour and how long to run
+ * it, which the lane drawing alone never said.
+ */
+export function GelPlanSummary({ module: m, modules }: { module: GelModule; modules: Module[] | undefined }) {
+  const source = useLaneSource(modules, m.analyses)
+  const suggestion = useGelSuggestion(source, m.rules)
+  if (!modules || !m.analyses || !suggestion || !source) return null
+  return (
+    <div className="gel-suggest read">
+      <p>
+        <span className="strong">{suggestion.percent} % agarose</span>
+        {suggestion.ladderName && <span className="muted"> · {suggestion.ladderName}</span>}
+        <span className="muted">
+          {' '}
+          · about {suggestion.minutes} min at {suggestion.volts} V
+        </span>
+      </p>
+      <p className="hint">Worked out from {source.what}.</p>
+      {!suggestion.covers && <p className="hint">No single percentage separates everything here; the fragments are too far apart in size for one gel.</p>}
+      {suggestion.tooClose.map(([a, b]) => (
+        <p className="hint" key={`${a}-${b}`}>
+          {bpLabel(a)} and {bpLabel(b)} will run as one band on this gel.
+        </p>
+      ))}
+      <ol className="lane-plan">
+        {suggestion.lanes.map((l, i) => (
+          <li key={`${l.sample}-${i}`} className={l.control ? 'control' : undefined}>
+            <span className="num">{i + 1}</span>
+            <span className="strong">{l.sample}</span>
+            <span className="muted num">{l.expected || (l.ladder ? '' : 'nothing expected')}</span>
+            {l.note && <span className="hint">{l.note}</span>}
+          </li>
+        ))}
+      </ol>
+    </div>
+  )
 }
 
 /** The bar above a gel element: what it analyses, what that suggests, and one button. */

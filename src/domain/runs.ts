@@ -1,4 +1,4 @@
-import { groupSteps, type CalcSaved, type Module, type TableModule } from './modules'
+import { stepGroups, type CalcSaved, type Module, type TableModule } from './modules'
 import { toVersion, versionRow, type ProtocolVersion } from './protocols'
 import type { ExperimentCalc } from './projects'
 import { toLotUse, type LotUse } from './reagents'
@@ -120,7 +120,7 @@ export interface Step {
 export function stepsOf(v: ProtocolVersion): Step[] {
   const out: Step[] = []
   let day: string | null = null
-  for (const g of groupSteps(v.modules)) {
+  for (const g of stepGroups(v.modules)) {
     const first = g.modules[0]
     if (first.type === 'day') {
       day = first.label || `Day ${first.day}`

@@ -29,8 +29,8 @@ import { TYPES_FOR_STEP, instrumentDetail, instrumentsOfType } from '../domain/i
 type Change = (m: Module) => void
 
 /** The form for one module in the builder. Every edit calls onChange with the whole new module. */
-export function ModuleEditor({ m, onChange, modules, onChangeOther }: { m: Module; onChange: Change; modules?: Module[]; onChangeOther?: Change }) {
-  const body = <ModuleFields m={m} onChange={onChange} modules={modules} onChangeOther={onChangeOther} />
+export function ModuleEditor({ m, onChange, modules, onChangeOther, onAddModule }: { m: Module; onChange: Change; modules?: Module[]; onChangeOther?: Change; onAddModule?: (m: Module) => void }) {
+  const body = <ModuleFields m={m} onChange={onChange} modules={modules} onChangeOther={onChangeOther} onAddModule={onAddModule} />
   const conds = modules ? conditionsFor(modules, m.id) : null
   const canSplit = !!conds && (m.type === 'text' || m.type === 'callout' || m.type === 'checklist' || m.type === 'calculator')
   if (!canSplit) return body
@@ -45,7 +45,7 @@ export function ModuleEditor({ m, onChange, modules, onChangeOther }: { m: Modul
   )
 }
 
-function ModuleFields({ m, onChange, modules, onChangeOther }: { m: Module; onChange: Change; modules?: Module[]; onChangeOther?: Change }) {
+function ModuleFields({ m, onChange, modules, onChangeOther, onAddModule }: { m: Module; onChange: Change; modules?: Module[]; onChangeOther?: Change; onAddModule?: (m: Module) => void }) {
   const set = <T extends Module>(patch: Partial<T>) => onChange({ ...m, ...patch } as Module)
   const fid = (k: string) => `${m.id}-${k}`
 
@@ -332,11 +332,21 @@ function ModuleFields({ m, onChange, modules, onChangeOther }: { m: Module; onCh
         </div>
       )
 
+    // The section holds no fields of its own: its entries are edited in it,
+    // at the top of the protocol (V2.25.0).
+    case 'dna_used':
+      return (
+        <div className="stack-s">
+          {title}
+          <p className="hint">Everything this protocol works on is listed in the Plasmids/DNA used section at the top of the protocol.</p>
+        </div>
+      )
+
     case 'pcr':
       return (
         <div className="stack-s">
           {title}
-          <PcrEditor m={m} onChange={onChange} modules={modules} />
+          <PcrEditor m={m} onChange={onChange} modules={modules} onAddModule={onAddModule} />
         </div>
       )
 
@@ -344,7 +354,7 @@ function ModuleFields({ m, onChange, modules, onChangeOther }: { m: Module; onCh
       return (
         <div className="stack-s">
           {title}
-          <DigestEditor m={m} onChange={onChange} modules={modules} />
+          <DigestEditor m={m} onChange={onChange} modules={modules} onAddModule={onAddModule} />
         </div>
       )
 

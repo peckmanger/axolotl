@@ -14,6 +14,20 @@ import type { CalcOutput } from '../calc/types'
 
 export const MODULE_SCHEMA_VERSION = 1
 
+/**
+ * Where a module is being shown (V2.25.0). The same element has three jobs:
+ *
+ *   'edit' — the builder: every field, every knob.
+ *   'plan' — a locked protocol, and a protocol sitting inside an experiment:
+ *            what it will do, with the numbers worked out and nothing to tick.
+ *   'run'  — the bench: what to pipette and what to set, first, and the
+ *            reasoning after it.
+ *
+ * Views take it as a prop so each element can answer the question the context
+ * actually asks.
+ */
+export type ViewCtx = 'edit' | 'plan' | 'run'
+
 export type PlateFormat = 6 | 24 | 96 | 384
 export type CalloutTone = 'warning' | 'note' | 'tip'
 
@@ -224,6 +238,17 @@ export interface GibsonModule extends Base {
   saved?: DnaSaved
 }
 
+/**
+ * The "Plasmids/DNA used in this protocol" section (V2.25.0): a pre-summary
+ * of every piece of DNA the protocol works on.
+ *
+ * It holds nothing itself. The DNA entries are the protocol's `sequence`
+ * modules, which are kept at the head of the module list and shown inside
+ * this section instead of as steps of their own, so there is one place where
+ * DNA comes in and the steps below only choose from it.
+ */
+export interface DnaUsedModule extends Base { type: 'dna_used'; note?: string }
+
 /** A machine from the instrument list, attached to a step or standing alone (V2.20.0). */
 export interface InstrumentModule extends Base {
   type: 'instrument'
@@ -250,6 +275,7 @@ export type Module =
   | ImagingModule
   | GelModule
   | ConditionsModule
+  | DnaUsedModule
   | SequenceModule
   | PcrModule
   | DigestModule
@@ -298,6 +324,7 @@ export const MODULE_INFO: ModuleInfo[] = [
   { type: 'imaging', label: 'Imaging', hint: 'Which microscope, and its settings', colour: 'var(--k-imaging)' },
   { type: 'gel', label: 'Gel / blot loading', hint: 'Lanes, samples and a ladder', colour: 'var(--k-gel)' },
   { type: 'conditions', label: 'Conditions', hint: 'The arms: vehicle, 5 mM, 10 mM…', colour: 'var(--k-plate)' },
+  { type: 'dna_used', label: 'Plasmids/DNA used', hint: 'The section at the top: everything this protocol works on', colour: 'var(--k-seq)' },
   { type: 'sequence', label: 'DNA sequence', hint: 'A plasmid or sequence the DNA tools work on', colour: 'var(--k-seq)' },
   { type: 'pcr', label: 'PCR', hint: 'Primers on a sequence: product, Tm and cycling', colour: 'var(--k-pcr)' },
   { type: 'digest', label: 'Restriction digest', hint: 'Enzymes, cut sites, fragments and the reaction', colour: 'var(--k-digest)' },
@@ -313,7 +340,7 @@ export const MODULE_INFO: ModuleInfo[] = [
 export const PALETTE_GROUPS: { id: string; label: string; types: ModuleType[]; folded?: boolean }[] = [
   { id: 'write', label: 'Write', types: ['text', 'checklist', 'callout', 'day', 'conditions'] },
   { id: 'bench', label: 'At the bench', types: ['timer', 'incubation', 'imaging', 'reagent', 'equipment', 'instrument'] },
-  { id: 'dna', label: 'DNA', types: ['sequence', 'pcr', 'digest', 'gibson'], folded: true },
+  { id: 'dna', label: 'DNA', types: ['dna_used', 'sequence', 'pcr', 'digest', 'gibson'], folded: true },
   { id: 'tools', label: 'Tools', types: ['table', 'plate', 'gel'], folded: true },
 ]
 
@@ -354,6 +381,8 @@ export function newModule(type: ModuleType, id: string = newId()): Module {
       return { id, type, gel: newGel('agarose') }
     case 'conditions':
       return { id, type, set: newConditionSet() }
+    case 'dna_used':
+      return { id, type }
     case 'sequence':
       return { id, type, name: '', circular: true, view: 'map' }
     case 'pcr':
@@ -511,6 +540,8 @@ export function moduleSummary(m: Module): string {
       return t || `Image${m.microscope ? ` on ${m.microscope}` : ''}`
     case 'gel':
       return t || `${m.gel.kind === 'western' ? 'Western blot' : 'Gel'} · ${m.gel.lanes.length} lanes`
+    case 'dna_used':
+      return t || 'Plasmids/DNA used in this protocol'
     case 'sequence':
       return t || m.name || 'DNA sequence'
     case 'pcr':
@@ -554,6 +585,67 @@ export function groupSteps(modules: Module[]): StepGroup[] {
   })
   return out
 }
+
+// ------------------------------------------------- the DNA used at the top
+
+/**
+ * The module types that belong to the "Plasmids/DNA used" section rather than
+ * to the steps: the section itself, and the DNA entries it lists.
+ */
+export const DNA_HEAD_TYPES: ModuleType[] = ['dna_used', 'sequence']
+export const isDnaHead = (m: Module) => DNA_HEAD_TYPES.includes(m.type)
+
+/** The section and its DNA entries, in order. */
+export const dnaHead = (modules: Module[]): Module[] => modules.filter(isDnaHead)
+
+/** The DNA entries themselves. */
+export const dnaEntries = (modules: Module[]): SequenceModule[] => modules.filter((m): m is SequenceModule => m.type === 'sequence')
+
+/**
+ * Moves the section and its DNA entries to the head of the list, the section
+ * first, each as a step of its own. Everything else keeps its order, so a
+ * protocol reads the same with its DNA gathered at the top.
+ */
+export function hoistDnaHead(modules: Module[]): Module[] {
+  const head = modules.filter(isDnaHead)
+  if (!head.length) return modules
+  const section = head.filter((m) => m.type === 'dna_used')
+  const entries = head.filter((m) => m.type === 'sequence')
+  const rest = modules.filter((m) => !isDnaHead(m))
+  // Only one section: a second dragged in from the palette folds into the first.
+  const order = [...section.slice(0, 1), ...entries].map((m) => {
+    const copy = { ...m } as Module
+    delete copy.step
+    delete copy.shiftMinutes
+    delete copy.estimateMinutes
+    return copy
+  })
+  return [...order, ...rest]
+}
+
+/**
+ * The section appears by itself as soon as the protocol has any DNA in it, so
+ * nobody has to know it exists to get one.
+ */
+export function ensureDnaUsed(modules: Module[]): Module[] {
+  const wants = modules.some((m) => m.type === 'sequence' || m.type === 'pcr' || m.type === 'digest' || m.type === 'gibson')
+  if (!wants || modules.some((m) => m.type === 'dna_used')) return modules
+  return [newModule('dna_used'), ...modules]
+}
+
+/**
+ * The section to show above the steps, for a protocol written before the
+ * section existed too: a locked version cannot be rewritten, so where it has
+ * DNA entries but no section of its own it gets one to be read through.
+ */
+export function dnaSectionOf(modules: Module[]): DnaUsedModule | null {
+  const own = modules.find((m): m is DnaUsedModule => m.type === 'dna_used')
+  if (own) return own
+  return modules.some((m) => m.type === 'sequence') ? { id: 'dna-used', type: 'dna_used' } : null
+}
+
+/** The steps proper: everything the DNA section covers is not a step. */
+export const stepGroups = (modules: Module[]): StepGroup[] => groupSteps(modules).filter((g) => !isDnaHead(g.modules[0]))
 
 /**
  * Makes step keys consistent after any edit: each step gets a key no other

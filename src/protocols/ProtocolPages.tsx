@@ -1,7 +1,7 @@
 import { COMPUTER } from '../lib/platform'
 import { useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { groupSteps, moduleSummary } from '../domain/modules'
+import { dnaSectionOf, moduleSummary, stepGroups, type ViewCtx } from '../domain/modules'
 import { allFolders, allTags, archiveTemplate, filterTemplates, inLibrary, newProtocol, duplicateProtocol, nextDraft, sortTemplates, TEMPLATE_SORTS, versionRow, type ProtocolVersion, type Template, type TemplateSort, type TemplateState } from '../domain/protocols'
 import { useAction } from '../lib/useAction'
 import { protocolDoc } from '../export/document'
@@ -303,21 +303,29 @@ export function ProtocolPage() {
   )
 }
 
-/** A whole protocol version, read-only, with day markers as section breaks. */
-export function ProtocolReader({ v }: { v: ProtocolVersion }) {
+/**
+ * A whole protocol version, read-only, with day markers as section breaks.
+ *
+ * `ctx` says where it is being read (V2.25.0): 'plan' in the library and
+ * inside an experiment, so every element shows what it will do with the
+ * numbers worked out. The timeline is only shown where there is room for it.
+ */
+export function ProtocolReader({ v, ctx = 'plan', timeline = true }: { v: ProtocolVersion; ctx?: ViewCtx; timeline?: boolean }) {
   if (v.modules.length === 0) return <Empty title="Empty protocol">No modules yet.</Empty>
+  const section = dnaSectionOf(v.modules)
   let step = 0
   return (
     <>
-    <ProtocolTimeline modules={v.modules} name={v.name} />
+    {timeline && <ProtocolTimeline modules={v.modules} name={v.name} />}
     <ProtocolModules.Provider value={v.modules}>
+    {section && <ModuleView m={section} ctx={ctx} />}
     <ol className="reader" aria-label="Protocol steps">
-      {groupSteps(v.modules).map((g) => {
+      {stepGroups(v.modules).map((g) => {
         const first = g.modules[0]
         if (first.type === 'day')
           return (
             <li key={g.key} className="reader-day">
-              <ModuleView m={first} />
+              <ModuleView m={first} ctx={ctx} />
             </li>
           )
         step++
@@ -328,7 +336,7 @@ export function ProtocolReader({ v }: { v: ProtocolVersion }) {
               {g.modules.map((m) => (
                 <div key={m.id} className="reader-mod">
                   <TypeMark type={m.type} />
-                  <ModuleView m={m} />
+                  <ModuleView m={m} ctx={ctx} />
                 </div>
               ))}
             </div>

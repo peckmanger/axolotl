@@ -12,7 +12,7 @@
 // are no time zones in it. Turning that into calendar entries is the last
 // step, in planExperiment (calendar.ts).
 
-import { groupSteps, stepKey, type Module } from './modules'
+import { groupSteps, stepGroups, stepKey, type Module } from './modules'
 import type { WorkingHours } from './workingHours'
 
 export const DEFAULT_START = '10:00'
@@ -237,7 +237,7 @@ const firstStepModules = (groups: ReturnType<typeof groupSteps>, from: number) =
  * first day's midnight). The protocol's first day falls on the day `at` is on.
  */
 export function protocolTimeline(p: ProtocolInput, at: number, index = 0, defaultStart = DEFAULT_START): Timeline {
-  const groups = groupSteps(p.modules)
+  const groups = stepGroups(p.modules)
   const markers = p.modules.filter((m) => m.type === 'day')
   const firstIsMarker = groups[0]?.modules[0].type === 'day'
   // Steps before the first marker belong to the day before it (Day 2 → Day 1),

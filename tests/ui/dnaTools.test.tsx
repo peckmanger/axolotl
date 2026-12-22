@@ -165,15 +165,19 @@ describe('the gel plan (V2.24.0)', () => {
     const digest: DigestModule = { ...(newModule('digest') as DigestModule), templateModule: seq.id, enzymes: ['EcoRI', 'HindIII'] }
     const gel: GelModule = { ...(newModule('gel') as GelModule), analyses: digest.id }
     editor(storage, gel, [seq, digest, gel])
-    // Fragments of 1.01, 2.01 and (uncut) 3.01 kb: a 1.2 % gel is the one
+    // Fragments of 1.01 and 2.01 kb, and the uncut control's supercoiled
+    // (≈2.11 kb) and open-circular (≈4.52 kb) forms: a 1 % gel is the one
     // whose resolving range sits around them.
-    expect(await screen.findByText('1.2 % agarose')).toBeInTheDocument()
+    expect(await screen.findByText('1 % agarose')).toBeInTheDocument()
     expect(screen.getByText(/about \d+ min at \d+ V/)).toBeInTheDocument()
     // Ladder first, then the digest, then the controls.
     const lanes = document.querySelectorAll('.lane-plan li')
     expect(lanes.length).toBeGreaterThan(3)
     expect(lanes[0].textContent).toContain('Ladder')
     expect(document.querySelectorAll('.lane-plan li.control').length).toBe(3)
+    // An uncut plasmid is supercoiled: it runs ahead of its length, with the
+    // nicked open circle behind it, and no band at 1× (V2.25.0).
+    expect(screen.getByText(/≈2.11 kb supercoiled \+ ≈4.52 kb open circle \(3.01 kb uncut\)/)).toBeInTheDocument()
   })
 
   it('writes the plan into the lanes by itself when asked to', async () => {

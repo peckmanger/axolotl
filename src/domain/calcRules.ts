@@ -165,6 +165,7 @@ export const RULE_SECTIONS: RuleSection[] = [
       'Band position: migration is close to linear in log(size) over that range, which is how a gel is read against a ladder.',
       'Run time: speed (cm/h) = k × (V/cm) ÷ percent, and the gel runs until the front has gone the distance below.',
       'k depends on the buffer and the tank. Calibrate it from one real gel in Settings and every estimate afterwards is yours, not a textbook’s.',
+      'An uncut plasmid is not linear: the supercoiled form runs ahead of its length and the nicked open circle behind it, so the no-enzyme lane shows two bands either side of the true size and none at it.',
     ],
     reference: 'Resolving ranges from standard agarose tables; k calibrated per bench',
     fields: [
@@ -172,6 +173,8 @@ export const RULE_SECTIONS: RuleSection[] = [
       f('gel', 'tankCm', 'Electrode spacing', 'cm', 'What the dial’s voltage is divided by', 1),
       f('gel', 'runCm', 'Run the front this far', 'cm', undefined, 0.5),
       f('gel', 'k', 'Mobility constant k', 'cm·%/(V/cm)/h', 'Calibrate from a real gel', 0.1),
+      f('gel', 'supercoiledFactor', 'Supercoiled plasmid runs as', '× its length', 'An uncut plasmid is compact and runs ahead of linear DNA', 0.05),
+      f('gel', 'openCircleFactor', 'Open circle runs as', '× its length', 'The nicked form in the same prep drags behind linear DNA', 0.1),
     ],
   },
 ]

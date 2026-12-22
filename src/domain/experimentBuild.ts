@@ -28,6 +28,13 @@ export interface XBlock {
   text?: string
   /** Protocol block: which protocol it runs. */
   templateId?: string
+  /**
+   * Which version of it (V2.25.0). A protocol gains versions over time, and an
+   * experiment planned around v2 should keep running v2 even once v3 exists.
+   * Missing = whichever version is runnable now, which is what every
+   * experiment did before.
+   */
+  versionId?: string
   /** Reading and count: what was measured, and what it came to. */
   label?: string
   value?: string
@@ -71,6 +78,15 @@ export const BLOCK_GROUPS: { id: BlockInfo['group']; label: string }[] = [
   { id: 'results', label: 'Results' },
 ]
 
+/**
+ * The version of a protocol a block runs: the one it names if that version is
+ * still there and locked, otherwise the newest runnable one (V2.25.0).
+ */
+export function blockVersion<V extends { id: string; locked: boolean }>(block: XBlock, versions: V[], runnable: V | null, latest: V): V {
+  const named = block.versionId ? versions.find((v) => v.id === block.versionId && v.locked) : undefined
+  return named ?? runnable ?? latest
+}
+
 export const blockInfo = (type: BlockType): BlockInfo => BLOCK_INFO.find((b) => b.type === type) ?? BLOCK_INFO[0]
 
 export function newBlock(type: BlockType, fields: Partial<XBlock> = {}): XBlock {
@@ -94,6 +110,7 @@ function toBlock(d: Record<string, unknown>): XBlock | null {
     type,
     text: d.text == null ? undefined : str(d.text),
     templateId: d.templateId == null ? undefined : str(d.templateId),
+    versionId: d.versionId == null ? undefined : str(d.versionId),
     label: d.label == null ? undefined : str(d.label),
     value: d.value == null ? undefined : str(d.value),
     unit: d.unit == null ? undefined : str(d.unit),
@@ -220,10 +237,19 @@ export function materialsOf(versions: { name: string; modules: Module[] }[]): Ma
   return [...out.values()]
 }
 
-/** The protocol versions an experiment actually runs, newest locked one first. */
-export function versionsOf(templates: { templateId: string; runnable: ProtocolVersion | null; latest: ProtocolVersion }[], ids: string[]) {
+/**
+ * The protocol versions an experiment actually runs: the version each
+ * protocol block names, and otherwise the newest locked one (V2.25.0).
+ */
+export function versionsOf(
+  templates: { templateId: string; versions: ProtocolVersion[]; runnable: ProtocolVersion | null; latest: ProtocolVersion }[],
+  ids: string[],
+  blocks: XBlock[] = [],
+) {
   return ids.flatMap((id) => {
     const t = templates.find((x) => x.templateId === id)
-    return t ? [t.runnable ?? t.latest] : []
+    if (!t) return []
+    const block = blocks.find((b) => b.type === 'protocol' && b.templateId === id)
+    return [block ? blockVersion(block, t.versions, t.runnable, t.latest) : (t.runnable ?? t.latest)]
   })
 }

@@ -2306,3 +2306,52 @@ tr.dim td { color: var(--grey); }
  */
 .field label.check { font-size: 14px; font-weight: 600; letter-spacing: 0; text-transform: none; color: inherit; flex-wrap: wrap; }
 .check .hint { flex-basis: 100%; margin: 2px 0 0 30px; text-transform: none; letter-spacing: 0; font-weight: 500; }
+
+/*
+ * "Plasmids/DNA used in this protocol" (V2.25.0): the pre-summary at the top
+ * of a protocol. It reads as a panel rather than a step, so the numbered
+ * steps below it stay the spine of the page.
+ */
+.dnau { border: var(--hair); border-left: 3px solid var(--k-seq); background: var(--paper); padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.dnau-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.dnau-head h3 { margin: 0; font-family: var(--display); font-size: 16px; }
+.dnau-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.dnau-list > li { border-top: var(--hair); padding-top: 8px; }
+.dnau-list > li:first-child { border-top: 0; padding-top: 0; }
+.dnau-row { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.dnau-row .strong { font-size: 15px; }
+.dnau-row .mcard-tools { margin-left: auto; }
+.dnau-body { padding-top: 6px; }
+.dnau-list > li.on .dnau-body { border-left: 3px solid var(--signal); padding-left: 10px; }
+.dnau-search { display: flex; flex-direction: column; gap: 8px; border-top: var(--hair); padding-top: 10px; }
+.dnau-hits { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow: auto; }
+.dnau-hits li { border-bottom: var(--hair); }
+.dnau-hit { width: 100%; text-align: left; background: none; border: 0; cursor: pointer; padding: 7px 4px; display: flex; gap: 10px; align-items: baseline; color: inherit; }
+.dnau-hit:hover, .dnau-hit:focus-visible { background: var(--wash); }
+
+/* A still map inside a protocol: annotated, and nothing to drag out of place. */
+.pmap-box.still { cursor: default; }
+.pmap-box.still .pmap { touch-action: auto; }
+.seq-step.compact .pmap-box { margin-top: 0; }
+
+/*
+ * Choosing an enzyme by typing (V2.25.0). A list in the page, with its own
+ * scrollbar, instead of a native dropdown that fought the card for the wheel.
+ */
+.ezp { position: relative; display: flex; flex-direction: column; gap: 6px; }
+.ezp-list { border: var(--hair); background: var(--paper); max-height: 220px; overflow-y: auto; overscroll-behavior: contain; }
+.ezp-list p { margin: 0; padding: 8px 10px; }
+.ezp-row { width: 100%; text-align: left; background: none; border: 0; border-bottom: var(--hair); cursor: pointer; padding: 7px 10px; display: flex; gap: 10px; align-items: baseline; color: inherit; }
+.ezp-row:last-child { border-bottom: 0; }
+.ezp-row.on { background: var(--wash); }
+.ezp-row .mono { font-size: 12.5px; }
+
+/* The protocol, read inside an experiment: the steps as they will be run. */
+.xb-steps { border-top: var(--hair); padding-top: 10px; }
+.xb-steps .reader { margin-top: 0; }
+.gel-suggest.read { border-top: var(--hair); padding-top: 10px; }
+/* The map in the section is a summary, not the editor: it stays small. */
+.dnau .pmap-box svg { max-height: 300px; }
+.run-dna { border: var(--hair); padding: 8px 12px; }
+.run-dna > summary { cursor: pointer; font-weight: 600; }
+.run-dna .dnau { border: 0; padding: 0; margin: 10px 0 0; }
