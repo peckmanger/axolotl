@@ -2,6 +2,7 @@ import { expiryAlerts, type Reagent, type ReagentLot } from './reagents'
 import type { CultureLine, CultureLog } from './cultures'
 import { careWeek } from './cultureCare'
 import type { Task } from './tasks'
+import type { Sample } from './samples'
 import type { WorkingHours } from './workingHours'
 
 // V2.9.0: the alert area above the sync line. One short list of what the app
@@ -26,6 +27,8 @@ export interface AlertInput {
   lines: CultureLine[]
   logs: CultureLog[]
   tasks: Task[]
+  /** Your tubes (V2.14.0): the ones with nowhere to go need you. */
+  samples?: Sample[]
   hours?: WorkingHours
   /** Problems the app already knows about by itself. */
   sync?: { error?: boolean; offline?: boolean; pending?: number }
@@ -67,6 +70,11 @@ export function alertsFor(input: AlertInput): Alert[] {
   const soon = expiry.filter((e) => e.expiry.level === 'soon')
   if (expired.length) out.push({ id: 'expired', level: 'warn', text: `${plural(expired.length, 'lot')} past its date`, to: '/reagents' })
   if (soon.length) out.push({ id: 'expiring', level: 'note', text: `${plural(soon.length, 'lot')} expiring soon`, to: '/reagents' })
+
+  // Tubes a run made that have not been given a box yet (V2.14.0). They
+  // exist and they have numbers, but nobody could find them.
+  const homeless = (input.samples ?? []).filter((s) => !s.deleted_at && (!s.box_id || !s.position))
+  if (homeless.length) out.push({ id: 'unplaced', level: 'warn', text: `${plural(homeless.length, 'sample')} with no place yet`, to: '/samples?place=1' })
 
   // To-dos whose day has gone.
   const late = tasks.filter((t) => !t.done && !t.deleted_at && t.due && t.due < today)

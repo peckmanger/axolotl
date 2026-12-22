@@ -74,6 +74,20 @@ export interface Sample {
   project_id: string | null
   experiment_ref: string | null
   notes: string | null
+  // Where it came from (V2.14.0): the run that made it, the step inside that
+  // run, and what the protocol called it there ("Tube 3").
+  from_run: string | null
+  from_step: string | null
+  made_as: string | null
+  // What it measured (V2.15.0).
+  plasmid_id: string | null
+  conc_ng_ul: number | null
+  a260_280: number | null
+  measured_on: string | null
+  // Where it sits in a family (V2.16.0).
+  parent_id: string | null
+  thaw_count: number
+  access_note: string | null
   deleted_at?: string | null
 }
 
@@ -83,6 +97,12 @@ export const DEFAULT_BOX = { rows: 9, cols: 9 }
 
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v : null)
 const day = (v: unknown) => str(v)?.slice(0, 10) ?? null
+/** A number from the database, which hands back numerics as strings. */
+const num = (v: unknown) => {
+  if (v === null || v === undefined || v === '') return null
+  const n = Number(v)
+  return Number.isFinite(n) ? n : null
+}
 const clampInt = (v: unknown, lo: number, hi: number, fallback: number) => {
   const n = Number(v)
   return Number.isFinite(n) ? Math.min(Math.max(Math.round(n), lo), hi) : fallback
@@ -193,6 +213,16 @@ export function toSample(d: Record<string, unknown>): Sample {
     project_id: str(d.project_id),
     experiment_ref: str(d.experiment_ref),
     notes: str(d.notes),
+    from_run: str(d.from_run),
+    from_step: str(d.from_step),
+    made_as: str(d.made_as),
+    plasmid_id: str(d.plasmid_id),
+    conc_ng_ul: num(d.conc_ng_ul),
+    a260_280: num(d.a260_280),
+    measured_on: day(d.measured_on),
+    parent_id: str(d.parent_id),
+    thaw_count: clampInt(d.thaw_count, 0, 10_000, 0),
+    access_note: str(d.access_note),
     deleted_at: str(d.deleted_at),
   }
 }
@@ -221,6 +251,16 @@ export function newSample(number: number, name: string, fields: Partial<Sample> 
     project_id: null,
     experiment_ref: null,
     notes: null,
+    from_run: null,
+    from_step: null,
+    made_as: null,
+    plasmid_id: null,
+    conc_ng_ul: null,
+    a260_280: null,
+    measured_on: null,
+    parent_id: null,
+    thaw_count: 0,
+    access_note: null,
     ...fields,
   }
 }

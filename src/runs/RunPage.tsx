@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { formatDuration, moduleSummary, type CalculatorModule, type Module, type ChecklistModule, type GelModule, type IncubationModule, type TableModule, type TimerModule } from '../domain/modules'
 import { pauseAfter, type Pause } from '../domain/runFlow'
+import { outputsOfRun } from '../domain/runOutputs'
 import { TokenText } from '../protocols/HashInput'
 import { Splash, dayAndTime } from './Splash'
 import { toExperiment } from '../domain/projects'
@@ -118,7 +119,11 @@ function RunScreen({ run, state, entries }: { run: Run; state: RunState; entries
       for (const t of state.timers.filter((t) => !t.stoppedAt)) await storage.save('run_entries', row(newEntry(run, 'timer', t.stepId, timerStop(t.id))))
       await storage.save('runs', row(closeRun(run, status)))
       if (canAuthor && experiment && !experiment.signed_at && status === 'finished' && !hasNext) await storage.save('experiments', experimentRow({ ...experiment, status: 'done' }))
-      navigate(hasNext && experiment ? `/experiments/${experiment.id}` : '/book')
+      // V2.14.0: a finished run has made things. Go to the experiment with
+      // the sheet open so they are named while they are still in your hand;
+      // the experiment keeps a way back to it either way.
+      const made = status === 'finished' && outputsOfRun(run).length > 0
+      navigate(experiment && (hasNext || made) ? `/experiments/${experiment.id}${made ? '?outputs=1' : ''}` : '/book')
     })
   }
 

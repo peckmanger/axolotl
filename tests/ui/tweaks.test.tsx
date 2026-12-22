@@ -207,7 +207,7 @@ describe('calculations on the experiment page', () => {
     answerCalc(experimentCalcTarget(x.id, calc.id), { calc: 'agarose', inputs: { percent: '2' }, summary: '2 % gel', rows: [], savedAt: new Date().toISOString() })
     app(storage, `/experiments/${x.id}`)
 
-    expect(await screen.findByText('Deviation')).toBeInTheDocument()
+    expect(await screen.findByText('Deviation', { selector: '.tag' })).toBeInTheDocument()
     await waitFor(async () =>
       expect(toExperiment((await storage.cache.get('experiments', x.id))!.data).settings.calcs).toEqual([
         expect.objectContaining({ moduleId: calc.id, result: expect.objectContaining({ summary: '2 % gel' }) }),

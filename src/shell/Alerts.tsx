@@ -6,6 +6,7 @@ import { localToday, toLot, toReagent } from '../domain/reagents'
 import { toTask } from '../domain/tasks'
 import { useWorkingHours } from '../lib/workingHoursStore'
 import { useRecords, useStorage } from '../storage/StorageProvider'
+import { useStorageUnits } from '../samples/useSamples'
 
 // V2.9.0: the alert area, the strip above the sync line. What the app has
 // noticed and you have not — a lot past its date, a culture that needed
@@ -17,6 +18,7 @@ export function useAlerts(): Alert[] {
   const reagentRecords = useRecords('reagents')
   const lotRecords = useRecords('reagent_lots')
   const taskRecords = useRecords('tasks')
+  const { samples } = useStorageUnits()
   const hours = useWorkingHours()
   const today = localToday()
   const folderMissing = storage.role === 'master' && !storage.readOnly && folder.state !== 'ready'
@@ -30,12 +32,13 @@ export function useAlerts(): Alert[] {
         lines,
         logs,
         tasks: taskRecords.map((r) => toTask(r.data)),
+        samples,
         hours,
         sync: { error: sync.state === 'error', offline: !online || sync.state === 'offline', pending: sync.pending },
         folderMissing,
         held,
       }),
-    [today, reagentRecords, lotRecords, lines, logs, taskRecords, hours, sync.state, sync.pending, online, folderMissing, held],
+    [today, reagentRecords, lotRecords, lines, logs, taskRecords, samples, hours, sync.state, sync.pending, online, folderMissing, held],
   )
 }
 
