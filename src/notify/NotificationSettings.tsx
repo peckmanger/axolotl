@@ -1,3 +1,4 @@
+import { restoreAlerts, useClearedAlerts } from '../lib/clearedAlerts'
 import { useEffect, useState } from 'react'
 import { PLATFORM } from '../lib/platform'
 import { currentSubscription, deviceName, disablePush, enablePush, loadPrefs, permission, pushSupport, refreshDevice, savePrefs, setDeviceName, deviceId, type NotifyPrefs } from './device'
@@ -106,6 +107,8 @@ export function NotificationSettings() {
       {!support.ok && support.reason === 'unsupported' && <p className="notice">This browser cannot receive push notifications. Use Chrome or Edge on a computer, or the Home Screen app on the iPhone.</p>}
       {perm === 'denied' && <p className="notice">Notifications are blocked for Axolotl. {blockedHelp()}</p>}
 
+      <ClearedAlerts />
+
       <div className="field">
         <label id="l-notify-kinds">Send to this device</label>
         <div className="notify-kinds" role="group" aria-labelledby="l-notify-kinds">
@@ -178,5 +181,25 @@ export function NotificationSettings() {
         lock screen (an iPhone Live Activity) needs a native app, which Axolotl is not.
       </p>
     </section>
+  )
+}
+
+/** The lines you cleared from "Needs you" with a right-click, and the way back. */
+function ClearedAlerts() {
+  const cleared = useClearedAlerts()
+  return (
+    <div className="field">
+      <label>Needs you, in the sidebar</label>
+      <p className="hint">
+        A line goes by itself once the thing is done. Right-click one and choose Clear to take it away sooner; it comes back only when something new joins it.
+      </p>
+      {cleared.size > 0 && (
+        <div className="actions">
+          <button className="btn sm" onClick={restoreAlerts}>
+            Show cleared ones again
+          </button>
+        </div>
+      )}
+    </div>
   )
 }

@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { pinOfPath, togglePin, isPinned, type Pin } from './pins'
 import { useTabs } from './tabs'
 import { useDeleteItem } from './deleteFromMenu'
+import { clearAlert } from '../lib/clearedAlerts'
 
 // The app's own right-click menu.
 //
@@ -22,6 +23,8 @@ export interface MenuContext {
   link?: { path: string; text: string }
   /** A link that leaves the app. */
   external?: { href: string; text: string }
+  /** A line of the alert area, and what it is about. */
+  alert?: { about: string[]; passing?: boolean }
   /** The id of a tab in the strip. */
   tabId?: string
   /** Text selected when the menu opened. */
@@ -54,6 +57,8 @@ export function contextOf(target: Element, origin: string, base: string, selecti
   if (selection.trim()) ctx.selection = selection
   const tab = target.closest<HTMLElement>('[data-tab-id]')
   if (tab?.dataset.tabId) ctx.tabId = tab.dataset.tabId
+  const alert = target.closest<HTMLElement>('[data-alert]')
+  if (alert?.dataset.alert) ctx.alert = JSON.parse(alert.dataset.alert) as MenuContext['alert']
   const a = target.closest<HTMLAnchorElement>('a[href]')
   if (a) {
     const text = (a.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 48)
@@ -87,7 +92,9 @@ export function menuItems(
     pinned: (p: Pin) => boolean
     togglePin: (p: Pin) => void
     /** Delete (or archive) what a path shows, when that is possible here. */
-    remove?: (path: string) => MenuItem | null
+    remove?: (path: string) => MenuItem | MenuItem[] | null
+    /** Take an alert off the list. */
+    clearAlert?: (alert: NonNullable<MenuContext['alert']>) => void
   },
 ): { title?: string; items: MenuItem[] } {
   const items: MenuItem[] = []
@@ -105,6 +112,12 @@ export function menuItems(
     return { title: 'Tab', items }
   }
 
+  if (ctx.alert && ctx.link && act.clearAlert) {
+    const { alert, link } = ctx
+    items.push({ label: 'Open', run: () => act.open(link.path) }, { label: 'Clear', run: () => act.clearAlert!(alert) })
+    return { title: link.text || undefined, items }
+  }
+
   if (ctx.link) {
     const { path, text } = ctx.link
     const pin = pinOfPath(path)
@@ -116,7 +129,7 @@ export function menuItems(
       { label: 'Copy link', run: () => act.copy(act.urlOf(path)) },
     )
     const del = act.remove?.(path)
-    if (del) items.push('sep', del)
+    if (del) items.push('sep', ...[del].flat())
     return { title: text || undefined, items }
   }
 
@@ -140,7 +153,7 @@ export function menuItems(
     { label: 'Reload', run: act.reload },
   )
   const del = act.remove?.(here)
-  if (del) items.push('sep', del)
+  if (del) items.push('sep', ...[del].flat())
   return { items }
 }
 
@@ -193,6 +206,7 @@ export function ContextMenu() {
       pinned: (p) => isPinned(p.kind, p.id),
       togglePin: (p) => togglePin(p.kind, p.id),
       remove: deleteItem,
+      clearAlert,
     })
     return { x: e.clientX, y: e.clientY, title, items }
   }

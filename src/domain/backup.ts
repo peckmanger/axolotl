@@ -350,3 +350,13 @@ export function backupDue(lastAt: string | null, changesThisWeek: number, now = 
   if (days >= 7 && changesThisWeek >= 200) return { due: true, days, why: `A busy fortnight: ${changesThisWeek} records changed since the last backup ${days} days ago.` }
   return { due: false, days, why: `Last backup ${days === 0 ? 'today' : `${days} days ago`}.` }
 }
+
+/**
+ * Which reminder this is, so clearing one is not clearing them all (V2.30.1):
+ * a new backup starts over, and an ignored one asks again an interval later.
+ */
+export function backupReminder(lastAt: string | null, now = new Date(), everyDays = BACKUP_EVERY_DAYS): string {
+  const from = lastAt ? Date.parse(lastAt) : 0
+  const start = Number.isNaN(from) ? 0 : from
+  return `backup:${lastAt ?? 'never'}:${Math.floor((now.getTime() - start) / 86_400_000 / Math.max(1, everyDays))}`
+}

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { NavLink } from 'react-router-dom'
-import { alertsFor, worstLevel, type Alert } from '../domain/alerts'
-import { backupDue, LAST_BACKUP_KEY } from '../domain/backup'
+import { alertsFor, withoutCleared, worstLevel, type Alert } from '../domain/alerts'
+import { backupDue, backupReminder, LAST_BACKUP_KEY } from '../domain/backup'
 import { useBackupSettings } from '../lib/backupStore'
+import { forgetPassed, useClearedAlerts } from '../lib/clearedAlerts'
 import { useCultures } from '../cultures/useCultures'
 import { localToday, toLot, toReagent } from '../domain/reagents'
 import { toTask } from '../domain/tasks'
@@ -24,15 +25,24 @@ export function useAlerts(): Alert[] {
   const hours = useWorkingHours()
   const today = localToday()
   const folderMissing = storage.role === 'master' && !storage.readOnly && folder.state !== 'ready'
-  // When the last backup was. Read once; a backup made now rewrites it and
-  // the next read picks it up.
+  // When the last backup was, read again whenever one is made, so the line
+  // goes the moment the backup is done.
   const { everyDays } = useBackupSettings()
   const [lastBackup, setLastBackup] = useState<string | null | undefined>(undefined)
   useEffect(() => {
-    void storage.cache.getMeta<string>(LAST_BACKUP_KEY).then((v) => setLastBackup(v ?? null))
+    let live = true
+    const read = () => void storage.cache.getMeta<string>(LAST_BACKUP_KEY).then((v) => live && setLastBackup(v ?? null))
+    read()
+    const stop = storage.cache.subscribeMeta((key) => {
+      if (key === LAST_BACKUP_KEY) read()
+    })
+    return () => {
+      live = false
+      stop()
+    }
   }, [storage])
   // The demo site and the phone are not where a backup is made.
-  const backup = lastBackup === undefined || storage.readOnly || storage.role !== 'master' ? undefined : backupDue(lastBackup, sync.pending ?? 0, new Date(), everyDays)
+  const backup = lastBackup === undefined || storage.readOnly || storage.role !== 'master' ? undefined : { ...backupDue(lastBackup, sync.pending ?? 0, new Date(), everyDays), about: backupReminder(lastBackup, new Date(), everyDays) }
   const held = storage.held?.items.length ?? 0
   return useMemo(
     () =>
@@ -56,7 +66,10 @@ export function useAlerts(): Alert[] {
 
 /** The list itself. Hidden entirely when there is nothing to say. */
 export function Alerts() {
-  const alerts = useAlerts()
+  const all = useAlerts()
+  const cleared = useClearedAlerts()
+  const alerts = withoutCleared(all, cleared)
+  useEffect(() => forgetPassed(new Set(all.flatMap((a) => a.about))), [all])
   const worst = worstLevel(alerts)
   if (!alerts.length) return null
   return (
@@ -66,7 +79,7 @@ export function Alerts() {
         <span className={`alerts-count ${worst}`}>{alerts.length}</span>
       </div>
       {alerts.map((a) => (
-        <NavLink key={a.id} to={a.to} className={`alert ${a.level}`}>
+        <NavLink key={a.id} to={a.to} className={`alert ${a.level}`} data-alert={JSON.stringify({ about: a.about, passing: a.passing })}>
           <span className="alert-dot" aria-hidden="true" />
           <span className="grow">{a.text}</span>
         </NavLink>

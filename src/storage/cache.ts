@@ -92,6 +92,7 @@ interface Schema extends DBSchema {
 
 export class LocalCache {
   private listeners = new Set<(kinds: Set<Kind>) => void>()
+  private metaListeners = new Set<(key: string) => void>()
   /** Tells other tabs and windows of the app (same database) what changed. */
   private channel: BroadcastChannel | null = null
 
@@ -110,7 +111,12 @@ export class LocalCache {
     this.persistent = persistent
     try {
       this.channel = new BroadcastChannel(`axolotl-cache:${name}`)
-      this.channel.onmessage = (e: MessageEvent<Kind[]>) => {
+      this.channel.onmessage = (e: MessageEvent<Kind[] | { meta: string }>) => {
+        if (!Array.isArray(e.data)) {
+          const { meta } = e.data
+          this.metaListeners.forEach((l) => l(meta))
+          return
+        }
         const set = new Set(e.data)
         if (set.size) this.listeners.forEach((l) => l(set))
       }
@@ -362,6 +368,20 @@ export class LocalCache {
 
   async setMeta(key: string, value: unknown) {
     await this.db.put('meta', value, key)
+    this.metaListeners.forEach((l) => l(key))
+    try {
+      this.channel?.postMessage({ meta: key })
+    } catch {
+      // channel closed
+    }
+  }
+
+  /** Hears about a small value being rewritten, here or in another window. */
+  subscribeMeta(listener: (key: string) => void) {
+    this.metaListeners.add(listener)
+    return () => {
+      this.metaListeners.delete(listener)
+    }
   }
 
   async deleteMeta(key: string) {
