@@ -1,6 +1,6 @@
 import { COMPUTER } from '../lib/platform'
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { SWATCHES } from '../domain/modules'
 import {
   compareCodes,
@@ -46,6 +46,7 @@ import { Attachments, useAttachments } from '../experiments/Attachments'
 import { useNotes } from '../notes/NotesPages'
 import { newNote, noteRow, noteTitle } from '../domain/notes'
 import { ExperimentCalcs } from '../experiments/ExperimentCalcs'
+import { RunOutputsSheet, useUndecidedOutputs } from '../samples/RunOutputs'
 import { ExperimentProtocols, ExperimentTimeline } from '../experiments/ExperimentPlan'
 import { ExperimentCultures } from '../cultures/ExperimentCultures'
 import { SignatureSection } from '../experiments/Signature'
@@ -751,6 +752,17 @@ export function ExperimentPage() {
   const project = x && projects.find((p) => p.id === x.project_id)
   const runs = useRuns().filter((r) => r.run.experiment_ref === id)
   const attachments = useAttachments(id ?? '')
+  const [params, setParams] = useSearchParams()
+  // What the runs made and nobody has sorted out yet (V2.14.0). The sheet
+  // opens by itself the moment a run finishes (?outputs=1) and stays
+  // reachable from the section below until every line has been answered.
+  const { left: toSort } = useUndecidedOutputs(id, runs.map((r) => r.run))
+  const sheetOpen = params.get('outputs') === '1' && toSort.length > 0
+  const closeSheet = () => {
+    const next = new URLSearchParams(params)
+    next.delete('outputs')
+    setParams(next, { replace: true })
+  }
 
   if (!x)
     return (
@@ -858,6 +870,21 @@ export function ExperimentPage() {
               </dl>
             )}
         </section>
+        {!!toSort.length && (
+          <section className="section">
+            <h2 className="h2">What came out</h2>
+            <p className="hint">
+              {toSort.length} numbered thing{toSort.length === 1 ? '' : 's'} the runs made — tubes, fragments and plates — that you have not said yes or no to yet. Keeping one
+              turns it into a sample with its own number.
+            </p>
+            <div className="actions">
+              <button className="btn dark" onClick={() => setParams({ outputs: '1' })}>
+                Sort them out
+              </button>
+            </div>
+          </section>
+        )}
+        {sheetOpen && <RunOutputsSheet experimentId={x.id} projectId={x.project_id} runs={runs.map((r) => r.run)} onClose={closeSheet} />}
         <ExperimentCalcs experiment={x} modules={template ? (template.runnable ?? template.latest).modules : []} canAuthor={edit} />
         <ExperimentCultures experiment={x} canAuthor={edit} />
         <GelSourcesProvider value={{ samples: x.settings.samples ?? [], attachments: attachments.filter((a) => a.kind === 'gel' || a.kind === 'blot' || a.kind === 'image').map((a) => ({ id: a.id, name: a.caption || a.original_name || a.file_name })) }}>

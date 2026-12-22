@@ -13,7 +13,9 @@ import { toLotUse, type LotUse } from './reagents'
 //     The current state of a run is worked out by replaying its entries.
 
 export type RunStatus = 'running' | 'paused' | 'finished' | 'abandoned'
-export type EntryKind = 'step_done' | 'step_undone' | 'note' | 'deviation' | 'timer' | 'value'
+// 'outputs' (V2.14.0) is what a run decided to keep when it finished: the
+// samples it made, and the labels it deliberately left as intermediates.
+export type EntryKind = 'step_done' | 'step_undone' | 'note' | 'deviation' | 'timer' | 'value' | 'outputs'
 
 export interface Run {
   id: string
