@@ -14,13 +14,14 @@ import {
   type InstrumentType,
 } from '../domain/instrumentRecords'
 import { useAction } from '../lib/useAction'
-import { Empty, PageHead } from '../pages/Page'
+import { Empty } from '../pages/Page'
 import { SidePanel } from '../shell/SidePanel'
 import { useCanWrite, useOptionalRecords, useStorage } from '../storage/StorageProvider'
 
 // The machines in the lab (V2.20.0): a list you can scan, and a panel on the
 // right for the details, the way a database entry is edited everywhere else
-// in the app.
+// in the app. It was a place of its own until V2.31.0; Paul moved it to
+// Settings, since machines are set up once and then only pointed at.
 
 /** Every instrument, retired ones left out. */
 export function useInstruments(): Instrument[] {
@@ -45,7 +46,7 @@ function serviceLabel(i: Instrument): string {
   return `Due ${niceDate(i.service_due)}`
 }
 
-export function InstrumentsPage() {
+export function InstrumentsSettings() {
   const { storage } = useStorage()
   const { canWrite, reason } = useCanWrite('instruments')
   const list = useInstruments()
@@ -76,20 +77,18 @@ export function InstrumentsPage() {
 
   return (
     <>
-      <PageHead
-        crumb="Lab"
-        title="Instruments"
-        actions={
-          canWrite && (
-            <span className="actions tight" style={{ paddingTop: 0 }}>
-              <button className="btn primary" onClick={() => setChosen(newInstrument())}>
-                New instrument
-              </button>
-            </span>
-          )
-        }
-      />
-      <div className="page wide">
+      <section className="section" aria-labelledby="s-instruments">
+        <h2 className="h2" id="s-instruments">
+          Instruments
+        </h2>
+        <p className="hint">The machines in the lab, for a protocol step to point at. A machine you set up here is offered wherever a step asks for one.</p>
+        {canWrite && (
+          <div className="actions" style={{ paddingBottom: 14 }}>
+            <button className="btn primary" onClick={() => setChosen(newInstrument())}>
+              New instrument
+            </button>
+          </div>
+        )}
         {error && (
           <p className="error" role="alert">
             {error}
@@ -165,7 +164,7 @@ export function InstrumentsPage() {
             </table>
           </div>
         )}
-      </div>
+      </section>
       {chosen && (
         <SidePanel title={list.some((i) => i.id === chosen.id) ? chosen.name || 'Instrument' : 'New instrument'} onClose={() => setChosen(null)}>
           <InstrumentForm

@@ -19,6 +19,8 @@ import { PlanSettings } from './PlanSettings'
 import { PrepSettings } from './PrepSettings'
 import { TodoSettings } from './TodoSettings'
 import { ShortcutSettings } from './ShortcutSettings'
+import { PaperSettings } from './PaperSettings'
+import { InstrumentsSettings } from '../instruments/InstrumentsPage'
 
 // The parts of Settings, in the order the side list shows them. A new part is
 // one entry here: an id (it is the address, /settings/<id>), a name, one line
@@ -53,6 +55,8 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'editor', label: 'Protocol editor', blurb: '# commands, chained calculators, incubators, ladders', render: () => <EditorSettings /> },
   { id: 'calculations', label: 'Calculation rules', blurb: 'Melting temperature, primer design, digests, Gibson, gels', render: () => <CalcRulesSettings /> },
   { id: 'parasites', label: 'Parasite lines', blurb: 'Replication time and the stages of each line', render: () => <ParasiteSettings /> },
+  { id: 'papers', label: 'Papers', blurb: 'Table columns, views, labels for annotations, citation style, online lookup', render: () => <PaperSettings /> },
+  { id: 'instruments', label: 'Instruments', blurb: 'The machines in the lab, where they stand and when service is due', render: () => <InstrumentsSettings /> },
   { id: 'enzymes', label: 'Restriction enzymes', blurb: 'The enzymes a plasmid map offers', render: () => <EnzymeSettings /> },
   { id: 'shortcuts', label: 'Keyboard shortcuts', blurb: 'Option + Space for Search, tabs from the keyboard', render: () => <ShortcutSettings /> },
   { id: 'backup', label: 'Backup and security', blurb: 'The whole account as one zip, restoring it, and what the cloud holds', render: () => <BackupSettings /> },

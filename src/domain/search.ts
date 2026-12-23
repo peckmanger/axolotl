@@ -9,6 +9,7 @@ import type { Reagent } from './reagents'
 import { recipeLine, type Recipe } from './recipes'
 import type { Task } from './tasks'
 import type { PlanView } from './planView'
+import { citeLine, type Paper } from './papers'
 import { showCode } from './codes'
 
 // Search (V2.4.0): everything in Axolotl, searched as you type. Each record
@@ -16,7 +17,7 @@ import { showCode } from './codes'
 // query matches when every word in it is found somewhere in the item, and
 // the score prefers the title, then tags and codes, then the rest.
 
-export type SearchKind = 'project' | 'experiment' | 'protocol' | 'reagent' | 'recipe' | 'plasmid' | 'primer' | 'note' | 'culture' | 'event' | 'task' | 'overview'
+export type SearchKind = 'project' | 'experiment' | 'protocol' | 'reagent' | 'recipe' | 'plasmid' | 'primer' | 'note' | 'culture' | 'event' | 'task' | 'paper' | 'overview'
 
 export const SEARCH_KINDS: { id: SearchKind; label: string }[] = [
   { id: 'experiment', label: 'Experiment' },
@@ -30,6 +31,7 @@ export const SEARCH_KINDS: { id: SearchKind; label: string }[] = [
   { id: 'culture', label: 'Culture' },
   { id: 'event', label: 'Calendar' },
   { id: 'task', label: 'To-do' },
+  { id: 'paper', label: 'Paper' },
   { id: 'overview', label: 'Overview' },
 ]
 export const kindLabel = (k: SearchKind) => SEARCH_KINDS.find((x) => x.id === k)?.label ?? k
@@ -167,6 +169,8 @@ export interface SearchSources {
   cultures: CultureLine[]
   events: CalendarEvent[]
   tasks: Task[]
+  /** Empty on the phone, which has no papers. */
+  papers: Paper[]
 }
 
 const joined = (...xs: (string | null | undefined)[]) => xs.filter((x): x is string => !!x && !!x.trim()).join(' · ')
@@ -216,6 +220,17 @@ export function searchItems(s: SearchSources): SearchItem[] {
   for (const c of s.cultures) out.push({ kind: 'culture', id: c.id, title: c.name, keys: [c.organism ?? '', c.strain ?? ''], body: plain(c.source ?? ''), path: `/cultures/${c.id}`, date: c.thawed_on, sub: joined(c.organism, c.strain) })
   for (const e of s.events) out.push({ kind: 'event', id: e.id, title: e.title, keys: [], body: '', path: `/calendar?day=${e.day}`, date: e.day, sub: joined(e.day, e.time, projectName(e.project_id)) })
   for (const t of s.tasks) out.push({ kind: 'task', id: t.id, title: t.title, keys: [], body: plain(t.notes ?? ''), path: '/todos', date: t.due, sub: joined(t.due ? `due ${t.due}` : null, t.done ? 'done' : null, projectName(t.project_id)) })
+  for (const p of s.papers)
+    out.push({
+      kind: 'paper',
+      id: p.id,
+      title: p.title || 'Untitled paper',
+      keys: [...p.keywords, ...p.keywords.map((k) => `#${k}`), ...p.authors.map((a) => a.family), p.year ?? '', p.doi ?? '', p.pmid ?? '', p.journal ?? '', p.journal_abbrev ?? ''],
+      body: plain(joined(p.comments, p.notes, p.abstract)),
+      path: `/papers?paper=${p.id}`,
+      date: p.added_at.slice(0, 10),
+      sub: joined(citeLine(p), p.keywords.join(', ')),
+    })
   return out
 }
 

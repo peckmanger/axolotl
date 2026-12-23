@@ -671,6 +671,14 @@ export function normaliseSteps(modules: Module[]): Module[] {
   return out
 }
 
+/** Adds a module at the end of a step, or, with no step, as a new one at the end. */
+export function addToStep(modules: Module[], key: string | null, m: Module): Module[] {
+  const g = key === null ? undefined : groupSteps(modules).find((g) => g.key === key)
+  if (!g) return normaliseSteps([...modules, m])
+  const at = g.start + g.modules.length
+  return normaliseSteps([...modules.slice(0, at), { ...m, step: g.key }, ...modules.slice(at)])
+}
+
 /** Puts module `index` and the rest of its step into a new step of their own. */
 export function splitStepAt(modules: Module[], index: number): Module[] {
   const key = stepKey(modules[index])

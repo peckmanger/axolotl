@@ -69,7 +69,7 @@ export function BackupSettings() {
 
   const download = () =>
     run(async () => {
-      const made = await makeBackup(storage, { version: appVersion() })
+      const made = await makeBackup(storage, { version: appVersion(), paperPdfs: settings.paperPdfs })
       const url = URL.createObjectURL(made.blob)
       const a = document.createElement('a')
       a.href = url
@@ -129,6 +129,11 @@ export function BackupSettings() {
           {drill ? 'Hide the drill' : 'Read the restore drill'}
         </button>
       </div>
+      <label className="checkline" style={{ marginTop: 14 }}>
+        <input type="checkbox" checked={settings.paperPdfs} onChange={(e) => setBackupSettings({ paperPdfs: e.target.checked })} />
+        <span>Include the PDFs of your papers</span>
+      </label>
+      <p className="hint">A large library makes a large zip. Without them the entries, folders and annotations are still in it.</p>
       <div className="field" style={{ marginTop: 14 }}>
         <label htmlFor="backup-every">Ask for a backup every</label>
         <div className="with-unit">

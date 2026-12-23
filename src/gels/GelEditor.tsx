@@ -1,6 +1,6 @@
 import { useEffect, useState, type DragEvent } from 'react'
 import { GEL_KINDS, ladderKindOf, LANE_COLUMNS, laneRows, loadLane, moveLane, newGel, newLane, setLaneCount, type GelData, type GelKind, type GelLane } from '../domain/gels'
-import { allLadders, bandLabel, bandPosition, ladderById, parseBands, parseSize, saveCustomLadders, customLadders, type Ladder } from '../domain/ladders'
+import { allLadders, bandLabel, bandPosition, ladderById, parseBands, parseSizes, saveCustomLadders, customLadders, type Ladder } from '../domain/ladders'
 import type { GelModule, Module } from '../domain/modules'
 import { GelPlanBar } from './GelPlanBar'
 
@@ -66,7 +66,7 @@ export function GelPicture({ gel }: { gel: GelData }) {
         ))}
       {gel.lanes.map((l, i) => {
         const x = left + i * laneW
-        const exp = parseSize(l.expected, kind)
+        const expected = l.ladder ? [] : parseSizes(l.expected, kind)
         return (
           <g key={l.id}>
             <text className="gel-lane-no" x={x + laneW / 2 - 3} y={top - 16} textAnchor="middle">
@@ -74,7 +74,11 @@ export function GelPicture({ gel }: { gel: GelData }) {
             </text>
             <rect className="gel-well" x={x + 3} y={top - 8} width={laneW - 12} height={4} />
             {l.ladder && ladder && ladder.bands.map((b) => <rect key={b} className={`gel-band${ladder.bold?.includes(b) ? ' bold' : ''}`} x={x + 3} y={y(b) - 1.5} width={laneW - 12} height={ladder.bold?.includes(b) ? 4 : 3} />)}
-            {!l.ladder && exp && <rect className="gel-expected" x={x + 3} y={y(exp) - 2} width={laneW - 12} height={4} />}
+            {expected.map((e, n) => (
+              <rect key={n} className="gel-expected" x={x + 3} y={y(e.size) - 2} width={laneW - 12} height={4}>
+                <title>{e.text}</title>
+              </rect>
+            ))}
           </g>
         )
       })}

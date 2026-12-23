@@ -1,6 +1,7 @@
 import type { LocalCache } from '../storage/cache'
 import type { Storage } from '../storage/storage'
 import { demoRecords } from './data'
+import { demoPdf } from './papers'
 
 // Fills a fresh cache with the demo lab and then locks it (V2.7.0).
 //
@@ -11,7 +12,7 @@ import { demoRecords } from './data'
 
 const SEEDED = 'demo:seeded'
 /** Bumped when the demo data changes, so an old browser copy is replaced. */
-const VERSION = 3
+const VERSION = 4
 
 /** StrictMode opens the storage twice; the lab is only filled once. */
 let filling: Promise<void> | null = null
@@ -20,6 +21,8 @@ export async function seedDemo(storage: Storage, now = new Date()): Promise<void
   const cache: LocalCache = storage.cache
   filling ??= fill(cache, now)
   await filling
+  // Without its PDF the demo still opens; the reader then says the file is not there.
+  await demoPdf(storage).catch(() => undefined)
   storage.readOnly = true
 }
 

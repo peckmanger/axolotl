@@ -4,6 +4,7 @@ import { contentSecurityPolicy } from '../src/lib/csp'
 
 // The policy that goes into the built index.html (GitHub Pages can't send headers).
 
+const lookup = ['https://api.crossref.org', 'https://www.ebi.ac.uk']
 const parse = (p: string) => Object.fromEntries(p.split('; ').map((d) => [d.split(' ')[0], d.split(' ').slice(1)]))
 
 describe('Content Security Policy', () => {
@@ -15,10 +16,10 @@ describe('Content Security Policy', () => {
     expect(p['base-uri']).toEqual(["'self'"])
   })
 
-  it('lets data go only to this site and the one Supabase project', () => {
-    expect(parse(contentSecurityPolicy('https://abcdefghijklmnopqrst.supabase.co/rest/v1/'))['connect-src']).toEqual(["'self'", 'https://abcdefghijklmnopqrst.supabase.co'])
-    expect(parse(contentSecurityPolicy(undefined))['connect-src']).toEqual(["'self'"])
-    expect(parse(contentSecurityPolicy('http://evil.example'))['connect-src']).toEqual(["'self'"])
+  it('lets data go only to this site, the one Supabase project and the two paper catalogues', () => {
+    expect(parse(contentSecurityPolicy('https://abcdefghijklmnopqrst.supabase.co/rest/v1/'))['connect-src']).toEqual(["'self'", 'https://abcdefghijklmnopqrst.supabase.co', ...lookup])
+    expect(parse(contentSecurityPolicy(undefined))['connect-src']).toEqual(["'self'", ...lookup])
+    expect(parse(contentSecurityPolicy('http://evil.example'))['connect-src']).toEqual(["'self'", ...lookup])
   })
 
   it('is added to index.html by the build', () => {

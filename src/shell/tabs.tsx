@@ -196,6 +196,13 @@ export function useOpenTab() {
   return useCallback((path: string, title?: string) => (c ? c.openTab(path, title) : navigate(path)), [c, navigate])
 }
 
+/** Like useOpenTab, but goes to the tab that already shows the path when there is one. */
+export function useRevealTab() {
+  const c = useContext(Ctx)
+  const navigate = useNavigate()
+  return useCallback((path: string, title?: string) => (c ? c.revealTab(path, title) : navigate(path)), [c, navigate])
+}
+
 /**
  * Closes the tab this page is in and goes back to the one beside it. With no
  * tabs open (one tab, or a test) it simply goes back.

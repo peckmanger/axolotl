@@ -2,6 +2,9 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { countText, entriesOf, restoredRow } from '../domain/archive'
 import { useAction } from '../lib/useAction'
+import { citeLine, toPaper } from '../domain/papers'
+import { purgePaper } from '../papers/usePapers'
+import type { Storage } from '../storage/storage'
 import type { Kind, Row } from '../storage/kinds'
 import { useCanWrite, useRecords, useStorage } from '../storage/StorageProvider'
 
@@ -20,6 +23,8 @@ interface Section {
   /** What the section says when it is empty. */
   blurb: string
   describe: (row: Row) => { title: string; detail: string; to?: string }
+  /** Where more than the record itself has to go. */
+  purge?: (storage: Storage, row: Row) => Promise<void>
 }
 
 /**
@@ -95,6 +100,13 @@ const SECTIONS: Section[] = [
     describe: (n) => ({ title: text(n, 'title') || 'Untitled note', detail: joined(text(n, 'category'), text(n, 'body').slice(0, 60)), to: `/notes/${n.id}` }),
   },
   {
+    kind: 'papers',
+    label: 'Papers',
+    blurb: 'Papers you deleted. Deleting one for good also deletes its PDF and annotations from the lab book folder.',
+    describe: (p) => ({ title: text(p, 'title') || 'Untitled paper', detail: joined(citeLine(toPaper(p)), p.file ? 'with PDF' : null) }),
+    purge: (storage, p) => purgePaper(storage, toPaper(p)),
+  },
+  {
     kind: 'tasks',
     label: 'To-dos',
     blurb: 'To-dos you deleted.',
@@ -155,7 +167,7 @@ function KindSection({ section, open, onToggle }: { section: Section; open: bool
     void run(async () => {
       for (const e of chosen) {
         try {
-          await storage.purge(section.kind, [e.id])
+          await (section.purge ? section.purge(storage, e.row) : storage.purge(section.kind, [e.id]))
         } catch {
           // The server would not let it go — another device has not caught up,
           // or something still points at it. Keep it hidden, which is what

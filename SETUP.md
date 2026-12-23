@@ -1351,3 +1351,32 @@ lost-device steps. Do the drill once now and once a year:
 
 The app reminds you when the newest backup is more than 30 days old and there
 has been work since; the interval is in the same screen.
+
+## Part 27 · Papers (V2.31.0)
+
+There is no SQL to run. The Papers tab lives on the computer only: its
+records, PDFs, annotations and settings are files in the Axolotl folder, and
+none of them is sent to Supabase, not even the titles.
+
+* **Where it is.** Under **More** in the sidebar. To give it one of the seven
+  places, use Settings → **Sidebar**. The phone does not list it.
+* **What is where in the folder.** `papers/` holds one file per paper,
+  `papers/files/` the PDFs, `papers/marks/` the annotations,
+  `papers/folders/` and `papers/settings/` the rest. The PDF you added is never
+  changed: annotations are drawn over it, and **Save a copy with annotations**
+  writes them into a new PDF.
+* **What goes online.** Looking up a DOI, a PubMed number or a pasted reference
+  asks Crossref and Europe PMC for the details. The request holds that text and
+  nothing about you. Settings → **Papers** turns it off.
+* **What does sync.** A quote you send to a protocol, an experiment or a note
+  becomes text in that record and syncs with it.
+* **From Zotero.** File → Export Library → **Zotero RDF**, with Export Files
+  and Export Notes ticked. In Papers, **Import library** and choose the folder
+  Zotero made.
+* **From EndNote.** File → Export → **XML**. In Papers, **Import library**,
+  choose that file and then the library's `.Data` folder for the PDFs. EndNote
+  leaves its groups out of the export, so there are no folders to bring.
+* **Backup.** Papers are in the zip from Settings → Backup and security, and a
+  tick box there leaves the PDFs out when the zip gets too large.
+
+**Instruments** no longer has a tab: it is under Settings → **Instruments**.

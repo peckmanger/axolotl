@@ -1,4 +1,4 @@
-import { NAV } from '../shell/AppShell'
+import { usePlaces } from '../shell/AppShell'
 import { NavIcon } from '../shell/NavIcons'
 import { useEffect, useState } from 'react'
 import { arrange, inSidebar, move, PHONE_SLOTS, SIDEBAR_PLACES, resetNavPrefs, saveNavPrefs, setInSidebar, setOnPhoneBar, setShown, useNavPrefs } from '../shell/navPrefs'
@@ -24,6 +24,7 @@ function usePhoneLayout() {
 }
 
 export function NavSettings() {
+  const NAV = usePlaces()
   const prefs = useNavPrefs()
   const onPhone = usePhoneLayout()
   const list = arrange(NAV, prefs)

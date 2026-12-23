@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { newModule, type DigestModule, type GelModule, type PcrModule, type SequenceModule } from '../../src/domain/modules'
 import { newPlasmid, plasmidRow } from '../../src/domain/plasmids'
 import { cleanSequence, reverseComplement } from '../../src/domain/enzymes'
-import { InstrumentsPage } from '../../src/instruments/InstrumentsPage'
+import { InstrumentsSettings } from '../../src/instruments/InstrumentsPage'
 import { PrimerDesignerPage } from '../../src/dna/PrimerDesigner'
 import { ModuleEditor } from '../../src/protocols/ModuleEditor'
 import { LocalCache } from '../../src/storage/cache'
@@ -37,7 +37,7 @@ function app(storage: Storage, path: string) {
     <StorageProvider storage={storage}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
-          <Route path="/instruments" element={<InstrumentsPage />} />
+          <Route path="/instruments" element={<InstrumentsSettings />} />
           <Route path="/primers/design" element={<PrimerDesignerPage />} />
           <Route path="*" element={<p>elsewhere</p>} />
         </Routes>
@@ -176,8 +176,8 @@ describe('the gel plan (V2.24.0)', () => {
     expect(lanes[0].textContent).toContain('Ladder')
     expect(document.querySelectorAll('.lane-plan li.control').length).toBe(3)
     // An uncut plasmid is supercoiled: it runs ahead of its length, with the
-    // nicked open circle behind it, and no band at 1× (V2.25.0).
-    expect(screen.getByText(/≈2.11 kb supercoiled \+ ≈4.52 kb open circle \(3.01 kb uncut\)/)).toBeInTheDocument()
+    // linear form at its length and the nicked open circle behind (V2.31.0).
+    expect(screen.getByText(/≈2.11 kb supercoiled \+ 3.01 kb linear \+ ≈4.52 kb open circle/)).toBeInTheDocument()
   })
 
   it('writes the plan into the lanes by itself when asked to', async () => {

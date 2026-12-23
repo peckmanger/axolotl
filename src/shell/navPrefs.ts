@@ -131,7 +131,8 @@ export function phoneEntries<T extends NavEntry>(all: T[], prefs: NavPrefs | nul
 
 const base = (all: NavEntry[], prefs: NavPrefs | null): NavPrefs => {
   const p = prefs ?? defaultPrefs(all)
-  return { ...p, order: arrange(all, p).map((n) => n.to) }
+  // A place that has left the app (Instruments, V2.31.0) must not go on taking one of the seven.
+  return { ...p, order: arrange(all, p).map((n) => n.to), ...(p.main ? { main: p.main.filter((x) => all.some((n) => n.to === x)) } : {}) }
 }
 
 /** Moves a place up (-1) or down (+1) in the list. */

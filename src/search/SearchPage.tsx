@@ -7,6 +7,7 @@ import { useExperiments, useProjects, useTemplates } from '../projects/ProjectsP
 import { useReagents } from '../reagents/useReagents'
 import { useRecipes } from '../recipes/useRecipes'
 import { usePlasmids, usePrimers } from '../plasmids/PlasmidsPages'
+import { usePapers } from '../papers/usePapers'
 import { useNotes } from '../notes/NotesPages'
 import { useCultures } from '../cultures/useCultures'
 import { opt, useShortcutsOn } from '../shell/shortcuts'
@@ -43,9 +44,10 @@ export function SearchPage() {
   const cultures = useCultures().lines
   const events = useEvents()
   const tasks = useTasks()
+  const papers = usePapers()
   const items = useMemo(
-    () => searchItems({ projects, experiments, templates, reagents, recipes, plasmids, primers, notes, cultures, events, tasks }),
-    [projects, experiments, templates, reagents, recipes, plasmids, primers, notes, cultures, events, tasks],
+    () => searchItems({ projects, experiments, templates, reagents, recipes, plasmids, primers, notes, cultures, events, tasks, papers }),
+    [projects, experiments, templates, reagents, recipes, plasmids, primers, notes, cultures, events, tasks, papers],
   )
   const all = useMemo(() => search(items, q, { sort }), [items, q, sort])
   const counts = countKinds(all)

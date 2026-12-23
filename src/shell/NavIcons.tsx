@@ -5,7 +5,7 @@
 
 const box = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
 
-export type IconName = 'today' | 'projects' | 'experiments' | 'protocols' | 'notes' | 'book' | 'plan' | 'todos' | 'calc' | 'cultures' | 'plasmids' | 'primers' | 'reagents' | 'recipes' | 'samples' | 'instruments' | 'settings' | 'more' | 'features' | 'cuts' | 'strands' | 'search'
+export type IconName = 'today' | 'projects' | 'experiments' | 'protocols' | 'notes' | 'book' | 'plan' | 'todos' | 'calc' | 'cultures' | 'plasmids' | 'primers' | 'reagents' | 'recipes' | 'samples' | 'instruments' | 'settings' | 'more' | 'features' | 'cuts' | 'strands' | 'search' | 'papers'
 
 export function NavIcon({ name }: { name: IconName }) {
   switch (name) {
@@ -42,6 +42,13 @@ export function NavIcon({ name }: { name: IconName }) {
         <svg {...box} aria-hidden="true">
           <path d="M4.5 4.5h15v15h-15z" />
           <path d="M8 9h8M8 12.5h8M8 16h4.5" />
+        </svg>
+      )
+    case 'papers':
+      return (
+        <svg {...box} aria-hidden="true">
+          <path d="M4 5.5c3-1 5.5-.8 8 1 2.5-1.8 5-2 8-1V18c-3-1-5.5-.8-8 1-2.5-1.8-5-2-8-1z" />
+          <path d="M12 6.5V19" />
         </svg>
       )
     case 'book':

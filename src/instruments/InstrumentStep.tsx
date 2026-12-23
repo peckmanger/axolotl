@@ -39,7 +39,7 @@ export function InstrumentEditor({ m, onChange }: { m: InstrumentModule; onChang
         {!list.length ? (
           <p className="hint">
             No instruments yet.{' '}
-            <button className="linkbtn" type="button" onClick={() => openTab('/instruments', 'Instruments')}>
+            <button className="linkbtn" type="button" onClick={() => openTab('/settings/instruments', 'Settings')}>
               Add one
             </button>{' '}
             and it will be offered here.

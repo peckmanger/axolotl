@@ -4,7 +4,7 @@ import { toNote } from '../../src/domain/notes'
 import { toReagent } from '../../src/domain/reagents'
 import { actionFor } from '../../src/shell/shortcuts'
 
-const empty: SearchSources = { projects: [], experiments: [], templates: [], reagents: [], recipes: [], plasmids: [], primers: [], notes: [], cultures: [], events: [], tasks: [] }
+const empty: SearchSources = { projects: [], experiments: [], templates: [], reagents: [], recipes: [], plasmids: [], primers: [], notes: [], cultures: [], events: [], tasks: [], papers: [] }
 
 const sources: SearchSources = {
   ...empty,

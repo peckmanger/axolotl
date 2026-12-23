@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './auth/AuthProvider'
 import { ChallengeScreen, SetPasswordScreen, EnrolScreen, RecoveryCodesScreen, SignInScreen } from './auth/AuthScreens'
@@ -28,9 +28,13 @@ import { RecipePage, RecipesPage } from './recipes/RecipesPages'
 import { PlasmidPage, PlasmidsPage } from './plasmids/PlasmidsPages'
 import { SamplePage, SamplesPage } from './samples/SamplesPages'
 import { PrimerPage, PrimersPage } from './plasmids/PrimersPages'
-import { InstrumentsPage } from './instruments/InstrumentsPage'
 import { PrimerDesignerPage } from './dna/PrimerDesigner'
 import { SearchPage } from './search/SearchPage'
+
+// Fetched when the tab is first opened, so the rest of the app stays as light as it was.
+const PapersPage = lazy(() => import('./papers/PapersPage').then((m) => ({ default: m.PapersPage })))
+const ReaderPage = lazy(() => import('./papers/Reader').then((m) => ({ default: m.ReaderPage })))
+const later = (page: ReactNode) => <Suspense fallback={<div className="page muted" role="status">Opening…</div>}>{page}</Suspense>
 
 function SignedIn({ services, userId }: { services: Services; userId: string }) {
   const [storage, setStorage] = useState<Storage | null>(null)
@@ -97,8 +101,10 @@ function SignedIn({ services, userId }: { services: Services; userId: string }) 
               <Route path="plasmids/:id" element={<PlasmidPage />} />
               <Route path="primers" element={<PrimersPage />} />
               <Route path="primers/design" element={<PrimerDesignerPage />} />
-              <Route path="instruments" element={<InstrumentsPage />} />
+              <Route path="instruments" element={<Navigate to="/settings/instruments" replace />} />
               <Route path="primers/:id" element={<PrimerPage />} />
+              <Route path="papers" element={later(<PapersPage />)} />
+              <Route path="papers/:id" element={later(<ReaderPage />)} />
               <Route path="search" element={<SearchPage />} />
               <Route path="calc" element={<CalcListPage />} />
               <Route path="calc/:id" element={<CalcPage />} />
