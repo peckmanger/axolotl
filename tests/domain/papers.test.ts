@@ -1,5 +1,5 @@
 import { cite, inText, spansHtml, spansText } from '../../src/domain/citationStyles'
-import { fromLatex, guessFromText, readCitations, splitReferences, toBibtex, toRis } from '../../src/domain/citations'
+import { fromLatex, guessFromText, plainText, readCitations, splitReferences, toBibtex, toRis } from '../../src/domain/citations'
 import { fileFinder, NotALibraryError, readLibrary } from '../../src/domain/libraryImport'
 import { asQuote, findIn, pageWords } from '../../src/domain/paperFind'
 import { around, calloutStart, highlightAt, isEmptyMark, marksRow, mergeLines, moveMark, newMark, strong, thin, toMarks } from '../../src/domain/paperMarks'
@@ -16,6 +16,7 @@ import {
   parseKeywords,
   pdfFileName,
   sortPapers,
+  titleKey,
   toPaper,
   toPaperSettings,
   UNFILED,
@@ -75,6 +76,12 @@ describe('reading citations', () => {
     expect(guessFromText('Trager W, Jensen JB. Human malaria parasites in continuous culture. Science. 1976;193(4254):673-5.')).toMatchObject({ year: '1976' })
   })
 
+  it('leaves no tag behind, not even one made by taking another out', () => {
+    expect(plainText('<jats:p>In <i>P. falciparum</i> &amp; others</jats:p>')).toBe('In P. falciparum & others')
+    expect(plainText('a <scr<b>ipt>x</scr</b>ipt>')).not.toContain('<')
+    expect(titleKey('In <i>vitro</i>')).toBe('invitro')
+  })
+
   it('cleans a DOI out of what surrounds it', () => {
     expect(cleanDoi('https://doi.org/10.1038/nature12876.')).toBe('10.1038/nature12876')
     expect(cleanDoi('doi:10.1016/S0092-8674(00)81683-9')).toBe('10.1016/s0092-8674(00)81683-9')
@@ -94,6 +101,12 @@ describe('writing citations', () => {
 
   it('marks up without letting a title write HTML', () => {
     expect(spansHtml(cite({ ...p, title: 'A <script> & more' }, 'apa'))).toContain('A &lt;script&gt; &amp; more')
+  })
+
+  it('keeps a backslash and other characters LaTeX gives a meaning to', () => {
+    const title = 'Growth of 50 % of K_13 \\ C580Y & others'
+    expect(toBibtex([{ ...p, title }])).toContain('50 \\% of K\\_13 \\textbackslash{} C580Y \\& others')
+    expect(meta(toBibtex([{ ...p, title }])).title).toBe(title)
   })
 
   it('comes back the same from its own BibTeX and RIS', () => {

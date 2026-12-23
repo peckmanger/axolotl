@@ -240,11 +240,23 @@ export const cleanPmcid = (raw: string | null | undefined): string | null => {
 
 // ------------------------------------------------------------------ the same paper twice
 
+/**
+ * Text without its HTML or JATS tags. Taking a tag out can leave a new one
+ * behind ("<<i>b>"), so it goes on until nothing changes.
+ */
+export function stripTags(s: string): string {
+  let was: string
+  do {
+    was = s
+    s = s.replace(/<\/?(jats:)?(p|title|sec|h\d|br|div)\b[^>]*>/gi, ' ').replace(/<\/?[a-z][^>]*>/gi, '')
+  } while (s !== was)
+  return s
+}
+
 export const titleKey = (t: string) =>
-  t
+  stripTags(t)
     .normalize('NFKD')
     .toLowerCase()
-    .replace(/<[^>]+>/g, '')
     .replace(/[^\p{L}\p{N}]+/gu, '')
 
 /** The entry this is already in the library as, if any. */

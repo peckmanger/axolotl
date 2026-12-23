@@ -1,4 +1,4 @@
-import { cleanDoi, cleanPmcid, cleanPmid, emptyMeta, parseKeywords, type Author, type Paper, type PaperForm, type PaperMeta, type PaperType } from './papers'
+import { cleanDoi, cleanPmcid, cleanPmid, emptyMeta, parseKeywords, stripTags, type Author, type Paper, type PaperForm, type PaperMeta, type PaperType } from './papers'
 
 // Reading citations (V2.31.0): whatever you paste or drop, down to entries.
 //
@@ -52,9 +52,7 @@ export function readCitations(text: string): Parsed[] {
 
 /** Tags and entities out of a title or an abstract, and the spaces they leave tidied. */
 export function plainText(s: string | null | undefined): string {
-  return (s ?? '')
-    .replace(/<\/?(jats:)?(p|title|sec|h\d|br|div)\b[^>]*>/gi, ' ')
-    .replace(/<\/?[a-z][^>]*>/gi, '')
+  return stripTags(s ?? '')
     .replace(/&#x([0-9a-f]+);/gi, (_, h: string) => String.fromCodePoint(parseInt(h, 16)))
     .replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)))
     .replace(/&lt;/g, '<')
@@ -275,7 +273,7 @@ export function parseNbib(text: string): PaperMeta[] {
 // ------------------------------------------------------------------ BibTeX
 
 const ACCENTS: Record<string, string> = { '`': '\u0300', "'": '\u0301', '^': '\u0302', '~': '\u0303', '"': '\u0308', '=': '\u0304', '.': '\u0307', u: '\u0306', v: '\u030c', H: '\u030b', c: '\u0327', k: '\u0328', r: '\u030a' }
-const LETTERS: Record<string, string> = { ss: 'ß', o: 'ø', O: 'Ø', ae: 'æ', AE: 'Æ', oe: 'œ', OE: 'Œ', aa: 'å', AA: 'Å', l: 'ł', L: 'Ł', i: 'i', j: 'j', alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', Delta: 'Δ', mu: 'µ', kappa: 'κ', textmu: 'µ', textendash: '–', textemdash: '—', times: '×', textit: '', emph: '', textbf: '', textsuperscript: '', textsubscript: '', mathrm: '', it: '', em: '' }
+const LETTERS: Record<string, string> = { ss: 'ß', o: 'ø', O: 'Ø', ae: 'æ', AE: 'Æ', oe: 'œ', OE: 'Œ', aa: 'å', AA: 'Å', l: 'ł', L: 'Ł', i: 'i', j: 'j', alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', Delta: 'Δ', mu: 'µ', kappa: 'κ', textmu: 'µ', textendash: '–', textbackslash: '\\', textemdash: '—', times: '×', textit: '', emph: '', textbf: '', textsuperscript: '', textsubscript: '', mathrm: '', it: '', em: '' }
 
 /** LaTeX as it is meant to be read: accents joined to their letters, commands and braces gone. */
 export function fromLatex(s: string): string {
@@ -491,7 +489,7 @@ function bibKeys(papers: Paper[]): string[] {
   })
 }
 
-const latex = (s: string) => s.replace(/\\/g, '').replace(/([&%$#_{}])/g, '\\$1')
+const latex = (s: string) => s.replace(/[\\&%$#_{}]/g, (c) => (c === '\\' ? '\\textbackslash{}' : `\\${c}`))
 
 export function toBibtex(papers: Paper[]): string {
   const keys = bibKeys(papers)
