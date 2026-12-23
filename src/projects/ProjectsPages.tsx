@@ -24,6 +24,7 @@ import {
 import { groupTemplates, toVersion } from '../domain/protocols'
 import { today } from '../domain/calendar'
 import { useAction } from '../lib/useAction'
+import { useShown } from '../lib/useShown'
 import { Empty, PageHead } from '../pages/Page'
 import { useCanAuthor, useCanWrite, useRecords, useStorage } from '../storage/StorageProvider'
 import { isOpen } from '../domain/runs'
@@ -892,7 +893,7 @@ export function ExperimentPage() {
         <ExperimentCalcs experiment={x} modules={template ? (template.runnable ?? template.latest).modules : []} canAuthor={edit} />
         <ExperimentCultures experiment={x} canAuthor={edit} />
         <GelSourcesProvider value={{ samples: x.settings.samples ?? [], attachments: attachments.filter((a) => a.kind === 'gel' || a.kind === 'blot' || a.kind === 'image').map((a) => ({ id: a.id, name: a.caption || a.original_name || a.file_name })) }}>
-          <Results experiment={x} canAuthor={edit} />
+          <Results key={x.id} experiment={x} canAuthor={edit} />
         </GelSourcesProvider>
         <SignatureSection x={x} canAuthor={canAuthor} openRuns={runs.filter((r) => isOpen(r.run)).length} />
         <Attachments experiment={x} />
@@ -948,23 +949,27 @@ function Results({ experiment, canAuthor }: { experiment: Experiment; canAuthor:
   const [state, setState] = useState<'saved' | 'pending' | 'error'>('saved')
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const latest = useRef(experiment.results)
+  // Always the experiment as it is now, so a save never puts back an older
+  // one, and so a save coming back is no reason to save again.
+  const current = useRef(experiment)
+  current.current = experiment
+  const shown = useShown()
   const text = draft ?? experiment.results
 
   const flush = useCallback(async () => {
+    clearTimeout(timer.current)
+    timer.current = undefined
     try {
-      await storage.save('experiments', experimentRow({ ...experiment, results: latest.current }))
-      setState('saved')
+      await storage.save('experiments', experimentRow({ ...current.current, results: latest.current }))
+      if (shown.current) setState('saved')
     } catch {
-      setState('error')
+      if (shown.current) setState('error')
     }
-  }, [experiment, storage])
+  }, [storage, shown])
 
   useEffect(
     () => () => {
-      if (timer.current) {
-        clearTimeout(timer.current)
-        void flush()
-      }
+      if (timer.current) void flush()
     },
     [flush],
   )

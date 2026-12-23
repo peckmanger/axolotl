@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent } from 'react'
+import { useShown } from '../lib/useShown'
 import { CALC_KINDS, cloneModule, dnaSectionOf, ensureDnaUsed, groupSteps, hoistDnaHead, insertAt, isDnaHead, joinStepAbove, keyForDrop, MODULE_INFO, moduleInfo, PALETTE_GROUPS, type CalcKind, moduleSummary, newModule, nextDayMarker, normaliseSteps, splitStepAt, type Module, type ModuleType } from '../domain/modules'
 import { normaliseFolder, parseTags, versionRow, type ProtocolVersion } from '../domain/protocols'
 import { errorText } from '../lib/useAction'
@@ -55,19 +56,22 @@ export function Builder({ version, folders, onlyVersion, onDiscarded }: { versio
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [version.id])
 
+  const shown = useShown()
   const flush = useCallback(async () => {
     clearTimeout(timer.current)
     timer.current = undefined
-    setSaveState('saving')
+    if (shown.current) setSaveState('saving')
     try {
       await storage.save('protocol_versions', versionRow(latest.current))
+      if (!shown.current) return
       setSaveState('saved')
       setError(null)
     } catch (e) {
+      if (!shown.current) return
       setSaveState('error')
       setError(errorText(e))
     }
-  }, [storage])
+  }, [storage, shown])
 
   /** Saves a final state now, cancelling any pending autosave (so it can't undo a lock or discard). */
   const finish = async (final: ProtocolVersion) => {
