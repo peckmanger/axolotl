@@ -8,10 +8,10 @@ export interface RunView {
   state: RunState
 }
 
-/** Every run on this device with its entries replayed, newest first. */
-export function useRuns(): RunView[] {
-  const runs = useRecords('runs')
-  const entries = useRecords('run_entries')
+/** Every run on this device with its entries replayed, newest first. `shared` adds those of experiments others share with you. */
+export function useRuns(shared = false): RunView[] {
+  const runs = useRecords('runs', { shared })
+  const entries = useRecords('run_entries', { shared })
   return useMemo(() => {
     const by = new Map<string, Entry[]>()
     for (const r of entries) {

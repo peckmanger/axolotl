@@ -4,6 +4,7 @@ import { experimentRow, type Experiment } from '../domain/projects'
 import { addCorrection, isSigned, sign } from '../domain/signing'
 import { COMPUTER } from '../lib/platform'
 import { useAction } from '../lib/useAction'
+import { Witnesses } from '../sharing/Witnesses'
 import { useStorage } from '../storage/StorageProvider'
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
@@ -44,7 +45,7 @@ export function SignatureSection({ x, canAuthor, openRuns }: { x: Experiment; ca
         </h2>
         <p className="hint">
           When the write-up is complete, sign it. From then on it is fixed: corrections are added underneath, with a timestamp, your name and the reason, and the
-          original stays as signed.
+          original stays as signed. A second person can then sign as a witness.
         </p>
         {error && (
           <p className="error" role="alert">
@@ -80,6 +81,7 @@ export function SignatureSection({ x, canAuthor, openRuns }: { x: Experiment; ca
       <p className="notice" role="status">
         Signed by <strong className="keepcase">{x.signed_by}</strong> on {when(x.signed_at!)}. The record below is exactly as signed; changes are added as corrections.
       </p>
+      <Witnesses x={x} />
       {corrections.length > 0 && (
         <ol className="corrections" aria-label="Corrections">
           {corrections.map((c, i) => (

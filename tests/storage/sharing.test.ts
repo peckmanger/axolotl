@@ -129,7 +129,7 @@ describe('working on the same thing', () => {
     await expect(b.s.save('protocol_versions', { ...pcr, id: id(), version_no: 2, locked: false })).rejects.toThrow(/to read/)
     await expect(b.s.save('experiments', { ...x, deleted_at: new Date().toISOString() })).rejects.toThrow(/can remove/)
     await expect(b.s.save('experiments', { ...x, signed_at: new Date().toISOString() })).rejects.toThrow(/can sign/)
-    await expect(b.s.save('runs', { id: id(), experiment_ref: x.id, protocol_version_id: pcr.id, protocol_snapshot: {}, status: 'running', started_at: new Date().toISOString() })).rejects.toThrow(/runs are theirs/)
+    await expect(b.s.save('runs', { id: id(), experiment_ref: x.id, protocol_version_id: pcr.id, protocol_snapshot: {}, status: 'running', started_at: new Date().toISOString() })).rejects.toThrow(/can start or finish a run/)
     await expect(b.s.purge('experiments', [x.id])).rejects.toThrow(/owner/)
   })
 

@@ -257,6 +257,7 @@ function ShareRow({ share: s, onLeave }: { share: Share; onLeave: () => void }) 
   const id = s.mode === 'copy' ? copy?.split('/').pop() : s.item
   const latest = s.kind === 'protocol' ? versions.filter((r) => r.data.template_id === id).sort((a, b) => Number(b.data.version_no) - Number(a.data.version_no))[0] : undefined
   const x = s.kind === 'experiment' ? experiments.find((r) => r.id === id) : undefined
+  const running = useRecords('runs', { shared: true }).find((r) => x && r.data.experiment_ref === x.id && (r.data.status === 'running' || r.data.status === 'paused'))
   const to = s.mode === 'copy' ? copy : latest || x ? `/${s.kind}s/${s.item}` : null
   const code = latest ? `v${latest.data.version_no}` : x ? showCode(String(x.data.code ?? '')) : ''
   return (
@@ -264,6 +265,11 @@ function ShareRow({ share: s, onLeave }: { share: Share; onLeave: () => void }) 
       <span className="muted share-type">{TYPE[s.kind]}</span>
       <b className="num share-code">{code}</b>
       <span className="grow strong">{String((latest ?? x)?.data.name ?? s.title)}</span>
+      {running && (
+        <Link className="tag live" to={`/runs/${running.id}`}>
+          Running now
+        </Link>
+      )}
       <span className="tag outline">{s.mode === 'copy' ? 'Your copy' : 'Collaborate'}</span>
       <span className="muted share-when">{when(s.created_at)}</span>
       <button type="button" className="linkbtn" onClick={onLeave}>

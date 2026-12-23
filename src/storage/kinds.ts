@@ -81,6 +81,25 @@ export const inCloud = (kind: Kind) => RULES[kind].cloud !== false
 /** Columns the server owns. They are never sent up. */
 export const SERVER_COLUMNS = ['owner', 'created_at', 'updated_at', 'lab_id', 'added_by', 'changed_by'] as const
 
+/**
+ * What only the server fills in (V2.35.0), but the app shows and your folder
+ * keeps: who witnessed an experiment, and whose project it was. Never sent.
+ */
+const HELD: Partial<Record<Kind, readonly string[]>> = { experiments: ['witnesses'], projects: ['handed_from'] }
+
+/** The row as it may be sent. */
+export function withoutHeld(kind: Kind, row: Row): Row {
+  const out = { ...row }
+  for (const k of HELD[kind] ?? []) delete out[k]
+  return out
+}
+/** A row being saved, with what the server filled in as it was. */
+export function keepHeld(kind: Kind, row: Row, before: Row | undefined): Row {
+  const out = withoutHeld(kind, row)
+  for (const k of HELD[kind] ?? []) if (before && k in before) out[k] = before[k]
+  return out
+}
+
 /** The kinds that can be in a lab's library (V2.32.0), parents before what hangs off them. */
 export const LAB_KINDS = ['protocol_versions', 'reagents', 'reagent_lots', 'plasmids', 'primers', 'recipes', 'instruments', 'culture_lines', 'culture_log'] as const satisfies readonly Kind[]
 export type LabKind = (typeof LAB_KINDS)[number]

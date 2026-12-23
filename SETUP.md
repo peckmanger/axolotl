@@ -1463,8 +1463,8 @@ Run `supabase/migrations/20261223180000_sharing.sql` in the SQL editor
   a note or a to-do is filed in a project you share. Papers and attachments
   cannot be shared.
 * **What only the owner can do.** Sign, delete, archive, start a run, and change
-  the notes and to-dos in a shared project. Runs are there to read for now;
-  running together comes with the next version.
+  the notes and to-dos in a shared project. Runs are there to read until the
+  SQL of Part 31 has been run; from then on people can work in them.
 * **Folders.** Shared things stay in their owner's folder and count towards the
   owner's cloud use. They are never written into the other person's folder, and
   they are not offloaded while they are shared.
@@ -1472,3 +1472,51 @@ Run `supabase/migrations/20261223180000_sharing.sql` in the SQL editor
   What they changed offline and had not synced by then is lost.
 * **Copies are made by a computer.** Accept one on the phone and it appears once
   your computer has synced.
+
+## Part 31 · Working together (V2.35.0)
+
+Run `supabase/migrations/20261224090000_together.sql` in the SQL editor
+**before** merging, and after the sharing one from Part 30. It adds one table,
+`witnesses`, two columns, and the rules for joint runs, witnesses and handovers.
+
+**One run, several people**
+
+* In a run, **Add people** asks somebody to work on that experiment with you. It
+  is the same as Share → Collaborate; a shared project counts for every
+  experiment in it. They open it from **Shared with me**, where it says
+  **Running now**.
+* Everybody can tick steps, start timers, fill in values and write notes. Each
+  one shows who made it and when, on the step, in the outline and in the export.
+  The server writes the name, so nobody can write under somebody else's.
+* Only the owner starts, finishes or abandons a run. The record is in the
+  owner's folder and in nobody else's.
+* While a joint run is open, it looks for what the others did every ten seconds.
+  Without a connection you carry on, and your entries follow later, also when
+  the owner has finished the run by then. Once the experiment is signed,
+  nothing more is taken.
+* A timer rings for whoever started it, and for the owner of the run.
+
+**A witness**
+
+* After signing an experiment, choose a person under the signature and press
+  **Ask to witness**. They do not need to be on the experiment, and it is better
+  if they were not.
+* They get a line in the alert area, read the whole record, and choose **Sign as
+  witness** or **Decline**. This needs a connection.
+* Their name and the time appear under your signature and in the export. It
+  cannot be typed in or taken away, and corrections still work as before.
+
+**When somebody leaves**
+
+* Settings → **Admin** → the person → **Deactivate**, then **Hand over**. Choose a
+  successor and either all work or only what is in the lab library. You see how
+  much it is before you confirm.
+* Project numbers stay as they are, because they are on tubes and in signed
+  records, so the successor may have two projects with the same number. The
+  handed-over one says **From** and the name.
+* Not handed over: unfiled notes and to-dos, the calendar, samples and their
+  storage boxes, and papers. Attached files are only in the leaver's folder:
+  copy that folder before the computer is wiped.
+* A project that was moved out of the cloud after two months is only in the
+  leaver's folder too. The page says so; let them back in and press **Bring back
+  to phone** first.

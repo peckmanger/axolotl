@@ -4,7 +4,7 @@ import { numberFor, sharedOut } from '../domain/sharing'
 import { useAction } from '../lib/useAction'
 import type { Kind } from '../storage/kinds'
 import { OtherScope, useOther, useRecords, useStorage, type ScopeOfOther } from '../storage/StorageProvider'
-import { usePeople, useShareState } from './useShares'
+import { usePeople, useShareState, useTogether } from './useShares'
 
 /**
  * Around a page about one thing. When somebody shares that thing with you,
@@ -13,20 +13,21 @@ import { usePeople, useShareState } from './useShares'
  */
 export function Shared({ kind, id, children }: { kind: Kind; id: string | undefined; children: ReactNode }) {
   const state = useShareState()
+  const together = useTogether()
   const { person } = usePeople()
   const records = useRecords(kind, { includeDeleted: true, shared: true })
   const projects = useRecords('projects', { includeDeleted: true, shared: true })
   const scope = useMemo((): ScopeOfOther | null => {
     const rec = id ? records.find((r) => r.shared && (kind === 'protocol_versions' ? r.data.template_id : r.id) === id) : undefined
     if (!rec?.owner) return null
-    const may = kind === 'projects' || kind === 'experiments' || kind === 'protocol_versions' ? !!state?.edit[kind].includes(id!) : false
+    const may = kind === 'projects' || kind === 'experiments' || kind === 'protocol_versions' ? !!state?.edit[kind].includes(id!) : kind === 'runs' && !!together && !!state?.edit.experiments.includes(String(rec.data.experiment_ref))
     return {
       owner: rec.owner,
       name: person(rec.owner).name,
       edit: may || !!rec.lab, // the lab's own rules decide then
       number: numberFor(state, projects.filter((p) => p.owner === rec.owner).map((p) => ({ id: p.id, code: String(p.data.code ?? '') }))),
     }
-  }, [records, projects, state, person, kind, id])
+  }, [records, projects, state, together, person, kind, id])
   return <OtherScope.Provider value={scope}>{children}</OtherScope.Provider>
 }
 
@@ -41,7 +42,8 @@ export function SharedStrip({ kind, id, version }: { kind: 'project' | 'experime
   const rec = records.find((r) => r.id === (version ?? id))
   const out = sharedOut(state, kind, id)
   // Shared through the project it is in, or changed by somebody else once: worth saying too.
-  if (!other && !out.length && !rec?.changedBy) return null
+  // (Not when they have left and this device does not know them.)
+  if (!other && !out.length && !(rec?.changedBy && person(rec.changedBy).known)) return null
   const lastBy = rec?.changedBy ?? rec?.owner
   const last = rec && (!rec.dirty && lastBy && lastBy !== state?.me ? person(lastBy).name : 'you')
   const stop = (share: string, name: string) => {

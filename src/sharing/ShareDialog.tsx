@@ -15,6 +15,8 @@ interface Props {
   title: string
   /** The version on screen, for a protocol. */
   version?: ProtocolVersion
+  /** Only to work on it together, under another name: the run's "Add people". */
+  add?: true
 }
 
 /** The button in a page's head. Not on what is somebody else's, and not where the server cannot share. */
@@ -27,7 +29,7 @@ export function ShareButton(props: Props) {
   return (
     <>
       <button type="button" className="btn" onClick={() => setOpen(true)}>
-        Share
+        {props.add ? 'Add people' : 'Share'}
       </button>
       {open && <ShareDialog {...props} onClose={() => setOpen(false)} />}
     </>
@@ -39,14 +41,14 @@ function useIsMine({ kind, version }: Props) {
   return kind !== 'protocol' || records.some((r) => r.id === version?.id)
 }
 
-function ShareDialog({ kind, id, title, version, onClose }: Props & { onClose: () => void }) {
+function ShareDialog({ kind, id, title, version, add, onClose }: Props & { onClose: () => void }) {
   const { storage } = useStorage()
   const state = useShareState()
   const lab = useLabState()
   const { others, person } = usePeople()
   const { busy, error, setError, run } = useAction()
   const [to, setTo] = useState<string[]>([])
-  const [mode, setMode] = useState<'copy' | 'collaborate'>(kind === 'calendar' ? 'collaborate' : 'copy')
+  const [mode, setMode] = useState<'copy' | 'collaborate'>(kind === 'calendar' || add ? 'collaborate' : 'copy')
   const [leave, setLeave] = useState<ReadonlySet<string>>(new Set())
   const [sent, setSent] = useState<string | null>(null)
 
@@ -114,7 +116,7 @@ function ShareDialog({ kind, id, title, version, onClose }: Props & { onClose: (
       <div className="modal share-dialog" role="dialog" aria-modal="true" aria-labelledby="share-title">
         <div className="row-between">
           <h2 className="h2" id="share-title">
-            Share {thing}
+            {add ? 'Add people to' : 'Share'} {thing}
           </h2>
           <button type="button" className="iconbtn" aria-label="Close" onClick={onClose}>
             ×
@@ -160,7 +162,7 @@ function ShareDialog({ kind, id, title, version, onClose }: Props & { onClose: (
             </div>
             {kind === 'calendar' ? (
               <p className="hint">They see all of your calendar and cannot change it. To-dos, notes and working hours stay yours.</p>
-            ) : (
+            ) : add ? null : (
               <div className="field">
                 <span className="label">How</span>
                 <div className="share-how" role="radiogroup" aria-label="How">
@@ -201,8 +203,8 @@ function ShareDialog({ kind, id, title, version, onClose }: Props & { onClose: (
 
 const COLLABORATE = {
   protocol: 'Each version says who saved it. The plasmids and primers it uses come along to read. Only you can archive it.',
-  experiment: 'Its runs and protocols come along to read. Only you can start a run, sign it or delete it. If you both edit the same box, the last save counts.',
-  project: 'Everything in it comes along: sub-projects, experiments, their protocols, runs, and the notes and to-dos filed in it. Only you can sign or delete.',
+  experiment: 'In its runs they can tick steps and add notes, each with their name. Its protocols come along to read. Only you can start or finish a run, sign it or delete it. If you both edit the same box, the last save counts.',
+  project: 'Everything in it comes along: sub-projects, experiments, their protocols, runs, and the notes and to-dos filed in it. In runs they can tick steps and add notes. Only you can start or finish a run, sign or delete.',
 }
 
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`

@@ -3,7 +3,7 @@ import { nextExperimentCode, toExperiment, toProject } from '../../domain/projec
 import type { Foreign, LocalCache, LocalRecord } from '../cache'
 import { SHARED_KINDS, type Kind, type Row } from '../kinds'
 import { stableStringify } from '../stable'
-import type { LabState, Share, SharedRemote, ShareState, SyncPosition } from './remote'
+import type { LabState, Share, SharedRemote, ShareState, SyncPosition, TogetherState } from './remote'
 import { LAB_STATE } from './labSync'
 
 // Keeps this device's copy of what others share with you (V2.34.0). It works
@@ -13,6 +13,8 @@ import { LAB_STATE } from './labSync'
 
 /** Where the last answer is kept, so the app knows it offline. */
 export const SHARE_STATE = 'share:state'
+/** Witnessing (V2.35.0). It being there at all means the server takes entries from everybody on an experiment. */
+export const TOGETHER_STATE = 'share:together'
 const cursorKey = (kind: Kind) => `share:cursor:${kind}`
 const heldKey = (kind: Kind) => `share:held:${kind}`
 const PAGE = 500
@@ -40,6 +42,10 @@ export class ShareSync {
     return this.cache.getMeta<ShareState>(SHARE_STATE)
   }
 
+  together(): Promise<TogetherState | undefined> {
+    return this.cache.getMeta<TogetherState>(TOGETHER_STATE)
+  }
+
   /** One round at a time; a second caller shares the first one's. */
   sync(): Promise<void> {
     this.running ??= this.run().finally(() => {
@@ -58,6 +64,8 @@ export class ShareSync {
     const next = await this.remote.state()
     if (!next) return
     if (stableStringify(await this.state()) !== stableStringify(next)) await this.cache.setMeta(SHARE_STATE, next)
+    const together = await this.remote.together()
+    if (together && stableStringify(await this.together()) !== stableStringify(together)) await this.cache.setMeta(TOGETHER_STATE, together)
     for (const kind of SHARED_KINDS) await this.pull(kind, next.me, stableStringify(next.kinds[kind] ?? null))
   }
 
@@ -118,7 +126,8 @@ export class ShareSync {
     }
     if (!from?.owner || !from.shared) return null
     const name = await this.nameOf(from.owner)
-    if (kind === 'runs' || kind === 'run_entries') throw new ShareRuleError(`This experiment is ${name}’s, and its runs are theirs. Make a copy to run it yourself.`)
+    if (kind === 'runs') throw new ShareRuleError(`Only ${name} can start or finish a run of this experiment. Make a copy to run it yourself.`)
+    if (kind === 'run_entries') return { of: { owner: from.owner, shared: true, scope: 'shared' }, row: await this.signedEntry(from, row, name) }
     if (kind === 'projects' && !existing) throw new ShareRuleError(`Only ${name} can add sub-projects here.`)
     const edit = (await this.state())?.edit
     const may =
@@ -144,6 +153,14 @@ export class ShareSync {
     return { of: { owner: from.owner, ...(from.lab ? { lab: from.lab } : {}), shared: true, scope: 'shared' }, row }
   }
 
+  /** An entry in a run you are on (V2.35.0), with your name. The server writes the name again. */
+  private async signedEntry(run: LocalRecord, row: Row, owner: string): Promise<Row> {
+    const s = await this.state()
+    if (!s || !(await this.together()) || !s.edit.experiments.includes(String(run.data.experiment_ref))) throw new ShareRuleError(`${owner} shared this run with you to read.`)
+    if (run.data.status === 'finished' || run.data.status === 'abandoned') throw new ShareRuleError(`${owner} has closed this run.`)
+    return { ...row, body: { ...(row.body as object), by: s.me, by_name: await this.nameOf(s.me) } }
+  }
+
   // ------------------------------------------------------------- your choices
 
   async send(to: string[], kind: Share['kind'], item: string | null, title: string, mode: Share['mode'], payload: unknown = null): Promise<number> {
@@ -159,6 +176,22 @@ export class ShareSync {
 
   async stop(id: string) {
     await this.remote.call('share_stop', { p_id: id })
+    await this.refresh()
+  }
+
+  /** Asks somebody to sign a signed experiment as a witness. */
+  async askWitness(experiment: string, to: string, title: string) {
+    await this.remote.call('witness_ask', { p_experiment: experiment, p_to: to, p_title: title })
+    await this.refresh()
+  }
+
+  async answerWitness(id: string, sign: boolean) {
+    await this.remote.call('witness_answer', { p_id: id, p_sign: sign })
+    await this.refresh()
+  }
+
+  async withdrawWitness(id: string) {
+    await this.remote.call('witness_withdraw', { p_id: id })
     await this.refresh()
   }
 
@@ -198,6 +231,7 @@ export class ShareSync {
 
   /** What must stay in the cloud, because somebody works on it with you: ids of projects, experiments and templates. */
   async inUse(): Promise<Set<string>> {
-    return new Set(((await this.state())?.by_me ?? []).flatMap((s) => (s.mode === 'collaborate' && s.item && s.state !== 'declined' ? [s.item] : [])))
+    const read = ((await this.together())?.asked_by_me ?? []).flatMap((w) => (w.state === 'asked' ? [w.experiment] : [])) // the witness has to be able to read it
+    return new Set([...read, ...((await this.state())?.by_me ?? []).flatMap((s) => (s.mode === 'collaborate' && s.item && s.state !== 'declined' ? [s.item] : []))])
   }
 }

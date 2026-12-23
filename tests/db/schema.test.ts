@@ -187,7 +187,9 @@ describe('row level security', () => {
     ]
     // Sharing (V2.34.0): each works for the person asking only; sharingSchema.test.ts.
     const sharing = ['share_answer', 'share_copied', 'share_payload', 'share_send', 'share_set', 'share_state', 'share_stop', 'shared_asked']
-    expect(granted.rows.map((r) => r.proname).sort()).toEqual(['can_read', 'is_aal2', 'ping', 'replace_recovery_codes', 'storage_usage', ...labs, ...sharing].sort())
+    // Working together (V2.35.0): togetherSchema.test.ts.
+    const together = ['admin_hand_over', 'admin_handover_preview', 'together_state', 'witness_answer', 'witness_ask', 'witness_record', 'witness_withdraw']
+    expect(granted.rows.map((r) => r.proname).sort()).toEqual(['can_read', 'is_aal2', 'ping', 'replace_recovery_codes', 'storage_usage', ...labs, ...sharing, ...together].sort())
   })
 
   it('triggers still fire after their functions were closed to the API roles', async () => {

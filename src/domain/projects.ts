@@ -27,6 +27,8 @@ export interface Project {
    * are all still in the folder; the phone says so.
    */
   offloaded_at?: string | null
+  /** Whose it was before an admin handed it over (V2.35.0). */
+  handed_from?: string | null
   deleted_at?: string | null
 }
 
@@ -113,6 +115,7 @@ export function toProject(d: Record<string, unknown>): Project {
     due_date: opt(d.due_date),
     notes: opt(d.notes),
     offloaded_at: opt(d.offloaded_at),
+    handed_from: opt(d.handed_from),
     deleted_at: opt(d.deleted_at),
   }
 }
