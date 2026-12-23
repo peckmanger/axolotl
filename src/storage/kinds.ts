@@ -79,7 +79,12 @@ export const CLOUD_KINDS: readonly Kind[] = KINDS.filter((k) => RULES[k].cloud !
 export const inCloud = (kind: Kind) => RULES[kind].cloud !== false
 
 /** Columns the server owns. They are never sent up. */
-export const SERVER_COLUMNS = ['owner', 'created_at', 'updated_at'] as const
+export const SERVER_COLUMNS = ['owner', 'created_at', 'updated_at', 'lab_id', 'added_by', 'changed_by'] as const
+
+/** The kinds that can be in a lab's library (V2.32.0), parents before what hangs off them. */
+export const LAB_KINDS = ['protocol_versions', 'reagents', 'reagent_lots', 'plasmids', 'primers', 'recipes', 'instruments', 'culture_lines', 'culture_log'] as const satisfies readonly Kind[]
+export type LabKind = (typeof LAB_KINDS)[number]
+export const isLabKind = (kind: Kind): kind is LabKind => (LAB_KINDS as readonly Kind[]).includes(kind)
 
 export type Row = Record<string, unknown> & { id: string }
 

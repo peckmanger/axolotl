@@ -89,7 +89,7 @@ export function useExperiments() {
 }
 
 export function useTemplates() {
-  const versions = useRecords('protocol_versions')
+  const versions = useRecords('protocol_versions', { lab: true })
   return useMemo(() => groupTemplates(versions.map((r) => toVersion(r.data))), [versions])
 }
 

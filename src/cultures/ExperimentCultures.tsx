@@ -13,7 +13,7 @@ const pc = (x: number) => `${x >= 10 ? x.toFixed(1) : x.toFixed(2)} %`
 /** The cultures an experiment uses, how each is doing, and a way to add one. Lives on the experiment page. */
 export function ExperimentCultures({ experiment, canAuthor }: { experiment: Experiment; canAuthor: boolean }) {
   const { storage } = useStorage()
-  const { lines, logs } = useCultures()
+  const { lines, logs } = useCultures(true)
   const { busy, error, run } = useAction()
   const [pick, setPick] = useState('')
   const ids = experiment.settings.cultureIds ?? []

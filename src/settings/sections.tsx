@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
 import { About } from './About'
+import { LabSettings } from '../lab/LabSettings'
+import { AdminSettings } from '../lab/AdminSettings'
 import { PurgeProject } from '../projects/PurgeProject'
 import { Appearance } from './Appearance'
 import { ProtocolArchive } from './ProtocolArchive'
@@ -30,10 +32,14 @@ export interface SettingsSection {
   id: string
   label: string
   blurb: string
+  /** Listed for admins only (V2.32.0). The database does the actual guarding. */
+  adminOnly?: boolean
   render: () => ReactNode
 }
 
 export const SETTINGS_SECTIONS: SettingsSection[] = [
+  { id: 'lab', label: 'You and your lab', blurb: 'Your name, who is in your lab, what you share with it', render: () => <LabSettings /> },
+  { id: 'admin', label: 'Admin', blurb: 'People, labs and invitations', render: () => <AdminSettings />, adminOnly: true },
   { id: 'appearance', label: 'Appearance', blurb: 'Theme and how numbers are written', render: () => <Appearance /> },
   { id: 'sidebar', label: 'Sidebar', blurb: 'Which places show, their order, the phone bar', render: () => <NavSettings /> },
   { id: 'plan', label: 'Plan overview', blurb: 'Which view the first tab opens on', render: () => <PlanSettings /> },

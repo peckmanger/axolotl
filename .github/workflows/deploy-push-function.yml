@@ -1,5 +1,6 @@
-# Puts the push function on your Supabase project, so notifications can be
-# sent while Axolotl is closed. GitHub does it, so nothing has to be
+# Puts Axolotl's server functions on your Supabase project: push (sends
+# notifications while Axolotl is closed) and people (invitations, resetting
+# access, deactivating an account; V2.32.0). GitHub does it, so nothing has to be
 # installed or typed on your own computer.
 #
 # One-time setup (SETUP.md, Part 15.3):
@@ -10,9 +11,9 @@
 #                             .supabase.co
 # Never add the secret / service_role key here; it is not needed.
 #
-# To run it: Actions tab → "Deploy the push function" → Run workflow.
+# To run it: Actions tab → "Deploy the server functions" → Run workflow.
 # It also runs by itself whenever the function's code changes on main.
-name: Deploy the push function
+name: Deploy the server functions
 
 on:
   workflow_dispatch:
@@ -52,7 +53,9 @@ jobs:
           version: latest
       # --no-verify-jwt is deliberate: the scheduler is not a signed-in
       # person, so the function checks who is calling for itself — a shared
-      # secret for the scheduler, your own session for anything else.
+      # secret for the scheduler, your own session for anything else. Nor is
+      # somebody accepting an invitation; people checks the code instead, and
+      # an admin's session for everything only an admin may do.
       # --use-api deploys over Supabase's API, so no Docker is needed here.
       # --yes answers the CLI's "deploy 1 function?" prompt, which it cannot
       # ask here, and --remote is what replaced --project-ref.
@@ -70,3 +73,4 @@ jobs:
           REF="${REF%%/*}"
           echo "Deploying to $REF"
           supabase functions deploy push --no-verify-jwt --use-api --remote="$REF" --yes
+          supabase functions deploy people --no-verify-jwt --use-api --remote="$REF" --yes

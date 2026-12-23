@@ -1,3 +1,4 @@
+import { LabShare, useLabMark } from '../lab/LabShare'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { CHEMICALS, searchMw, type Chemical, type MwHit } from '../domain/chemicals'
@@ -65,6 +66,7 @@ export function ReagentsPage() {
   const { storage } = useStorage()
   const { canWrite, reason } = useCanWrite('reagents')
   const { reagents, lots } = useReagents()
+  const mark = useLabMark('reagents')
   const { busy, error, run } = useAction()
   const navigate = useNavigate()
   const [tab, setTab] = useState<Tab>('mine')
@@ -166,6 +168,7 @@ export function ReagentsPage() {
                     <Link className="row link" key={r.id} to={`/reagents/${r.id}`}>
                       <span className="grow">
                         <span className="strong">{r.name}</span>
+                        {mark(r.id)}
                         <small className="muted block">
                           {[catLabel(r.category), r.supplier, r.catalogue_no, r.mw ? mwText(r.mw) : null].filter(Boolean).join(' · ')}
                         </small>
@@ -316,6 +319,7 @@ export function ReagentPage() {
         }
       />
       <div className="page wide">
+        <LabShare kind="reagents" id={reagent.id} />
         {error && (
           <p className="error" role="alert">
             {error}

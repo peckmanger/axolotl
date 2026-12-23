@@ -158,7 +158,8 @@ export function planOffload(all: Records, ledger: Ledger, nowMs: number, afterDa
   const taken = new Set<string>()
   const take = (r: LocalRecord) => {
     const k = ledgerKey(r.kind, r.id)
-    if (taken.has(k) || gone(r) || r.dirty || !inCloud(r.kind)) return false
+    // Something in the lab library is in use by others, however quiet it is here.
+    if (taken.has(k) || gone(r) || r.dirty || r.lab || !inCloud(r.kind)) return false
     taken.add(k)
     return true
   }

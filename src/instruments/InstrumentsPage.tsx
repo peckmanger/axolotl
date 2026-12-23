@@ -1,3 +1,4 @@
+import { LabShare, useLabMark } from '../lab/LabShare'
 import { useMemo, useState } from 'react'
 import {
   INSTRUMENT_TYPES,
@@ -25,7 +26,7 @@ import { useCanWrite, useOptionalRecords, useStorage } from '../storage/StorageP
 
 /** Every instrument, retired ones left out. */
 export function useInstruments(): Instrument[] {
-  const records = useOptionalRecords('instruments')
+  const records = useOptionalRecords('instruments', { lab: true })
   return useMemo(() => records.map((r) => toInstrument(r.data)).filter((i) => !i.deleted_at), [records])
 }
 
@@ -50,6 +51,7 @@ export function InstrumentsSettings() {
   const { storage } = useStorage()
   const { canWrite, reason } = useCanWrite('instruments')
   const list = useInstruments()
+  const mark = useLabMark('instruments')
   const { busy, error, run } = useAction()
   const [chosen, setChosen] = useState<Instrument | null>(null)
   const [q, setQ] = useState('')
@@ -149,6 +151,7 @@ export function InstrumentsSettings() {
                         <button className="linkbtn strong" onClick={() => setChosen(i)}>
                           {i.name || 'Unnamed'}
                         </button>
+                        {mark(i.id)}
                         {i.out_of_action && <span className="tag warn">Out of action</span>}
                       </td>
                       <td>{instrumentTypeLabel(i.type)}</td>
@@ -167,6 +170,7 @@ export function InstrumentsSettings() {
       </section>
       {chosen && (
         <SidePanel title={list.some((i) => i.id === chosen.id) ? chosen.name || 'Instrument' : 'New instrument'} onClose={() => setChosen(null)}>
+          <LabShare kind="instruments" id={chosen.id} />
           <InstrumentForm
             instrument={chosen}
             busy={busy}

@@ -41,7 +41,7 @@ export function SearchPage() {
   const plasmids = usePlasmids()
   const primers = usePrimers()
   const notes = useNotes()
-  const cultures = useCultures().lines
+  const cultures = useCultures(true).lines
   const events = useEvents()
   const tasks = useTasks()
   const papers = usePapers()

@@ -73,24 +73,29 @@ export function useOptionalStorage(): Storage | null {
 }
 
 /** Like useRecords, but an empty list outside a StorageProvider instead of an error. */
-export function useOptionalRecords(kind: Kind): LocalRecord[] {
+export function useOptionalRecords(kind: Kind, opts: { lab?: boolean } = {}): LocalRecord[] {
+  const lab = !!opts.lab
   const storage = useOptionalStorage()
   const [records, setRecords] = useState<LocalRecord[]>([])
   useEffect(() => {
     if (!storage) return
-    const load = () => void storage.cache.list(kind).then(setRecords)
+    const load = () => void storage.cache.list(kind, { lab }).then(setRecords)
     load()
     return storage.cache.subscribe((kinds) => kinds.has(kind) && load())
-  }, [storage, kind])
+  }, [storage, kind, lab])
   return records
 }
 
-/** Live list of cached records of one kind. Re-reads when that kind changes. */
-export function useRecords(kind: Kind, opts: { includeDeleted?: boolean } = {}): LocalRecord[] {
+/**
+ * Live list of cached records of one kind. Re-reads when that kind changes.
+ * Yours only, unless `lab` asks for the lab library's as well.
+ */
+export function useRecords(kind: Kind, opts: { includeDeleted?: boolean; lab?: boolean } = {}): LocalRecord[] {
   const { storage } = useStorage()
   const [records, setRecords] = useState<LocalRecord[]>([])
   const includeDeleted = !!opts.includeDeleted
-  const load = useCallback(() => void storage.cache.list(kind, { includeDeleted }).then(setRecords), [storage, kind, includeDeleted])
+  const lab = !!opts.lab
+  const load = useCallback(() => void storage.cache.list(kind, { includeDeleted, lab }).then(setRecords), [storage, kind, includeDeleted, lab])
   useEffect(() => {
     load()
     return storage.cache.subscribe((kinds) => kinds.has(kind) && load())

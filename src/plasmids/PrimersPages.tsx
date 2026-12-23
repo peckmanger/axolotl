@@ -1,3 +1,4 @@
+import { LabShare, useLabMark } from '../lab/LabShare'
 import { useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { COMPUTER } from '../lib/platform'
@@ -49,6 +50,7 @@ export function PrimersPage() {
   const { canWrite, reason } = useCanWrite('primers')
   const primers = usePrimers()
   const plasmids = usePlasmids()
+  const mark = useLabMark('primers')
   const { busy, error, run } = useAction()
   const navigate = useNavigate()
   const openTab = useOpenTab()
@@ -173,7 +175,10 @@ export function PrimersPage() {
                 const where = bindingPlasmids(p, plasmids)
                 return (
                   <tr key={p.id} className="clickable" onClick={() => navigate(`/primers/${p.id}`)}>
-                    <td>{p.name}</td>
+                    <td>
+                      {p.name}
+                      {mark(p.id)}
+                    </td>
                     <td>{purposeLabel(p.purpose)}</td>
                     <td>{p.direction === 'fwd' ? 'Forward' : 'Reverse'}</td>
                     <td className="num">{p.sequence.length || '—'}</td>
@@ -257,6 +262,7 @@ export function PrimerPage() {
         }
       />
       <div className="page">
+        <LabShare kind="primers" id={primer.id} />
         {error && (
           <p className="error" role="alert">
             {error}

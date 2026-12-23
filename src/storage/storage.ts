@@ -2,7 +2,8 @@ import { COMPUTER } from '../lib/platform'
 import type { LocalCache, LocalRecord } from './cache'
 import { FolderMirror, type HeldDeletes, type ImportReport } from './folderMirror'
 import { FolderUnavailableError, type FolderStatus, type FolderStore } from './folder/folderStore'
-import { inCloud, RULES, type Kind, type Row } from './kinds'
+import { inCloud, isLabKind, RULES, type Kind, type Row } from './kinds'
+import { LabRuleError, LabSync } from './sync/labSync'
 import { Offloader, type OffloadReport } from './offload'
 import { stableStringify } from './stable'
 import { SignedRecordError, signedChangeRefusal } from '../domain/signing'
@@ -53,6 +54,8 @@ export class Storage {
   readonly sync: SyncEngine
   readonly mirror: FolderMirror
   readonly offloader: Offloader
+  /** The lab library, where the server has one. */
+  readonly lab: LabSync | null
   lastOffload: OffloadReport | null = null
   lastImport: ImportReport | null = null
   lastConflicts: string[] = []
@@ -76,6 +79,7 @@ export class Storage {
         if (this.role === 'viewer' && records.some((r) => r.kind === 'projects')) this.reconcileDue = 0
       },
     })
+    this.lab = remote.lab ? new LabSync(cache, remote.lab) : null
     this.offloader = new Offloader(cache, folder, this.mirror, remote, opts)
   }
 
@@ -130,6 +134,9 @@ export class Storage {
     }
     const result = await this.sync.sync()
     if (result.offline) return result
+    // After your own, and never in its way: trouble with the lab's items must
+    // not look like trouble with yours.
+    await this.lab?.sync().catch(() => undefined)
     if (mac) {
       const last = (await this.cache.getMeta<number>('offload:last')) ?? 0
       if (this.now() - last >= Storage.OFFLOAD_EVERY_MS) {
@@ -217,6 +224,13 @@ export class Storage {
         throw new SignedRecordError('This file was attached before the experiment was signed, so it and its marks stay as they are.')
       }
     }
+    const labOf = isLabKind(kind) && this.lab ? await this.lab.ownerFor(kind, row, existing) : null
+    if (labOf) {
+      // A labmate's item: checked against the lab's rules, then queued. It is
+      // not yours, so it stays out of your folder.
+      await this.lab!.checkEdit(row, existing, labOf)
+      return this.cache.write(kind, row, labOf)
+    }
     // Any edit to an offloaded project is a sign it is in use again: it comes
     // back to the cloud, with everything that went with it (see offload.ts).
     if (kind === 'projects' && existing?.data.offloaded_at && row.offloaded_at !== null) row = { ...row, offloaded_at: null }
@@ -243,6 +257,9 @@ export class Storage {
   async purge(kind: Kind, ids: string[]): Promise<void> {
     if (this.readOnly) throw new DemoReadOnlyError()
     if (this.role === 'viewer') throw new ReadOnlyOnThisDeviceError(kind)
+    for (const id of ids) {
+      if ((await this.cache.get(kind, id))?.owner) throw new LabRuleError('Only its owner can delete this for good. You can ask them, or an admin can take it out of the lab library.')
+    }
     if (kind === 'experiments') {
       for (const id of ids) {
         if ((await this.cache.get(kind, id))?.data.signed_at) throw new SignedRecordError('A signed experiment cannot be removed for good.')

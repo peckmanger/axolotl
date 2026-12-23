@@ -73,6 +73,7 @@ describe('settings', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Appearance' })).toBeInTheDocument()
     const nav = screen.getByRole('navigation', { name: 'Settings' })
     expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual([
+      'You and your lab',
       'Appearance',
       'Sidebar',
       'Plan overview',

@@ -22,10 +22,10 @@ export function usePrepList(days: string[]): PrepItem[] {
   const rules = usePrepSettings()
   const hours = useWorkingHours()
   const recipes = useRecipes()
-  const reagentRecords = useRecords('reagents')
-  const lotRecords = useRecords('reagent_lots')
+  const reagentRecords = useRecords('reagents', { lab: true })
+  const lotRecords = useRecords('reagent_lots', { lab: true })
   const taskRecords = useRecords('tasks')
-  const versionRecords = useRecords('protocol_versions')
+  const versionRecords = useRecords('protocol_versions', { lab: true })
   const experiments = useExperiments().live
   const today = localToday()
 

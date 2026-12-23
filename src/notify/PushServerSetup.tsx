@@ -85,7 +85,7 @@ export function PushServerSetup({ repo = repoFromLocation() }: { repo?: string }
           <b>Make the keys</b>, below, and paste the three secrets into Supabase: <a href={SECRETS_URL} target="_blank" rel="noreferrer">Edge Functions → Secrets</a>.
         </li>
         <li>
-          <b>Deploy the push function</b> from GitHub: <a href={actions} target="_blank" rel="noreferrer">Actions → Deploy the push function</a> → <b>Run workflow</b>. It needs
+          <b>Deploy the server functions</b> from GitHub: <a href={actions} target="_blank" rel="noreferrer">Actions → Deploy the server functions</a> → <b>Run workflow</b>. It needs
           two repository secrets first, <code>SUPABASE_ACCESS_TOKEN</code> (from <a href={TOKENS_URL} target="_blank" rel="noreferrer">your Supabase account tokens</a>) and{' '}
           <code>SUPABASE_PROJECT_REF</code>.
         </li>

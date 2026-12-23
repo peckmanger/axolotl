@@ -14,7 +14,9 @@ export function ProtocolArchive() {
   const { storage } = useStorage()
   const { canAuthor, reason } = useCanAuthor()
   const { busy, error, run } = useAction()
-  const archived = useTemplates().filter((t) => t.archived)
+  // Yours only: a labmate's archived protocol waits in their archive.
+  const own = new Set(useRecords('protocol_versions').map((r) => r.id))
+  const archived = useTemplates().filter((t) => t.archived && own.has(t.latest.id))
   const runs = useRecords('runs', { includeDeleted: true })
   const used = new Set(runs.map((r) => String((r.data as { protocol_version_id?: string }).protocol_version_id ?? '')))
   const runsOf = (t: Template) => runs.filter((r) => t.versions.some((v) => v.id === (r.data as { protocol_version_id?: string }).protocol_version_id)).length

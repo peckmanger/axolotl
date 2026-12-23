@@ -179,7 +179,13 @@ describe('row level security', () => {
       where n.nspname = 'public' and has_function_privilege('authenticated', p.oid, 'execute')`)
     // storage_usage is new in V2.30.0: it counts only your own rows, because
     // it runs as the caller and row level security still applies.
-    expect(granted.rows.map((r) => r.proname).sort()).toEqual(['can_read', 'is_aal2', 'ping', 'replace_recovery_codes', 'storage_usage'])
+    // The labs functions (V2.32.0) check who is asking themselves; that nobody
+    // but an admin gets anywhere with admin_… is in labsSchema.test.ts.
+    const labs = [
+      ...['admin_cancel_invitation', 'admin_invite', 'admin_move', 'admin_overview', 'admin_reset', 'admin_save_lab', 'admin_set_active', 'admin_set_admin'],
+      ...['can_run_version', 'is_admin', 'lab_asked', 'lab_can_edit', 'lab_state', 'my_lab', 'require_admin', 'require_mfa', 'set_lab_auto', 'share_with_lab'],
+    ]
+    expect(granted.rows.map((r) => r.proname).sort()).toEqual(['can_read', 'is_aal2', 'ping', 'replace_recovery_codes', 'storage_usage', ...labs].sort())
   })
 
   it('triggers still fire after their functions were closed to the API roles', async () => {
@@ -218,10 +224,14 @@ describe('row level security', () => {
   })
 
   it('reads go through can_read(), ready for sharing later', async () => {
-    const policies = await q(`select tablename, qual from pg_policies where cmd = 'SELECT' and tablename in
+    const policies = await q(`select tablename, qual from pg_policies where cmd = 'SELECT' and policyname not like '%: read lab' and tablename in
       ('projects','protocol_versions','runs','run_entries','calendar_events','tasks')`)
     expect(policies.rows).toHaveLength(6)
     for (const p of policies.rows) expect(String(p.qual)).toContain('can_read(owner)')
+    // The only other way to see a row: it is in your lab's library, and the request asked for the lab's.
+    const lab = await q(`select qual from pg_policies where policyname like '%: read lab'`)
+    expect(lab.rows).toHaveLength(9)
+    for (const p of lab.rows) expect(String(p.qual)).toMatch(/lab_id = \( SELECT (public\.)?lab_asked\(\)/)
   })
 })
 
@@ -311,10 +321,11 @@ describe('immutable records', () => {
     await expect(as(db, A2, () => q(`update run_entries set body = '{}' where id = $1`, [entry]))).rejects.toThrow(/permission denied/)
     // The run is still open, so its entries stay put.
     expect((await as(db, A2, () => q('delete from run_entries where id = $1', [entry]))).affectedRows).toBe(0)
+    // Until V2.32.0 B could hang an entry of their own on A's run; A never saw it.
     await expect(
       as(db, B2, () => q(`insert into run_entries (id, run_id, kind, recorded_at) values ($1, $2, 'note', now())`, [uuid(), run])),
-    ).resolves.toBeDefined() // B can only write rows they own…
-    expect((await as(db, A2, () => q('select count(*)::int as n from run_entries'))).rows[0].n).toBe(1) // …and A never sees them
+    ).rejects.toThrow(/row-level security/)
+    expect((await as(db, A2, () => q('select count(*)::int as n from run_entries'))).rows[0].n).toBe(1)
   })
 })
 

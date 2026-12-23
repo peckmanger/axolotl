@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import type { PeopleResult } from '../../supabase/functions/_shared/people'
 import { AuthError, type AuthBackend, type AuthErrorCode, type TotpFactor } from './backend'
 
 function mapError(e: unknown): AuthError {
@@ -163,6 +164,16 @@ export function createSupabaseAuthBackend(supabase: SupabaseClient, resetLink: R
 
     async updatePassword(password, code) {
       await unwrap(supabase.auth.updateUser(code ? { password, nonce: code } : { password }))
+    },
+
+    async acceptCode(email, code, password) {
+      const { data, error } = await supabase.functions.invoke('people', { body: { action: 'accept', email, code, password } })
+      if (error) throw new AuthError('network', 'The server could not be reached. Try again in a moment.')
+      const r = data as PeopleResult
+      if (r.ok) return
+      if (r.error === 'weak_password') throw new AuthError('weak_password', 'Use 12 to 72 characters, with letters and at least one number.')
+      if (r.error === 'failed') throw new AuthError('unknown', 'The server could not finish this. Your code still works, so try again in a moment.')
+      throw new AuthError('invalid_code', 'That code does not work for this address. It may have been used or be out of date. Check the address, or ask for a new code.')
     },
 
     async setAvatar(avatar) {

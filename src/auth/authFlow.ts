@@ -2,6 +2,7 @@ import {
   generateRecoveryCodes,
   hashRecoveryCode,
 } from '../../supabase/functions/_shared/recovery'
+import { isWellFormedInviteCode, normaliseEmail } from '../../supabase/functions/_shared/people'
 import { forgetSignIn } from '../lib/authMemory'
 import { AuthError, type AuthBackend, type AuthSession, type TotpEnrolment } from './backend'
 
@@ -133,6 +134,16 @@ export class AuthFlow {
     const problem = passwordProblem(password)
     if (problem) throw new AuthError('weak_password', problem)
     return this.backend.signUp(email.trim().toLowerCase(), password)
+  }
+
+  /** A code from an admin: makes the account or resets it, then signs in. */
+  async acceptCode(email: string, code: string, password: string): Promise<AuthState> {
+    const problem = passwordProblem(password)
+    if (problem) throw new AuthError('weak_password', problem)
+    if (!isWellFormedInviteCode(code)) throw new AuthError('invalid_code', 'The code has 12 letters and numbers, like K7QM-4XWD-9TRA.')
+    if (!this.backend.acceptCode) throw new AuthError('unknown', 'There are no invitations here.')
+    await this.backend.acceptCode(normaliseEmail(email), code, password)
+    return this.signIn(email, password)
   }
 
   async signIn(email: string, password: string): Promise<AuthState> {
