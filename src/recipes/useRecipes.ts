@@ -22,6 +22,6 @@ export async function deleteRecipe(storage: Storage, id: string): Promise<void> 
  * page, and so it is empty rather than an error where there is no storage.
  */
 export function useRecipes(): Recipe[] {
-  const records = useOptionalRecords('recipes')
+  const records = useOptionalRecords('recipes', { lab: true })
   return useMemo(() => records.map((r) => toRecipe(r.data)).filter((r) => !r.deleted_at), [records])
 }

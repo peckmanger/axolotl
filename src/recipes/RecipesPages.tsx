@@ -1,3 +1,4 @@
+import { LabShare, useLabMark } from '../lab/LabShare'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
@@ -41,6 +42,7 @@ export function RecipesPage() {
   const { storage } = useStorage()
   const { canWrite, reason } = useCanWrite('recipes')
   const recipes = useRecipes()
+  const mark = useLabMark('recipes')
   const { busy, error, run } = useAction()
   const navigate = useNavigate()
   const [q, setQ] = useState('')
@@ -123,6 +125,7 @@ export function RecipesPage() {
               <Link className="row link" key={r.id} to={`/recipes/${r.id}`}>
                 <span className="grow">
                   <span className="strong">{r.name || 'Unnamed recipe'}</span>
+                  {mark(r.id)}
                   <small className="muted block">
                     {[kindLabel(r.kind), `${r.volume} ${r.volume_unit}`, `${r.components.length} ${r.components.length === 1 ? 'component' : 'components'}`]
                       .filter(Boolean)
@@ -224,6 +227,7 @@ export function RecipePage() {
         }
       />
       <div className="page wide">
+        <LabShare kind="recipes" id={recipe.id} />
         {error && (
           <p className="error" role="alert">
             {error}

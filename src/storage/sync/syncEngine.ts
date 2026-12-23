@@ -1,4 +1,4 @@
-import type { LocalCache, LocalRecord } from '../cache'
+import type { LocalCache, LocalRecord, OutboxItem } from '../cache'
 import { CLOUD_KINDS, KINDS, inCloud, type Kind } from '../kinds'
 import { RemoteError, type RemoteStore, type SyncPosition } from './remote'
 
@@ -96,7 +96,7 @@ export class SyncEngine {
   private async push(result: SyncResult) {
     for (const item of await this.cache.pending()) {
       try {
-        const saved = item.op === 'insert' ? await this.remote.insert(item.kind, item.row) : await this.remote.upsert(item.kind, item.row)
+        const saved = item.lab ? await this.labUpsert(item) : item.op === 'insert' ? await this.remote.insert(item.kind, item.row) : await this.remote.upsert(item.kind, item.row)
         await this.cache.acknowledge(item.seq!, saved)
         result.pushed++
       } catch (e) {
@@ -109,6 +109,12 @@ export class SyncEngine {
         result.rejected++
       }
     }
+  }
+
+  /** A change to a labmate's item goes up as such; its owner stays its owner. */
+  private labUpsert(item: OutboxItem) {
+    if (!this.remote.lab) throw new RemoteError('This server has no lab library.', false)
+    return this.remote.lab.upsert(item.kind, item.row)
   }
 
   /**

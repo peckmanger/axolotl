@@ -69,6 +69,30 @@ export interface LocalRecord {
   deleted: boolean
   /** True while a local change is waiting in the outbox. */
   dirty: boolean
+  /**
+   * Whose it is, when it is not yours: a labmate's item from the lab library
+   * (V2.32.0). Never written to your folder, and left out of `list` unless
+   * the caller asks for the lab's items too.
+   */
+  owner?: string
+  /** The lab whose library it is in, yours or a labmate's. */
+  lab?: string
+  /** Who added it, when that is not its owner (a lot opened by a labmate). */
+  addedBy?: string
+}
+
+const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
+
+/** What the server says about whose a row is. `mine` leaves the owner out. */
+function belongs(raw: Record<string, unknown>, mine: boolean): Pick<LocalRecord, 'owner' | 'lab' | 'addedBy'> {
+  const out: Pick<LocalRecord, 'owner' | 'lab' | 'addedBy'> = {}
+  const owner = text(raw.owner)
+  const lab = text(raw.lab_id)
+  const by = text(raw.added_by)
+  if (!mine && owner) out.owner = owner
+  if (lab) out.lab = lab
+  if (by && by !== owner) out.addedBy = by
+  return out
 }
 
 export interface OutboxItem {
@@ -82,6 +106,8 @@ export interface OutboxItem {
   lastError?: string
   /** Rejected by the server for a reason retrying won't fix. Kept for the user to see. */
   failed?: boolean
+  /** A labmate's item: sent as a change to the lab library, not as a row of your own. */
+  lab?: true
 }
 
 interface Schema extends DBSchema {
@@ -182,16 +208,17 @@ export class LocalCache {
     return this.db.get('records', [kind, id])
   }
 
-  async list(kind: Kind, opts: { includeDeleted?: boolean } = {}): Promise<LocalRecord[]> {
+  /** Your own records; with `lab`, the lab library's as well. */
+  async list(kind: Kind, opts: { includeDeleted?: boolean; lab?: boolean } = {}): Promise<LocalRecord[]> {
     const all = await this.db.getAllFromIndex('records', 'kind', kind)
-    return opts.includeDeleted ? all : all.filter((r) => !r.deleted)
+    return all.filter((r) => (opts.includeDeleted || !r.deleted) && (opts.lab || !r.owner))
   }
 
   /**
    * Saves a local change and queues it for the server in one transaction, so
    * a crash can never leave a change that is saved but not queued.
    */
-  async write(kind: Kind, row: Row): Promise<LocalRecord> {
+  async write(kind: Kind, row: Row, labOf?: { owner: string; lab?: string }): Promise<LocalRecord> {
     const data = stripServerColumns(row)
     const op = RULES[kind].write
     const tx = this.db.transaction(['records', 'outbox'], 'readwrite')
@@ -209,6 +236,11 @@ export class LocalCache {
       deleted: data.deleted_at != null,
       dirty: true,
     }
+    const owner = existing?.owner ?? labOf?.owner
+    const lab = existing?.lab ?? labOf?.lab
+    if (owner) record.owner = owner
+    if (lab) record.lab = lab
+    if (existing?.addedBy) record.addedBy = existing.addedBy
     if (!inCloud(kind)) record.dirty = false
     await tx.objectStore('records').put(record)
     if (!inCloud(kind)) {
@@ -222,7 +254,7 @@ export class LocalCache {
     const outbox = tx.objectStore('outbox')
     const queued = op === 'upsert' ? await outbox.index('key').getAll([kind, data.id]) : []
     const replaceable = queued.find((q) => q.attempts === 0 && !q.failed)
-    const item: OutboxItem = { kind, id: data.id, op, row: data, queuedAt: new Date().toISOString(), attempts: 0 }
+    const item: OutboxItem = { kind, id: data.id, op, row: data, queuedAt: new Date().toISOString(), attempts: 0, ...(owner ? { lab: true as const } : {}) }
     if (replaceable) await outbox.put({ ...item, seq: replaceable.seq })
     else await outbox.add(item)
     await tx.done
@@ -245,6 +277,7 @@ export class LocalCache {
     const data = stripServerColumns(row)
     const existing = await this.get(kind, data.id)
     const record: LocalRecord = { kind, id: data.id, data, serverUpdatedAt: existing?.serverUpdatedAt ?? null, deleted: data.deleted_at != null, dirty: false }
+    if (existing?.lab) record.lab = existing.lab
     await this.db.put('records', record)
     this.emit([kind])
     return record
@@ -263,7 +296,7 @@ export class LocalCache {
     if (!rec) return tx.done
     const outbox = tx.objectStore('outbox')
     for (const q of await outbox.index('key').getAll([kind, id])) if (q.seq !== undefined) await outbox.delete(q.seq)
-    await outbox.add({ kind, id, op: RULES[kind].write, row: rec.data, queuedAt: new Date().toISOString(), attempts: 0 })
+    await outbox.add({ kind, id, op: RULES[kind].write, row: rec.data, queuedAt: new Date().toISOString(), attempts: 0, ...(rec.owner ? { lab: true as const } : {}) })
     await tx.objectStore('records').put({ ...rec, dirty: true })
     await tx.done
   }
@@ -291,7 +324,7 @@ export class LocalCache {
    * left alone: the queued change goes up next and wins.
    * Returns the records that changed.
    */
-  async applyRemote(kind: Kind, rows: Record<string, unknown>[]): Promise<LocalRecord[]> {
+  async applyRemote(kind: Kind, rows: Record<string, unknown>[], from: 'mine' | 'lab' = 'mine'): Promise<LocalRecord[]> {
     const changed: LocalRecord[] = []
     const tx = this.db.transaction(['records', 'outbox'], 'readwrite')
     for (const raw of rows) {
@@ -301,7 +334,7 @@ export class LocalCache {
       if (pending > 0) continue
       const existing = await tx.objectStore('records').get([kind, data.id])
       if (existing && existing.serverUpdatedAt && existing.serverUpdatedAt >= serverUpdatedAt) continue
-      const record: LocalRecord = { kind, id: data.id, data, serverUpdatedAt, deleted: data.deleted_at != null, dirty: false }
+      const record: LocalRecord = { kind, id: data.id, data, serverUpdatedAt, deleted: data.deleted_at != null, dirty: false, ...belongs(raw, from === 'mine') }
       await tx.objectStore('records').put(record)
       changed.push(record)
     }
@@ -338,6 +371,10 @@ export class LocalCache {
         rec.dirty = false
         rec.data = stripServerColumns(serverRow)
         rec.deleted = rec.data.deleted_at != null
+        const now = belongs(serverRow, !rec.owner)
+        delete rec.lab
+        delete rec.addedBy
+        Object.assign(rec, now)
       }
       await tx.objectStore('records').put(rec)
     }

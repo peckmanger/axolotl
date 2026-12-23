@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, NavLink, Navigate, useParams } from 'react-router-dom'
 import { PageHead } from '../pages/Page'
 import { useStorage } from '../storage/StorageProvider'
+import { useLabState } from '../lab/useLab'
 import { SETTINGS_SECTIONS, settingsSection } from './sections'
 
 // Settings, in parts. On the Mac the parts are a list down the left, like the
@@ -29,6 +30,8 @@ export function SettingsPage() {
   const needsFolder = storage.role === 'master' && folder.state !== 'ready'
   const phone = usePhone()
   const shown = settingsSection(section)
+  const admin = !!useLabState()?.admin
+  const listed = SETTINGS_SECTIONS.filter((s) => admin || !s.adminOnly)
 
   if (!shown && phone) {
     return (
@@ -36,7 +39,7 @@ export function SettingsPage() {
         <PageHead crumb="Axolotl" title="Settings" />
         <div className="page">
           <nav className="settings-list" aria-label="Settings">
-            {SETTINGS_SECTIONS.map((s) => (
+            {listed.map((s) => (
               <Link key={s.id} to={`/settings/${s.id}`} className="settings-list-item">
                 <span className="grow">
                   <strong>
@@ -70,7 +73,7 @@ export function SettingsPage() {
             </Link>
           ) : (
             <nav className="tree settings-nav" aria-label="Settings">
-              {SETTINGS_SECTIONS.map((s) => (
+              {listed.map((s) => (
                 <NavLink key={s.id} to={`/settings/${s.id}`} className={({ isActive }) => `tree-item${isActive ? ' on' : ''}`} title={s.blurb}>
                   <span className="grow">{s.label}</span>
                   {s.id === 'storage' && needsFolder && <em className="warn-dot">!</em>}

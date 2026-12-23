@@ -25,6 +25,7 @@ import { PaperSettingsSync } from '../papers/usePapers'
 import { usePlanLabel } from '../domain/planView'
 import { Shortcuts } from './shortcuts'
 import { AccountChip, AvatarAssign } from '../account/Avatar'
+import { LabProfileSync } from '../lab/LabSettings'
 import { Alerts } from './Alerts'
 import { SelectMenus } from './SelectMenu'
 import { hasDrag, readDrag, useLinkDragging } from './dragDrop'
@@ -364,6 +365,7 @@ export function AppShell() {
           <TabStrip />
           <Shortcuts />
           <AvatarAssign />
+          <LabProfileSync />
         </div>
         <FolderBanner />
         <Renumber />

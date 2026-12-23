@@ -19,7 +19,7 @@ import { niceDay } from '../plan/Timeline'
 // scheduling has one home.
 
 function useTemplateList(): Template[] {
-  const versions = useRecords('protocol_versions')
+  const versions = useRecords('protocol_versions', { lab: true })
   return useMemo(() => groupTemplates(versions.map((r) => toVersion(r.data))), [versions])
 }
 

@@ -1,3 +1,4 @@
+import { LabShare, useLabMark } from '../lab/LabShare'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { addDays, today as localToday } from '../domain/calendar'
@@ -66,7 +67,8 @@ function Badges({ line, logs, day }: { line: CultureLine; logs: CultureLog[]; da
 export function CulturesPage() {
   const { storage } = useStorage()
   const { canWrite, reason } = useCanWrite('culture_lines')
-  const { lines, logs } = useCultures()
+  const { lines, logs } = useCultures(true)
+  const mark = useLabMark('culture_lines')
   const { busy, error, run } = useAction()
   const navigate = useNavigate()
   const [tab, setTab] = useState<CultureStatus>('active')
@@ -130,7 +132,10 @@ export function CulturesPage() {
               return (
                 <Link key={line.id} to={`/cultures/${line.id}`} className="culture-card">
                   <div className="culture-card-head">
-                    <strong>{line.name}</strong>
+                    <strong>
+                      {line.name}
+                      {mark(line.id)}
+                    </strong>
                     {days !== null && line.status === 'active' && <span className="num culture-day">Day {days}</span>}
                   </div>
                   {line.status === 'frozen' ? (
@@ -170,7 +175,7 @@ export function CulturePage() {
   const { id } = useParams()
   const { storage } = useStorage()
   const { canWrite, reason } = useCanWrite('culture_lines')
-  const { lines, logs } = useCultures()
+  const { lines, logs } = useCultures(true)
   const { busy, error, run } = useAction()
   const openTab = useOpenTab()
   const [panel, setPanel] = useState<'details' | 'log' | null>(null)
@@ -274,6 +279,7 @@ export function CulturePage() {
         }
       />
       <div className="page wide">
+        <LabShare kind="culture_lines" id={line.id} />
         {error && (
           <p className="error" role="alert">
             {error}

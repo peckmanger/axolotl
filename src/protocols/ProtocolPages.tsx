@@ -1,5 +1,6 @@
+import { LabShare, useLabMark } from '../lab/LabShare'
 import { COMPUTER } from '../lib/platform'
-import { useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { dnaSectionOf, moduleSummary, stepGroups, type ViewCtx } from '../domain/modules'
 import { allFolders, allTags, archiveTemplate, filterTemplates, inLibrary, newProtocol, duplicateProtocol, nextDraft, sortTemplates, TEMPLATE_SORTS, versionRow, type ProtocolVersion, type Template, type TemplateSort, type TemplateState } from '../domain/protocols'
@@ -39,6 +40,7 @@ export function ProtocolsPage() {
   const { storage } = useStorage()
   const { canAuthor, reason } = useCanAuthor()
   const all = useTemplates()
+  const mark = useLabMark('protocol_versions')
   const templates = useMemo(() => inLibrary(all), [all])
   const archived = all.length - templates.length
   const [params, setParams] = useSearchParams()
@@ -124,7 +126,7 @@ export function ProtocolsPage() {
                   </div>
                 )}
                 {shown.map((t) => (
-                  <TemplateRow key={t.templateId} t={t} />
+                  <TemplateRow key={t.templateId} t={t} mark={mark(t.templateId)} />
                 ))}
               </div>
             </section>
@@ -140,12 +142,15 @@ export function ProtocolsPage() {
   )
 }
 
-function TemplateRow({ t }: { t: Template }) {
+function TemplateRow({ t, mark }: { t: Template; mark: ReactNode }) {
   const v = t.latest
   return (
     <Link className="row link prow" to={`/protocols/${t.templateId}`}>
       <span className="grow">
-        <span className="strong">{v.name}</span>
+        <span className="strong">
+          {v.name}
+          {mark}
+        </span>
         <span className="muted small">
           {v.folder ? `${v.folder} · ` : ''}
           {v.modules.length} module{v.modules.length === 1 ? '' : 's'}
@@ -264,6 +269,9 @@ export function ProtocolPage() {
             <span className={`tag ${v.locked ? 'ok' : 'idle'}`}>{v.locked ? 'Locked' : 'Draft'}</span>
           </button>
         ))}
+      </div>
+      <div className="page lab-share-strip">
+        <LabShare kind="protocol_versions" id={t.templateId} />
       </div>
       {error && (
         <div className="page">

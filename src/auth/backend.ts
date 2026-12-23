@@ -81,6 +81,12 @@ export interface AuthBackend {
   sendReauthenticationCode(): Promise<void>
   /** Sets a new password. `code` is the emailed confirmation code, when one was asked for. */
   updatePassword(password: string, code?: string): Promise<void>
+  /**
+   * Signed out: spends a code from an admin. An invitation makes the account
+   * with this password; a reset sets the password on the one there is.
+   * Missing where there are no invitations, as in the demo.
+   */
+  acceptCode?(email: string, code: string, password: string): Promise<void>
   /** Stores the profile picture on the account. */
   setAvatar(avatar: { animal: string; colour: string }): Promise<void>
   /** Demo mode only: the last email the fake server "sent", so the demo can show it. */

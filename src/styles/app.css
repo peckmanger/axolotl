@@ -2361,3 +2361,16 @@ tr.dim td { color: var(--grey); }
 /* The cloud-usage bar in Settings → Backup and security (V2.30.0). */
 .meter { height: 10px; border: var(--rule); background: var(--wash); margin: 6px 0 12px; }
 .meter > span { display: block; height: 100%; background: var(--signal); }
+
+/* Labs and people (V2.32.0). */
+.page.lab-share-strip { padding-top: 12px; padding-bottom: 0; }
+.page.lab-share-strip:not(:has(.lab-share)) { display: none; }
+.lab-share { display: flex; flex-direction: column; gap: 4px; margin-bottom: 14px; }
+.lab-share .hint:not(.twin) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.lab-mark { margin-left: 8px; }
+.person { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.person .avatar { flex: none; }
+.meter.thin { height: 6px; margin: 4px 0 0; min-width: 90px; border-width: 1px; }
+.invite-ready { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; border: 2px solid var(--signal); padding: 16px; }
+.invite-ready p { margin: 0; }
+.invite-code { font-family: var(--f-display); font-weight: 900; font-size: 26px; letter-spacing: .01em; user-select: all; }

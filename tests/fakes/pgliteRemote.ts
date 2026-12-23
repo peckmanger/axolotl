@@ -1,5 +1,5 @@
 import type { Kind, Row } from '../../src/storage/kinds'
-import { RemoteError, type RemoteStore, type ServerRow, type SyncPosition } from '../../src/storage/sync/remote'
+import { RemoteError, type LabRemote, type LabState, type RemoteStore, type ServerRow, type SyncPosition } from '../../src/storage/sync/remote'
 import { as, type Db } from '../db/pg'
 
 // A RemoteStore that talks SQL to PGlite as a signed-in user. It stands in for
@@ -19,7 +19,46 @@ export class PgliteRemote implements RemoteStore {
 
   private run<T>(fn: () => Promise<T>) {
     if (!this.online) return Promise.reject(new RemoteError('Failed to fetch', true))
-    return as(this.db, { user: this.userId, aal: 'aal2' }, fn)
+    const headers = this.scope ? '{"x-axolotl-scope":"lab"}' : ''
+    return as(this.db, { user: this.userId, aal: 'aal2' }, async () => {
+      await this.db.query(`select set_config('request.headers', $1, false)`, [headers])
+      return fn()
+    })
+  }
+
+  /** Set by the lab's requests, the way PostgREST passes on a request's headers. */
+  private scope = false
+
+  lab: LabRemote = {
+    state: () => this.lab.call<LabState>('lab_state'),
+    upsert: (kind, row) => this.scoped(() => this.write(kind, row, true)),
+    changesSince: (kind, me, after, limit) => this.scoped(() => this.changes(kind, after, limit, me)),
+    listIds: async (kind, me) => {
+      const res = await this.scoped(() => this.run(() => this.db.query<{ id: string }>(`select id::text as id from ${kind} where owner <> $1 order by id`, [me])))
+      return res.rows.map((r) => r.id)
+    },
+    call: async <T>(fn: string, args: Record<string, unknown> = {}) => {
+      const names = Object.keys(args)
+      try {
+        const res = await this.run(() => this.db.query<{ r: T }>(`select to_jsonb(${fn}(${names.map((k, i) => `${k} => $${i + 1}`).join(', ')})) as r`, Object.values(args)))
+        return res.rows[0].r
+      } catch (e) {
+        throw e instanceof RemoteError ? e : toRemoteError(e)
+      }
+    },
+    saveProfile: async (me, patch) => {
+      for (const [k, v] of Object.entries(patch)) await this.run(() => this.db.query(`update profiles set ${k} = $1 where id = $2`, [v, me]))
+    },
+    setActive: async (user, on) => void (await this.lab.call('admin_set_active', { p_user: user, p_on: on })),
+  }
+
+  private async scoped<T>(fn: () => Promise<T>): Promise<T> {
+    this.scope = true
+    try {
+      return await fn()
+    } finally {
+      this.scope = false
+    }
   }
 
   private async write(kind: Kind, row: Row, upsert: boolean): Promise<ServerRow> {
@@ -63,7 +102,11 @@ export class PgliteRemote implements RemoteStore {
     return res.rows.map((r) => r.id)
   }
 
-  async changesSince(kind: Kind, after: SyncPosition | null, limit: number): Promise<ServerRow[]> {
+  changesSince(kind: Kind, after: SyncPosition | null, limit: number): Promise<ServerRow[]> {
+    return this.changes(kind, after, limit)
+  }
+
+  private async changes(kind: Kind, after: SyncPosition | null, limit: number, notMine?: string): Promise<ServerRow[]> {
     const where = !after
       ? 'true'
       : after.id === ''
@@ -72,7 +115,7 @@ export class PgliteRemote implements RemoteStore {
     const params = after ? [after.updatedAt, after.id, limit] : [null, null, limit]
     const res = await this.run(() =>
       this.db.query<{ r: ServerRow }>(
-        `select to_jsonb(t.*) as r from ${kind} t where ${where} and ($1::text is null or true) and ($2::text is null or true) order by updated_at, id::text limit $3`,
+        `select to_jsonb(t.*) as r from ${kind} t where ${where} ${notMine ? `and owner <> '${notMine}'` : ''} and ($1::text is null or true) and ($2::text is null or true) order by updated_at, id::text limit $3`,
         params,
       ),
     )

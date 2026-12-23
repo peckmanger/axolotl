@@ -856,7 +856,7 @@ the browser.
 
    The secret / service_role key is **not** needed here, and must never go
    into GitHub.
-3. **Actions** tab → **Deploy the push function** in the left list → **Run
+3. **Actions** tab → **Deploy the server functions** in the left list → **Run
    workflow** → **Run workflow**. It takes about a minute and finishes with a
    green tick. Axolotl's own **Setting up the server** panel folds itself
    away once the function answers, which is how you know it took.
@@ -920,7 +920,7 @@ misses: notifications only work for Axolotl **added to the Home Screen**.
 
 - **"The server is not set up for push yet"**: 15.2 or 15.3 has not taken.
   Check the three Supabase secrets are spelled exactly as above, then run
-  **Deploy the push function** again from the **Actions** tab.
+  **Deploy the server functions** again from the **Actions** tab.
 - **The workflow went red**: open it and read the last step. *Nothing to do
   yet* means the two repository secrets from 15.3 are missing. *Invalid
   access token* or *Project not found* means one of them is wrong, or the
@@ -1380,3 +1380,34 @@ none of them is sent to Supabase, not even the titles.
   tick box there leaves the PDFs out when the zip gets too large.
 
 **Instruments** no longer has a tab: it is under Settings → **Instruments**.
+
+## Part 28 · Labs, people and invitations (V2.32.0)
+
+Run `supabase/migrations/20261223120000_labs.sql` in the SQL editor **before**
+merging. Its last line prints who the first admin is: the oldest account. If
+that is not you, stop there and do not invite anybody yet.
+
+The server function `people` goes up by itself when the pull request is merged,
+with the same GitHub action as notifications, now called **Deploy the server
+functions** (Actions tab). It needs the two secrets from Part 15.3.
+
+* **Your first lab.** Settings → **Admin** → **New lab**. Then **Change** beside
+  your own name and choose the lab.
+* **Inviting somebody.** Settings → **Admin** → **Invite someone**. You get a
+  code and **Copy the message**, which holds the link. Send it yourself; nothing
+  is emailed. It works once, for that address, for seven days.
+* **Somebody is locked out.** **Change** beside their name → **Make a reset
+  code**, and tick the box if the authenticator is lost too. It works for a day.
+* **Somebody leaves.** **Change** → **Deactivate**. They cannot sign in and
+  nothing is deleted. Do not delete the account in the Supabase dashboard: that
+  would delete all of its records, and it is refused while the lab uses any.
+* **The lab library.** A protocol, recipe, reagent, plasmid, primer, culture or
+  instrument has **Put it in the lab library** on its page. Settings → **You and
+  your lab** can do that by itself for new ones, kind by kind; it is off until
+  you tick it.
+* **Whose folder.** An item stays in its owner's folder and counts towards its
+  owner's cloud use. A labmate sees and uses it in the app, and it is never
+  written into their folder. The original file of a plasmid (.dna) stays with
+  the owner; the map and the sequence are shared.
+* **Older versions of the app** only ever ask for your own records, so a device
+  that has not been updated yet shows no lab items and cannot disturb them.

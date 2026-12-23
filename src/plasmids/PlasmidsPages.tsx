@@ -1,3 +1,4 @@
+import { LabShare, useLabMark } from '../lab/LabShare'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { COMPUTER } from '../lib/platform'
@@ -60,7 +61,7 @@ const ACCEPT = PLASMID_EXT.map((e) => `.${e}`).join(',')
 const SHOW_FRAGMENTS = 8
 
 export function usePlasmidRecords(includeArchived = false): Plasmid[] {
-  const records = useRecords('plasmids')
+  const records = useRecords('plasmids', { lab: true })
   return useMemo(
     () =>
       records
@@ -72,7 +73,7 @@ export function usePlasmidRecords(includeArchived = false): Plasmid[] {
 }
 
 export function usePrimerRecords(includeArchived = false): Primer[] {
-  const records = useRecords('primers')
+  const records = useRecords('primers', { lab: true })
   return useMemo(
     () =>
       records
@@ -228,6 +229,7 @@ export function PlasmidsPage() {
   const { storage, folder } = useStorage()
   const { canWrite, reason } = useCanWrite('plasmids')
   const plasmids = usePlasmids()
+  const mark = useLabMark('plasmids')
   const primers = usePrimers()
   const projects = useProjects().live
   const { busy, error, run } = useAction()
@@ -363,6 +365,7 @@ export function PlasmidsPage() {
                 <Link key={p.id} to={`/plasmids/${p.id}`} className="plasmid-card">
                   <div className="row-between">
                     <strong>{p.name}</strong>
+                    {mark(p.id)}
                     <span className="num muted">{length ? bpLabel(length) : 'no length'}</span>
                   </div>
                   <small>
@@ -576,6 +579,7 @@ export function PlasmidPage() {
         }
       />
       <div className="page wide">
+        <LabShare kind="plasmids" id={plasmid.id} />
         {error && (
           <p className="error" role="alert">
             {error}

@@ -65,8 +65,8 @@ function AuthFooter() {
 // ------------------------------------------------------------------ sign in / up
 
 export function SignInScreen({ allowSignUp = true }: { allowSignUp?: boolean }) {
-  const { flow, refresh, linkProblem } = useAuth()
-  const [mode, setMode] = useState<'in' | 'up' | 'forgot'>('in')
+  const { flow, backend, refresh, linkProblem } = useAuth()
+  const [mode, setMode] = useState<'in' | 'up' | 'forgot' | 'code'>(() => (backend.acceptCode && inviteInAddress() ? 'code' : 'in'))
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -99,6 +99,8 @@ export function SignInScreen({ allowSignUp = true }: { allowSignUp?: boolean }) 
   const weak = mode === 'up' && password.length > 0 ? passwordProblem(password) : null
 
   if (mode === 'forgot') return <ForgotPassword email={email} setEmail={setEmail} onBack={() => setMode('in')} />
+
+  if (mode === 'code') return <AcceptCode email={email} setEmail={setEmail} onBack={() => setMode('in')} />
 
   return (
     <Frame step={0}>
@@ -150,6 +152,11 @@ export function SignInScreen({ allowSignUp = true }: { allowSignUp?: boolean }) 
             Forgot your password?
           </button>
         )}
+        {mode === 'in' && backend.acceptCode && (
+          <button type="button" className="linkbtn" onClick={() => (setError(null), setMode('code'))}>
+            I have a code from an admin
+          </button>
+        )}
       </form>
       <p className="hint">Two-factor sign-in with an authenticator app is required. You set it up next.</p>
     </Frame>
@@ -172,6 +179,69 @@ export function DemoInbox({ link = false }: { link?: boolean }) {
         </button>
       )}
     </p>
+  )
+}
+
+/** The code in an invitation's link: …/axolotl/#invite=K7QM-4XWD-9TRA. */
+export const inviteInAddress = () => new URLSearchParams(window.location.hash.replace(/^#/, '')).get('invite')
+
+/** An invitation, or a reset an admin made: the code, and the password you want. */
+function AcceptCode({ email, setEmail, onBack }: { email: string; setEmail: (e: string) => void; onBack: () => void }) {
+  const { flow, refresh } = useAuth()
+  const [code, setCode] = useState(() => inviteInAddress() ?? '')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const weak = password.length > 0 ? passwordProblem(password) : null
+  const clearAddress = () => inviteInAddress() && history.replaceState(null, '', window.location.pathname + window.location.search)
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setError(null)
+    setBusy(true)
+    try {
+      await flow.acceptCode(email, code, password)
+      clearAddress()
+      await refresh()
+    } catch (err) {
+      setError(message(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Frame step={0}>
+      <div>
+        <div className="eyebrow signal">Step 1 of 3 · your code</div>
+        <h1 className="h1">Welcome to {APP_NAME}</h1>
+      </div>
+      <form className="stack" onSubmit={submit} noValidate>
+        <p className="hint" style={{ color: 'var(--ink)' }}>
+          Use the email address the code was made for, and choose the password you will sign in with.
+        </p>
+        <div className="field">
+          <label htmlFor="invite-code">Code</label>
+          <input id="invite-code" className="input mono" autoComplete="off" autoCapitalize="characters" placeholder="XXXX-XXXX-XXXX" value={code} onChange={(e) => setCode(e.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor="invite-email">Email</label>
+          <input id="invite-email" className="input" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor="invite-password">New password</label>
+          <input id="invite-password" className="input" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          <p className="hint">{weak ?? `At least ${MIN_PASSWORD_LENGTH} characters, with letters and a number.`}</p>
+        </div>
+        {error && <p className="error" role="alert">{error}</p>}
+        <button className="btn primary block" disabled={busy || !code.trim() || !email.trim() || !password || Boolean(weak)}>
+          {busy ? 'Working…' : 'Continue'}
+        </button>
+      </form>
+      <button type="button" className="linkbtn" onClick={() => (clearAddress(), onBack())}>
+        Back to sign in
+      </button>
+    </Frame>
   )
 }
 

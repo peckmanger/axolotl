@@ -1,7 +1,7 @@
 -- Just enough of Supabase's auth schema to run the migrations in PGlite.
 -- auth.uid() and auth.jwt() read the request's JWT claims the same way Supabase does.
 create schema auth;
-create table auth.users (id uuid primary key, email text);
+create table auth.users (id uuid primary key, email text, created_at timestamptz default now(), last_sign_in_at timestamptz);
 create function auth.jwt() returns jsonb language sql stable as $$
   select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb
 $$;
