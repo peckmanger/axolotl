@@ -1435,3 +1435,40 @@ is checked by the server function `people`.
 * **Before inviting a labmate**, go through it once with a second email address
   of your own. Installing on a real Mac, PC and iPhone cannot be tested
   beforehand.
+
+## Part 30 · Sharing (V2.34.0)
+
+Run `supabase/migrations/20261223180000_sharing.sql` in the SQL editor
+**before** merging, and after the labs one from Part 28. It adds one table,
+`shares`, and the rules for who may read and change what.
+
+* **Sharing something.** Open a protocol, an experiment or a project and choose
+  **Share**. Pick one or more people, then:
+  * **Send a copy.** They get their own, numbered in their own series, and it
+    has nothing to do with yours any more. The plasmids and primers it uses go
+    along unless you untick them; somebody who has one already keeps theirs.
+    A copy that was accepted cannot be called back.
+  * **Collaborate.** There is one of it and you both work on it. When two people
+    change the same thing, the last save counts.
+* **Your calendar.** Calendar → **Share**. They see all of it and cannot change
+  it. Each calendar shared with you has its own tick above your calendar.
+* **Being asked.** A line above the sync line says that somebody wants to share
+  something. Until you accept you see only its title and who sent it.
+* **Shared with me** is under **More**. Settings → **Sidebar** can give it one of
+  the seven places. One section per person; **Shared by me** shows what you gave away and
+  has **Stop**.
+* **Shared projects** also appear on the Projects page, as C1, C2 and so on.
+  Their experiments are C1-0-1 for you and keep their normal number for the owner.
+* **What stays private.** Notes, to-dos, storage boxes and working hours, unless
+  a note or a to-do is filed in a project you share. Papers and attachments
+  cannot be shared.
+* **What only the owner can do.** Sign, delete, archive, start a run, and change
+  the notes and to-dos in a shared project. Runs are there to read for now;
+  running together comes with the next version.
+* **Folders.** Shared things stay in their owner's folder and count towards the
+  owner's cloud use. They are never written into the other person's folder, and
+  they are not offloaded while they are shared.
+* **Stopping.** It goes from the other person's devices the next time they sync.
+  What they changed offline and had not synced by then is lost.
+* **Copies are made by a computer.** Accept one on the phone and it appears once
+  your computer has synced.

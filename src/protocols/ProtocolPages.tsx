@@ -11,7 +11,9 @@ import { SheetButton } from '../export/SheetButton'
 import { sheetDoc } from '../export/sheet'
 import { Empty, PageHead } from '../pages/Page'
 import { useTemplates } from '../projects/ProjectsPages'
-import { useCanAuthor, useStorage } from '../storage/StorageProvider'
+import { Shared, SharedStrip } from '../sharing/Shared'
+import { ShareButton } from '../sharing/ShareDialog'
+import { useCanAuthor, useCanAuthorOwn, useOther, useRecords, useStorage } from '../storage/StorageProvider'
 import { Builder } from './Builder'
 import { ProtocolTimeline } from '../plan/Timeline'
 import { ModuleView, TypeMark } from './ModuleView'
@@ -41,8 +43,10 @@ export function ProtocolsPage() {
   const { canAuthor, reason } = useCanAuthor()
   const all = useTemplates()
   const mark = useLabMark('protocol_versions')
-  const templates = useMemo(() => inLibrary(all), [all])
-  const archived = all.length - templates.length
+  // What one person shares with you is on the Shared with me page, not in here.
+  const library = new Set(useRecords('protocol_versions', { lab: true }).map((r) => String(r.data.template_id)))
+  const templates = inLibrary(all).filter((t) => library.has(t.templateId))
+  const archived = all.filter((t) => t.archived && library.has(t.templateId)).length
   const [params, setParams] = useSearchParams()
   const folder = params.has('folder') ? params.get('folder') : null
   const [tags, setTags] = useState<string[]>([])
@@ -172,7 +176,17 @@ function TemplateRow({ t, mark }: { t: Template; mark: ReactNode }) {
 
 export function ProtocolPage() {
   const { templateId } = useParams()
+  return (
+    <Shared kind="protocol_versions" id={templateId}>
+      <ProtocolView templateId={templateId} />
+    </Shared>
+  )
+}
+
+function ProtocolView({ templateId }: { templateId: string | undefined }) {
   const { storage } = useStorage()
+  const other = useOther()
+  const mine = useCanAuthorOwn().canAuthor
   const { canAuthor } = useCanAuthor()
   const templates = useTemplates()
   const [params, setParams] = useSearchParams()
@@ -244,12 +258,13 @@ export function ProtocolPage() {
                 Run v{shown.version_no}
               </button>
             )}
-            {canAuthor && (
+            <ShareButton kind="protocol" id={t.templateId} title={shown.name} version={shown} />
+            {mine && (
               <button className="btn" onClick={() => void duplicate()} disabled={busy}>
                 Duplicate
               </button>
             )}
-            {canAuthor && !t.archived && (
+            {canAuthor && !other && !t.archived && (
               <button className="btn" onClick={() => void archive(new Date().toISOString())} disabled={busy}>
                 Archive
               </button>
@@ -272,6 +287,7 @@ export function ProtocolPage() {
       </div>
       <div className="page lab-share-strip">
         <LabShare kind="protocol_versions" id={t.templateId} />
+        <SharedStrip kind="protocol" id={t.templateId} version={shown.id} />
       </div>
       {error && (
         <div className="page">

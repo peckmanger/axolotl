@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { backupSettings } from '../lib/backupStore'
 import type { LocalRecord } from './cache'
 import type { FolderStatus } from './folder/folderStore'
-import { RULES, type Kind } from './kinds'
+import { RULES, SHARED_KINDS, type Kind } from './kinds'
 import type { Storage } from './storage'
 import type { SyncStatus } from './sync/syncEngine'
 
@@ -13,6 +13,25 @@ interface StorageCtx {
   sync: SyncStatus
   online: boolean
 }
+
+/**
+ * Set around a page that shows something shared with you (V2.34.0): inside it
+ * `useRecords` lists what that person shares instead of your own, so the pages
+ * for projects, experiments and runs work the same on both.
+ */
+export interface ScopeOfOther {
+  owner: string
+  /** The owner's name. */
+  name: string
+  /** May what this page is about be changed? */
+  edit: boolean
+  /** A number of theirs as it reads in your list: 0003-0000-0002 is C1-0-2. */
+  number: (code: string) => string
+}
+export const OtherScope = createContext<ScopeOfOther | null>(null)
+export const useOther = () => useContext(OtherScope)
+/** Your own calendar stays yours everywhere; the rest of what can be shared follows the page. */
+const followsPage = (kind: Kind) => kind !== 'calendar_events' && (SHARED_KINDS as readonly Kind[]).includes(kind)
 
 const Ctx = createContext<StorageCtx | null>(null)
 const SYNC_EVERY_MS = 60_000
@@ -73,29 +92,37 @@ export function useOptionalStorage(): Storage | null {
 }
 
 /** Like useRecords, but an empty list outside a StorageProvider instead of an error. */
-export function useOptionalRecords(kind: Kind, opts: { lab?: boolean } = {}): LocalRecord[] {
+export function useOptionalRecords(kind: Kind, opts: { lab?: boolean; shared?: boolean } = {}): LocalRecord[] {
   const lab = !!opts.lab
+  const shared = !!opts.shared
   const storage = useOptionalStorage()
   const [records, setRecords] = useState<LocalRecord[]>([])
   useEffect(() => {
     if (!storage) return
-    const load = () => void storage.cache.list(kind, { lab }).then(setRecords)
+    const load = () => void storage.cache.list(kind, { lab, shared }).then(setRecords)
     load()
     return storage.cache.subscribe((kinds) => kinds.has(kind) && load())
-  }, [storage, kind, lab])
+  }, [storage, kind, lab, shared])
   return records
 }
 
 /**
  * Live list of cached records of one kind. Re-reads when that kind changes.
- * Yours only, unless `lab` asks for the lab library's as well.
+ * Yours only, unless `lab` asks for the lab library's as well, or `shared` for
+ * what others share with you.
  */
-export function useRecords(kind: Kind, opts: { includeDeleted?: boolean; lab?: boolean } = {}): LocalRecord[] {
+export function useRecords(kind: Kind, opts: { includeDeleted?: boolean; lab?: boolean; shared?: boolean } = {}): LocalRecord[] {
   const { storage } = useStorage()
   const [records, setRecords] = useState<LocalRecord[]>([])
   const includeDeleted = !!opts.includeDeleted
   const lab = !!opts.lab
-  const load = useCallback(() => void storage.cache.list(kind, { includeDeleted, lab }).then(setRecords), [storage, kind, includeDeleted, lab])
+  const other = useOther()
+  const theirs = other && !lab && followsPage(kind) ? other.owner : null
+  const shared = !!opts.shared || !!theirs
+  const load = useCallback(
+    () => void storage.cache.list(kind, { includeDeleted, lab, shared }).then((all) => setRecords(theirs ? all.filter((r) => r.owner === theirs) : all)),
+    [storage, kind, includeDeleted, lab, shared, theirs],
+  )
   useEffect(() => {
     load()
     return storage.cache.subscribe((kinds) => kinds.has(kind) && load())
@@ -105,6 +132,13 @@ export function useRecords(kind: Kind, opts: { includeDeleted?: boolean; lab?: b
 
 /** True when this device may edit what the Mac authors: a Mac with its folder connected. */
 export function useCanAuthor(): { canAuthor: boolean; reason: string | null } {
+  const other = useOther()
+  const mine = useCanAuthorOwn()
+  return mine.canAuthor && other && !other.edit ? { canAuthor: false, reason: `${other.name} shared this with you to read.` } : mine
+}
+
+/** May this device author things of your own, whatever the page is showing? */
+export function useCanAuthorOwn(): { canAuthor: boolean; reason: string | null } {
   const { storage, folder } = useStorage()
   if (storage.role === 'viewer') return { canAuthor: false, reason: `Edit this on your ${COMPUTER}. The phone shows what the ${COMPUTER} publishes.` }
   if (folder.state !== 'ready') return { canAuthor: false, reason: 'Connect your lab book folder (Settings → Storage) to make changes.' }
@@ -118,6 +152,9 @@ export function useCanAuthor(): { canAuthor: boolean; reason: string | null } {
  */
 export function useCanWrite(kind: Kind): { canWrite: boolean; reason: string | null } {
   const { storage, folder } = useStorage()
+  const other = useOther()
+  if (other && ((followsPage(kind) && kind !== 'projects' && kind !== 'experiments' && kind !== 'protocol_versions') || kind === 'attachments'))
+    return { canWrite: false, reason: kind === 'attachments' ? `The files stay on ${other.name}’s computer.` : `Only ${other.name} can add these.` }
   if (storage.role === 'viewer')
     return RULES[kind].phoneWritable ? { canWrite: true, reason: null } : { canWrite: false, reason: `Edit this on your ${COMPUTER}. The phone shows what the ${COMPUTER} publishes.` }
   if (RULES[kind].folderAuthored && folder.state !== 'ready')

@@ -149,7 +149,7 @@ const localDay = (t: number) => {
 }
 
 /** What can leave the cloud now. Pure: the caller checks the folder and does the work. */
-export function planOffload(all: Records, ledger: Ledger, nowMs: number, afterDays = OFFLOAD_AFTER_DAYS): OffloadPlan {
+export function planOffload(all: Records, ledger: Ledger, nowMs: number, afterDays = OFFLOAD_AFTER_DAYS, inUse: ReadonlySet<string> = new Set()): OffloadPlan {
   const cutoff = nowMs - afterDays * DAY
   const today = localDay(nowMs)
   const gone = (r: LocalRecord) => !!ledger.items[ledgerKey(r.kind, r.id)]
@@ -164,9 +164,17 @@ export function planOffload(all: Records, ledger: Ledger, nowMs: number, afterDa
     return true
   }
 
+  // A project somebody works on with you stays, and so does everything under it.
+  const parentOf = new Map((all.projects ?? []).map((p) => [p.id, str(p.data.parent_id)]))
+  const shared = (id: string): boolean => {
+    for (let at = id, n = 0; at && n < 50; at = parentOf.get(at) ?? '', n++) if (inUse.has(at)) return true
+    return false
+  }
+
   for (const p of all.projects ?? []) {
-    if (p.deleted || p.dirty || p.data.offloaded_at) continue
+    if (p.deleted || p.dirty || p.data.offloaded_at || shared(p.id)) continue
     const members = membersOf(p.id, all)
+    if (members.some((m) => inUse.has(m.id))) continue
     if (members.some((m) => m.dirty)) continue
     if (isBusy(p.id, members, all, today)) continue
     if (![p, ...members].every(quiet)) continue
@@ -219,7 +227,7 @@ export class Offloader {
     private folder: FolderStore,
     private mirror: FolderMirror,
     private remote: RemoteStore,
-    private opts: { now?: () => number; afterDays?: number } = {},
+    private opts: { now?: () => number; afterDays?: number; inUse?: () => Promise<ReadonlySet<string>> } = {},
   ) {}
 
   private now() {
@@ -378,7 +386,7 @@ export class Offloader {
     const report: OffloadReport = { projects: 0, items: 0, skipped: 0 }
     if (!this.folder.ready) return report
     const ledger = await this.load()
-    const plan = planOffload(await this.all(), ledger, this.now(), this.opts.afterDays)
+    const plan = planOffload(await this.all(), ledger, this.now(), this.opts.afterDays, await this.opts.inUse?.())
     const at = new Date(this.now()).toISOString()
 
     const send = async (records: LocalRecord[], project: string | null): Promise<boolean> => {

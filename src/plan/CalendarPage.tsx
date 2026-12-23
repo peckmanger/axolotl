@@ -31,6 +31,9 @@ import { useEvents, useTasks } from './usePlan'
 import { useWorkingHours } from '../lib/workingHoursStore'
 import { endMinutes, isWorkDay, startMinutes } from '../domain/workTime'
 import type { WorkingHours } from '../domain/workingHours'
+import { useOthersEvents, type OthersEvent } from '../sharing/useOthersEvents'
+import { ShareButton } from '../sharing/ShareDialog'
+import { showCalendar } from '../sharing/calendarOverlay'
 
 // The calendar: a month to see what is coming, and a week or a day as an hour
 // grid, where an entry sits at its time and is as tall as it is long. To-dos
@@ -101,7 +104,8 @@ export function CalendarPage() {
     setParams(next, { replace: true })
   }
   const [editing, setEditing] = useState<CalendarEvent | null>(null)
-  const events = useEvents().filter((e) => !e.deleted_at)
+  const others = useOthersEvents()
+  const events = [...useEvents().filter((e) => !e.deleted_at), ...others.events]
   const [showTodos, setShowTodosState] = useState(readShowTodos)
   const setShowTodos = (on: boolean) => {
     setShowTodosState(on)
@@ -137,7 +141,7 @@ export function CalendarPage() {
     })
   const skip = (e: CalendarEvent, d: string) => run(async () => storage.save('calendar_events', eventRow(cancelOccurrence(e, d))))
   const toggle = (t: Task) => run(async () => storage.save('tasks', taskRow(toggleTask(t))))
-  const open = (e: CalendarEvent) => canWrite && setEditing(e)
+  const open = (e: CalendarEvent) => canWrite && !byOther(e) && setEditing(e)
   const create = (d: string, time: string | null = null) => canWrite && setEditing(newEvent('', d, time ? { time, minutes: 60 } : {}))
 
   const step = (n: number) => go({ day: view === 'month' ? addMonths(day, n) : addDays(day, view === 'week' ? n * 7 : n) })
@@ -167,6 +171,7 @@ export function CalendarPage() {
         actions={
           canWrite ? (
             <span className="actions tight" style={{ paddingTop: 0 }}>
+              <ShareButton kind="calendar" id={null} title="Calendar" />
               <button className="btn primary" onClick={() => create(day, view === 'month' ? null : hours.start)}>
                 New entry
               </button>
@@ -191,6 +196,11 @@ export function CalendarPage() {
           <label className="checkline cal-todos">
             <input type="checkbox" checked={showTodos} onChange={(e) => setShowTodos(e.target.checked)} /> To-dos
           </label>
+          {others.people.map((p) => (
+            <label key={p.id} className="checkline cal-person" style={{ ['--k' as string]: p.avatar.colour }}>
+              <input type="checkbox" checked={p.on} onChange={(e) => showCalendar(p.id, e.target.checked)} /> {p.name}
+            </label>
+          ))}
           {view !== 'month' && (
             <label className="checkline">
               <input type="checkbox" checked={night} onChange={(e) => setNight(e.target.checked)} /> Night hours
@@ -240,7 +250,9 @@ export function CalendarPage() {
   )
 }
 
-const colourOf = (e: CalendarEvent, projects: ProjectLite[]) => projects.find((x) => x.id === e.project_id)?.colour ?? kindInfo(e.kind).colour
+/** Whose entry it is, when it comes from a calendar somebody shares with you. */
+const byOther = (e: CalendarEvent) => (e as Partial<OthersEvent>).by
+const colourOf = (e: CalendarEvent, projects: ProjectLite[]) => byOther(e)?.colour ?? projects.find((x) => x.id === e.project_id)?.colour ?? kindInfo(e.kind).colour
 
 // ------------------------------------------------------------------ month
 
@@ -283,7 +295,7 @@ function MonthView({
                   {Number(d.slice(8, 10))}
                 </button>
                 {list.slice(0, SHOW).map((e) => (
-                  <button key={e.id} className="cal-mitem" style={{ ['--k' as string]: colourOf(e, projects) }} onClick={() => onOpen(e)} title={e.title}>
+                  <button key={e.id} className={`cal-mitem${byOther(e) ? ' theirs' : ''}`} style={{ ['--k' as string]: colourOf(e, projects) }} onClick={() => onOpen(e)} title={byOther(e) ? `${byOther(e)!.name}: ${e.title}` : e.title}>
                     {e.time && <span className="num">{e.time}</span>} {e.title}
                   </button>
                 ))}
@@ -373,8 +385,9 @@ function HourGrid({
                 </button>
               )}
               {allDay.map((e) => (
-                <button key={e.id} className="hg-allday" style={{ ['--k' as string]: colourOf(e, projects) }} onClick={() => onOpen(e)}>
+                <button key={e.id} className={`hg-allday${byOther(e) ? ' theirs' : ''}`} style={{ ['--k' as string]: colourOf(e, projects) }} onClick={() => onOpen(e)}>
                   {e.rrule && <span className="cal-rep" title={describeRule(e.rrule)}>↻ </span>}
+                  {byOther(e) && <span className="hg-sub">{byOther(e)!.name} · </span>}
                   {e.title}
                 </button>
               ))}
@@ -426,7 +439,7 @@ function HourGrid({
               {layoutDay(list).filter((p) => p.end > from && p.start < to).map((p) => (
                 <div
                   key={p.event.id}
-                  className={`hg-ev${p.end - p.start <= 40 ? ' short' : ''}`}
+                  className={`hg-ev${byOther(p.event) ? ' theirs' : ''}${p.end - p.start <= 40 ? ' short' : ''}`}
                   style={{
                     ['--k' as string]: colourOf(p.event, projects),
                     top: y(Math.max(from, p.start)),
@@ -435,17 +448,18 @@ function HourGrid({
                     width: `calc(${100 / p.lanes}% - 4px)`,
                   }}
                 >
-                  <button className="hg-open" onClick={() => onOpen(p.event)} disabled={!canAuthor} title={`${p.event.title} · ${clock(p.start)}–${clock(p.end)}`}>
+                  <button className="hg-open" onClick={() => onOpen(p.event)} disabled={!canAuthor || !!byOther(p.event)} title={`${byOther(p.event) ? `${byOther(p.event)!.name}: ` : ''}${p.event.title} · ${clock(p.start)}–${clock(p.end)}`}>
                     <span className="hg-time num">
                       {clock(p.start)}–{clock(p.end)}
                       {p.event.rrule && <span className="cal-rep"> ↻</span>}
                     </span>
                     <span className="hg-title">{p.event.title}</span>
-                    {p.event.experiment_ref && (
+                    {byOther(p.event) && <span className="hg-sub">{byOther(p.event)!.name}</span>}
+                    {p.event.experiment_ref && !byOther(p.event) && (
                       <span className="hg-sub">{projects.find((x) => x.id === p.event.project_id) ? showCode(projects.find((x) => x.id === p.event.project_id)!.code) : 'Experiment'}</span>
                     )}
                   </button>
-                  {canAuthor && p.event.rrule && (
+                  {canAuthor && p.event.rrule && !byOther(p.event) && (
                     <button className="hg-skip" aria-label={`Skip ${p.event.title} on ${day}`} disabled={busy} onClick={() => onSkip(p.event, day)}>
                       ×
                     </button>

@@ -25,6 +25,7 @@ import { useShown } from '../lib/useShown'
 import { Empty, PageHead } from '../pages/Page'
 import { Chip, useExperiments, useProjects } from '../projects/ProjectsPages'
 import { useCanWrite, useRecords, useStorage } from '../storage/StorageProvider'
+import { Shared } from '../sharing/Shared'
 import { useOpenTab } from '../shell/tabs'
 import { Editor } from './Editor'
 import { plainText, RichText } from './RichText'
@@ -233,7 +234,11 @@ function Section({ title, notes, view, projects }: { title: string; notes: Note[
 export function NotePage() {
   const { id } = useParams()
   // One page per note: going from one note to the next starts afresh.
-  return <NoteEditor key={id} id={id} />
+  return (
+    <Shared kind="notes" id={id}>
+      <NoteEditor key={id} id={id} />
+    </Shared>
+  )
 }
 
 function NoteEditor({ id }: { id: string | undefined }) {

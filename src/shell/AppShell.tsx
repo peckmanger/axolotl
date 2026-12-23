@@ -56,6 +56,7 @@ export const NAV: NavPlace[] = [
   { to: '/plasmids', label: 'Plasmids', short: 'DNA', icon: 'plasmids' },
   { to: '/primers', label: 'Primers', short: 'Prim', icon: 'primers' },
   { to: '/calendar', label: 'Calendar', short: 'Cal', icon: 'plan', phone: true },
+  { to: '/shared', label: 'Shared with me', short: 'Shared', icon: 'people' },
   { to: '/todos', label: 'To-dos', short: 'To-do', icon: 'todos', phone: true },
   { to: '/calc', label: 'Calculators', short: 'Calc', icon: 'calc' },
 ]

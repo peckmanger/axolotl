@@ -26,7 +26,7 @@ import type { ProtocolVersion, Template } from '../domain/protocols'
 import { useAction } from '../lib/useAction'
 import { startRun } from '../runs/startRun'
 import { useRuns } from '../runs/useRuns'
-import { useStorage } from '../storage/StorageProvider'
+import { useOther, useStorage } from '../storage/StorageProvider'
 import { ProtocolPicker } from './ProtocolPicker'
 import { ProtocolReader } from '../protocols/ProtocolPages'
 
@@ -385,6 +385,7 @@ function ProtocolCard({
   onStart: (t: Template, v: ProtocolVersion) => void
 }) {
   const [showSteps, setShowSteps] = useState(false)
+  const other = useOther()
   const t = templates.find((x) => x.templateId === block.templateId)
   if (!t)
     return (
@@ -446,7 +447,7 @@ function ProtocolCard({
             Change
           </button>
         )}
-        {v.locked ? (
+        {other ? null : v.locked ? (
           <button className="btn sm primary" disabled={busy} onClick={() => onStart(t, v)}>
             Start run
           </button>

@@ -97,7 +97,7 @@ export class LabSync {
 
   /** Labmates' records of one kind that came from the server. */
   private async held(kind: Kind): Promise<LocalRecord[]> {
-    return (await this.cache.list(kind, { includeDeleted: true, lab: true })).filter((r) => r.owner && r.serverUpdatedAt)
+    return (await this.cache.list(kind, { includeDeleted: true, lab: true })).filter((r) => r.owner && r.lab && r.serverUpdatedAt)
   }
 
   private async pull(kind: Kind, me: string, there: { n: number; latest: string | null }) {
@@ -107,7 +107,7 @@ export class LabSync {
     if ((await this.held(kind)).length === there.n) return
     // Something was taken out of the library, or put back with an old date.
     const ids = new Set(await this.remote.listIds(kind, me))
-    for (const r of await this.held(kind)) if (!ids.has(r.id) && !r.dirty) await this.cache.purge(kind, r.id)
+    for (const r of await this.held(kind)) if (!ids.has(r.id) && !r.dirty) await this.cache.letGo(kind, r.id, 'lab')
     if ((await this.held(kind)).length < ids.size) await this.fetch(kind, me, null)
   }
 
@@ -127,7 +127,7 @@ export class LabSync {
   /** You changed labs, or left: the old lab's items go from this device. */
   private async forget() {
     for (const kind of LAB_KINDS) {
-      for (const r of await this.cache.list(kind, { includeDeleted: true, lab: true })) if (r.owner) await this.cache.purge(kind, r.id)
+      for (const r of await this.cache.list(kind, { includeDeleted: true, lab: true })) if (r.owner) await this.cache.letGo(kind, r.id, 'lab')
       await this.cache.deleteMeta(cursorKey(kind))
     }
   }

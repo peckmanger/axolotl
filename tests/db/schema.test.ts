@@ -185,7 +185,9 @@ describe('row level security', () => {
       ...['admin_cancel_invitation', 'admin_invite', 'admin_move', 'admin_overview', 'admin_reset', 'admin_save_lab', 'admin_set_active', 'admin_set_admin'],
       ...['can_run_version', 'is_admin', 'lab_asked', 'lab_can_edit', 'lab_state', 'my_lab', 'require_admin', 'require_mfa', 'set_lab_auto', 'share_with_lab'],
     ]
-    expect(granted.rows.map((r) => r.proname).sort()).toEqual(['can_read', 'is_aal2', 'ping', 'replace_recovery_codes', 'storage_usage', ...labs].sort())
+    // Sharing (V2.34.0): each works for the person asking only; sharingSchema.test.ts.
+    const sharing = ['share_answer', 'share_copied', 'share_payload', 'share_send', 'share_set', 'share_state', 'share_stop', 'shared_asked']
+    expect(granted.rows.map((r) => r.proname).sort()).toEqual(['can_read', 'is_aal2', 'ping', 'replace_recovery_codes', 'storage_usage', ...labs, ...sharing].sort())
   })
 
   it('triggers still fire after their functions were closed to the API roles', async () => {
@@ -224,7 +226,7 @@ describe('row level security', () => {
   })
 
   it('reads go through can_read(), ready for sharing later', async () => {
-    const policies = await q(`select tablename, qual from pg_policies where cmd = 'SELECT' and policyname not like '%: read lab' and tablename in
+    const policies = await q(`select tablename, qual from pg_policies where cmd = 'SELECT' and policyname not like '%: read lab' and policyname not like '%: read shared%' and tablename in
       ('projects','protocol_versions','runs','run_entries','calendar_events','tasks')`)
     expect(policies.rows).toHaveLength(6)
     for (const p of policies.rows) expect(String(p.qual)).toContain('can_read(owner)')
@@ -232,6 +234,10 @@ describe('row level security', () => {
     const lab = await q(`select qual from pg_policies where policyname like '%: read lab'`)
     expect(lab.rows).toHaveLength(9)
     for (const p of lab.rows) expect(String(p.qual)).toMatch(/lab_id = \( SELECT (public\.)?lab_asked\(\)/)
+    // Or somebody shared it with you, and the request asked for that (V2.34.0).
+    const shared = await q(`select qual from pg_policies where policyname like '%: read shared%'`)
+    expect(shared.rows).toHaveLength(11)
+    for (const p of shared.rows) expect(String(p.qual)).toMatch(/= ANY \(+ ?SELECT (public\.)?shared_asked\(/)
   })
 })
 

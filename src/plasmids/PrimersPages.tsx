@@ -23,7 +23,7 @@ import {
   type Primer,
   type PrimerPurpose,
 } from '../domain/plasmids'
-import { Num, Text, tmLabel, usePlasmids, usePrimers } from './PlasmidsPages'
+import { Num, Text, tmLabel, usePlasmidRecords, usePlasmids, usePrimerRecords, usePrimers } from './PlasmidsPages'
 
 // The primer repository: its own list and its own page for each oligo, with
 // the things a primer actually has — what it was ordered for, the
@@ -48,8 +48,8 @@ export function bindingPlasmids(primer: Pick<Primer, 'sequence'>, plasmids: Plas
 export function PrimersPage() {
   const { storage } = useStorage()
   const { canWrite, reason } = useCanWrite('primers')
-  const primers = usePrimers()
-  const plasmids = usePlasmids()
+  const primers = usePrimerRecords(false, true)
+  const plasmids = usePlasmidRecords(false, true)
   const mark = useLabMark('primers')
   const { busy, error, run } = useAction()
   const navigate = useNavigate()

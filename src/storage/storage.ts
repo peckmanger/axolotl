@@ -4,6 +4,7 @@ import { FolderMirror, type HeldDeletes, type ImportReport } from './folderMirro
 import { FolderUnavailableError, type FolderStatus, type FolderStore } from './folder/folderStore'
 import { inCloud, isLabKind, RULES, type Kind, type Row } from './kinds'
 import { LabRuleError, LabSync } from './sync/labSync'
+import { ShareSync } from './sync/shareSync'
 import { Offloader, type OffloadReport } from './offload'
 import { stableStringify } from './stable'
 import { SignedRecordError, signedChangeRefusal } from '../domain/signing'
@@ -56,6 +57,8 @@ export class Storage {
   readonly offloader: Offloader
   /** The lab library, where the server has one. */
   readonly lab: LabSync | null
+  /** What others share with you, and you with them, where the server can. */
+  readonly shares: ShareSync | null
   lastOffload: OffloadReport | null = null
   lastImport: ImportReport | null = null
   lastConflicts: string[] = []
@@ -80,7 +83,8 @@ export class Storage {
       },
     })
     this.lab = remote.lab ? new LabSync(cache, remote.lab) : null
-    this.offloader = new Offloader(cache, folder, this.mirror, remote, opts)
+    this.shares = remote.shared ? new ShareSync(cache, remote.shared) : null
+    this.offloader = new Offloader(cache, folder, this.mirror, remote, { ...opts, inUse: () => this.shares?.inUse() ?? Promise.resolve(new Set()) })
   }
 
   private reconcileDue = 0
@@ -137,6 +141,8 @@ export class Storage {
     // After your own, and never in its way: trouble with the lab's items must
     // not look like trouble with yours.
     await this.lab?.sync().catch(() => undefined)
+    await this.shares?.sync().catch(() => undefined)
+    if (mac && !this.readOnly) await this.shares?.makeCopies((kind, row) => this.save(kind, row)).catch(() => undefined) // tried again next time
     if (mac) {
       const last = (await this.cache.getMeta<number>('offload:last')) ?? 0
       if (this.now() - last >= Storage.OFFLOAD_EVERY_MS) {
@@ -224,12 +230,14 @@ export class Storage {
         throw new SignedRecordError('This file was attached before the experiment was signed, so it and its marks stay as they are.')
       }
     }
+    const shared = this.shares && (!existing || existing.owner) ? await this.shares.ownerFor(kind, row, existing) : null
+    if (shared) return this.cache.write(kind, shared.row, shared.of) // somebody else's: it stays out of your folder
     const labOf = isLabKind(kind) && this.lab ? await this.lab.ownerFor(kind, row, existing) : null
     if (labOf) {
       // A labmate's item: checked against the lab's rules, then queued. It is
       // not yours, so it stays out of your folder.
       await this.lab!.checkEdit(row, existing, labOf)
-      return this.cache.write(kind, row, labOf)
+      return this.cache.write(kind, row, { ...labOf, scope: 'lab' })
     }
     // Any edit to an offloaded project is a sign it is in use again: it comes
     // back to the cloud, with everything that went with it (see offload.ts).

@@ -60,8 +60,8 @@ import { useChosenEnzymes, useEnzymes } from './useEnzymes'
 const ACCEPT = PLASMID_EXT.map((e) => `.${e}`).join(',')
 const SHOW_FRAGMENTS = 8
 
-export function usePlasmidRecords(includeArchived = false): Plasmid[] {
-  const records = useRecords('plasmids', { lab: true })
+export function usePlasmidRecords(includeArchived = false, library = false): Plasmid[] {
+  const records = useRecords('plasmids', { lab: true, shared: !library })
   return useMemo(
     () =>
       records
@@ -72,8 +72,8 @@ export function usePlasmidRecords(includeArchived = false): Plasmid[] {
   )
 }
 
-export function usePrimerRecords(includeArchived = false): Primer[] {
-  const records = useRecords('primers', { lab: true })
+export function usePrimerRecords(includeArchived = false, library = false): Primer[] {
+  const records = useRecords('primers', { lab: true, shared: !library })
   return useMemo(
     () =>
       records
@@ -84,6 +84,7 @@ export function usePrimerRecords(includeArchived = false): Primer[] {
   )
 }
 
+/** What a protocol may point at: yours, the lab's and what comes with something shared with you. `library` leaves that last part out. */
 export const usePlasmids = (): Plasmid[] => usePlasmidRecords(false)
 export const usePrimers = (): Primer[] => usePrimerRecords(false)
 
@@ -228,9 +229,9 @@ export function Num({
 export function PlasmidsPage() {
   const { storage, folder } = useStorage()
   const { canWrite, reason } = useCanWrite('plasmids')
-  const plasmids = usePlasmids()
+  const plasmids = usePlasmidRecords(false, true)
   const mark = useLabMark('plasmids')
-  const primers = usePrimers()
+  const primers = usePrimerRecords(false, true)
   const projects = useProjects().live
   const { busy, error, run } = useAction()
   const navigate = useNavigate()

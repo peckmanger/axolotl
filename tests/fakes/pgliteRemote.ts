@@ -1,5 +1,5 @@
 import type { Kind, Row } from '../../src/storage/kinds'
-import { RemoteError, type LabRemote, type LabState, type RemoteStore, type ServerRow, type SyncPosition } from '../../src/storage/sync/remote'
+import { RemoteError, type ForeignRemote, type LabRemote, type LabState, type RemoteStore, type SharedRemote, type ShareState, type ServerRow, type SyncPosition } from '../../src/storage/sync/remote'
 import { as, type Db } from '../db/pg'
 
 // A RemoteStore that talks SQL to PGlite as a signed-in user. It stands in for
@@ -19,22 +19,21 @@ export class PgliteRemote implements RemoteStore {
 
   private run<T>(fn: () => Promise<T>) {
     if (!this.online) return Promise.reject(new RemoteError('Failed to fetch', true))
-    const headers = this.scope ? '{"x-axolotl-scope":"lab"}' : ''
+    const headers = this.scope ? JSON.stringify({ 'x-axolotl-scope': this.scope }) : ''
     return as(this.db, { user: this.userId, aal: 'aal2' }, async () => {
       await this.db.query(`select set_config('request.headers', $1, false)`, [headers])
       return fn()
     })
   }
 
-  /** Set by the lab's requests, the way PostgREST passes on a request's headers. */
-  private scope = false
+  /** Set by the requests for others' rows, the way PostgREST passes on a request's headers. */
+  private scope: 'lab' | 'shared' | null = null
 
-  lab: LabRemote = {
-    state: () => this.lab.call<LabState>('lab_state'),
-    upsert: (kind, row) => this.scoped(() => this.write(kind, row, true)),
-    changesSince: (kind, me, after, limit) => this.scoped(() => this.changes(kind, after, limit, me)),
+  private foreign = (scope: 'lab' | 'shared'): ForeignRemote => ({
+    upsert: (kind, row) => this.scoped(scope, () => this.write(kind, row, true)),
+    changesSince: (kind, me, after, limit) => this.scoped(scope, () => this.changes(kind, after, limit, me)),
     listIds: async (kind, me) => {
-      const res = await this.scoped(() => this.run(() => this.db.query<{ id: string }>(`select id::text as id from ${kind} where owner <> $1 order by id`, [me])))
+      const res = await this.scoped(scope, () => this.run(() => this.db.query<{ id: string }>(`select id::text as id from ${kind} where owner <> $1 order by id`, [me])))
       return res.rows.map((r) => r.id)
     },
     call: async <T>(fn: string, args: Record<string, unknown> = {}) => {
@@ -46,18 +45,25 @@ export class PgliteRemote implements RemoteStore {
         throw e instanceof RemoteError ? e : toRemoteError(e)
       }
     },
+  })
+
+  shared: SharedRemote = { ...this.foreign('shared'), state: () => this.shared.call<ShareState>('share_state') }
+
+  lab: LabRemote = {
+    ...this.foreign('lab'),
+    state: () => this.lab.call<LabState>('lab_state'),
     saveProfile: async (me, patch) => {
       for (const [k, v] of Object.entries(patch)) await this.run(() => this.db.query(`update profiles set ${k} = $1 where id = $2`, [v, me]))
     },
     setActive: async (user, on) => void (await this.lab.call('admin_set_active', { p_user: user, p_on: on })),
   }
 
-  private async scoped<T>(fn: () => Promise<T>): Promise<T> {
-    this.scope = true
+  private async scoped<T>(scope: 'lab' | 'shared', fn: () => Promise<T>): Promise<T> {
+    this.scope = scope
     try {
       return await fn()
     } finally {
-      this.scope = false
+      this.scope = null
     }
   }
 
