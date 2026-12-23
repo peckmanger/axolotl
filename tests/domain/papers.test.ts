@@ -69,6 +69,14 @@ describe('reading citations', () => {
     expect(meta('%0 Journal Article\n%A Lambros, C.\n%A Vanderberg, J. P.\n%T Synchronization in culture\n%J J Parasitol\n%D 1979\n%V 65\n%N 3\n%P 418-420\n')).toMatchObject({ title: 'Synchronization in culture', year: '1979', volume: '65' })
   })
 
+  it('takes a link only when it is a web address', () => {
+    const bib = (url: string) => meta(`@article{x, title = {T}, year = 2020, url = {${url}}}`).url
+    expect(bib('javascript:alert(1)')).toBeNull()
+    expect(bib('https://example.org/a\\_b')).toBe('https://example.org/a_b')
+    // The same for a record already in the folder.
+    expect(toPaper({ ...paperRow(newPaper()), url: 'javascript:alert(1)' }).url).toBeNull()
+  })
+
   it('takes DOIs, PubMed numbers and pasted references as things to look up', () => {
     const list = readCitations('10.1038/nature12876\nPMID: 24352242\nTrager W, Jensen JB. Human malaria parasites in continuous culture. Science. 1976;193(4254):673-5.')
     expect(list.map((x) => ('query' in x ? (x.query.doi ?? x.query.pmid ?? 'text') : 'entry'))).toEqual(['10.1038/nature12876', '24352242', 'text'])
