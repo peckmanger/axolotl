@@ -84,6 +84,8 @@ describe('settings', () => {
       'Protocol editor',
       'Calculation rules',
       'Parasite lines',
+      'Papers',
+      'Instruments',
       'Restriction enzymes',
       'Keyboard shortcuts',
       'Backup and security',

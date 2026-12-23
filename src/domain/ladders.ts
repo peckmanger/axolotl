@@ -113,6 +113,31 @@ export function bandPosition(size: number, ladder: Pick<Ladder, 'bands'>): numbe
   return 0.08 + Math.min(1.1, Math.max(-0.1, t)) * 0.84
 }
 
+/**
+ * Every size in an "expected" text, in the order written ("1.2 kb + 4.1 kb",
+ * "500, 1200 bp"). Text in brackets is a remark, not a band. A number without
+ * a unit takes the unit of the next one that has it.
+ */
+export function parseSizes(text: string | undefined, kind: LadderKind): { size: number; text: string }[] {
+  if (!text) return []
+  const parts = text
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/(\d),(\d{3})(?!\d|\s*k)/gi, '$1$2')
+    .split(/\s*(?:\+|;|&|\/|,(?!\d)|\band\b)\s*/i)
+    .map((p) => p.trim())
+    .filter(Boolean)
+  const withUnit = /([\d.,]*\d)\s*(kb|kda|bp|k)\b/i
+  const out: { size: number; text: string }[] = []
+  let unit = ''
+  for (const p of parts.reverse()) {
+    const m = withUnit.exec(p)
+    if (m) unit = m[2]
+    const size = m ? parseSize(m[0], kind) : /\d/.test(p) ? parseSize(`${/\d[\d.,]*/.exec(p)?.[0]} ${unit}`, kind) : null
+    if (size) out.push({ size, text: p })
+  }
+  return out.reverse()
+}
+
 /** Reads a size someone typed next to a lane ("1.2 kb", "850 bp", "55 kDa", "3k"). */
 export function parseSize(text: string | undefined, kind: LadderKind): number | null {
   if (!text) return null

@@ -1,3 +1,4 @@
+import { demoPapers } from './papers'
 import { addDays, today as todayOf } from '../domain/calendar'
 import { fragmentKey, productKey } from '../domain/dnaPlans'
 import { cutsFor, fragments } from '../domain/enzymes'
@@ -439,6 +440,9 @@ export function demoRecords(now = new Date()): { kind: Kind; row: Row }[] {
   sample(31, 20, 'pK13-GFP glycerol stock', 'bacteria', 3, 'B2', id('project', 2), null, d(-12))
   sample(32, 21, 'Gel-purified K13 insert', 'dna', 3, 'C3', id('project', 2), null, d(-4))
   sample(33, 22, 'Second RSA supernatant', 'protein', null, null, id('project', 1), null, d(-1))
+
+  // ---------------------------------------------------------- papers
+  for (const { kind, row } of demoPapers((n) => at(d(-n), '10:15'))) add(kind, row)
 
   return out
 }

@@ -2276,6 +2276,8 @@ tr.dim td { color: var(--grey); }
 .lane-plan { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
 .lane-plan li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 3px 0; border-bottom: var(--hair); }
 .lane-plan li.control { color: var(--grey); }
+/* The remark gets its own full-width line, not the number's 24 px column. */
+.lane-plan li > .hint { grid-column: 2 / -1; }
 
 /* A gel at the bench. */
 .run-gel { display: flex; flex-direction: column; gap: 12px; }

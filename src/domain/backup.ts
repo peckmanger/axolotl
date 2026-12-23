@@ -58,6 +58,8 @@ a copy.
 | plasmids, storage, instruments | the repositories |
 | calendar, todos, notes | planning and writing |
 | attachments/files | the images and documents, when the folder was connected |
+| papers | the paper library, its folders and annotations |
+| papers/files | the PDFs, when the folder was connected |
 
 ## Restoring, step by step
 
@@ -106,7 +108,7 @@ export interface BackupResult {
  * folder when it is connected, and the zip says how many went in, so a backup
  * made on the phone never pretends to hold the images.
  */
-export async function makeBackup(storage: Storage, opts: { now?: Date; version?: string } = {}): Promise<BackupResult> {
+export async function makeBackup(storage: Storage, opts: { now?: Date; version?: string; paperPdfs?: boolean } = {}): Promise<BackupResult> {
   const now = opts.now ?? new Date()
   const files: ZipFile[] = []
   const counts: Record<string, number> = {}
@@ -146,7 +148,7 @@ export async function makeBackup(storage: Storage, opts: { now?: Date; version?:
   // The files themselves, when this device has the folder.
   let fileCount = 0
   if (storage.folder.ready) {
-    for (const dir of ['attachments/files', 'plasmids/files']) {
+    for (const dir of ['attachments/files', 'plasmids/files', ...(opts.paperPdfs === false ? [] : ['papers/files'])]) {
       const listed = await storage.folder.list(dir).catch(() => ({ files: [] as string[], notDownloaded: [] as string[] }))
       for (const name of listed.files) {
         const blob = await storage.folder.readBinary(`${dir}/${name}`).catch(() => null)
@@ -255,6 +257,10 @@ const RESTORE_ORDER: Kind[] = [
   'tasks',
   'notes',
   'attachments',
+  'paper_settings',
+  'paper_folders',
+  'papers',
+  'paper_marks',
 ]
 
 export interface RestoreReport {
@@ -278,7 +284,7 @@ export class AccountNotEmptyError extends Error {
 export async function accountCounts(storage: Storage): Promise<Record<string, number>> {
   const counts: Record<string, number> = {}
   for (const kind of KINDS) {
-    if (kind === 'user_settings') continue
+    if (kind === 'user_settings' || kind === 'paper_settings') continue
     const n = (await storage.cache.list(kind, { includeDeleted: true })).length
     if (n) counts[kind] = n
   }

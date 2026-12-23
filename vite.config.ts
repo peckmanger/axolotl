@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { defineConfig } from 'vitest/config'
 import { loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
@@ -18,6 +19,36 @@ function csp(): Plugin {
     transformIndexHtml: {
       order: 'post',
       handler: () => [{ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: contentSecurityPolicy(supabaseUrl) }, injectTo: 'head-prepend' }],
+    },
+  }
+}
+
+/**
+ * What pdf.js fetches while it reads a PDF (V2.31.0): the fonts a PDF may
+ * leave out, the character maps of East Asian ones, and the decoders for
+ * scanned pages. The decoders are the plain-JavaScript ones, because the
+ * policy above does not let WebAssembly run. Served from the app itself, so
+ * opening a paper asks nobody else for anything.
+ */
+function pdfjsFiles(): Plugin {
+  const root = join(import.meta.dirname, 'node_modules/pdfjs-dist')
+  const files = ['standard_fonts', 'cmaps', 'wasm'].flatMap((dir) =>
+    readdirSync(join(root, dir))
+      .filter((f) => dir !== 'wasm' || f.endsWith('_nowasm_fallback.js') || f.startsWith('LICENSE'))
+      .map((f) => `${dir}/${f}`),
+  )
+  return {
+    name: 'axolotl-pdfjs-files',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const at = (req.url ?? '').split('?')[0].split('/pdfjs/')[1]
+        if (!at || !files.includes(at)) return next()
+        if (at.endsWith('.js')) res.setHeader('Content-Type', 'text/javascript')
+        res.end(readFileSync(join(root, at)))
+      })
+    },
+    generateBundle() {
+      for (const f of files) this.emitFile({ type: 'asset', fileName: `pdfjs/${f}`, source: readFileSync(join(root, f)) })
     },
   }
 }
@@ -42,6 +73,7 @@ export default defineConfig({
   plugins: [
     react(),
     csp(),
+    pdfjsFiles(),
     VitePWA({
       disable: demoSite,
       registerType: 'prompt',
@@ -80,6 +112,9 @@ export default defineConfig({
       // Offline data lives in IndexedDB, under the app's own control.
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        // The default of 2 MB silently leaves a bigger file out, and without the
+        // app's own script nothing would open offline.
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         cleanupOutdatedCaches: true,
         // A new worker normally waits until every Axolotl page is closed, and
         // phones and pinned tabs are never closed, so the V2.12.1 fix below
@@ -99,6 +134,15 @@ export default defineConfig({
       },
     }),
   ],
+  build: {
+    rollupOptions: {
+      output: {
+        // pdf.js ships its worker as .mjs. Named .js, it is cached for offline
+        // reading like every other script, and no host serves it as the wrong type.
+        assetFileNames: (a) => (a.names[0]?.endsWith('.mjs') ? 'assets/[name]-[hash].js' : 'assets/[name]-[hash][extname]'),
+      },
+    },
+  },
   test: {
     globals: true,
     // Each test file gets its own jsdom, and a dozen of those at once starve

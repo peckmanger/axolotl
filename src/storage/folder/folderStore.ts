@@ -29,27 +29,34 @@ export const FORMAT = 1
 //   * before a file is overwritten or deleted, its previous content is kept
 //     in .labcompanion/history (the newest HISTORY_KEEP copies per file)
 
-export const ALLOWED_ROOTS = ['projects', 'experiments', 'protocols', 'calendar', 'todos', 'notes', 'attachments', 'cultures', 'instruments', 'recipes', 'plasmids', 'reagents', 'storage', 'lab-book', 'settings', MANIFEST_DIR] as const
+export const ALLOWED_ROOTS = ['projects', 'experiments', 'protocols', 'calendar', 'todos', 'notes', 'attachments', 'cultures', 'instruments', 'recipes', 'plasmids', 'papers', 'reagents', 'storage', 'lab-book', 'settings', MANIFEST_DIR] as const
 
 // Files that are not .json are the one exception, and they may live in
-// exactly two places: an experiment's images and scans in attachments/files,
-// and a plasmid's map or sequence file in plasmids/files. Each carries one of
+// exactly three places: an experiment's images and scans in attachments/files,
+// a plasmid's map or sequence file in plasmids/files, and the PDFs of the
+// paper library in papers/files. Each carries one of
 // the extensions allowed for that place, is never overwritten (every name is
 // unique, so there is nothing to keep in the history), and has a larger limit
 // of its own, because a plate scan is not a 5 MB record.
 export const BINARY_DIR = ['attachments', 'files'] as const
 export const PLASMID_DIR = ['plasmids', 'files'] as const
+export const PAPER_DIR = ['papers', 'files'] as const
 export const BINARY_EXT = ['png', 'jpg', 'jpeg', 'webp', 'heic', 'heif', 'gif', 'tif', 'tiff', 'pdf'] as const
 /** Map images, and the sequence files a plasmid comes as: GenBank, FASTA, SnapGene. */
 export const PLASMID_EXT = [...BINARY_EXT, 'gb', 'gbk', 'gbff', 'genbank', 'ape', 'dna', 'fasta', 'fa', 'fna', 'seq', 'txt'] as const
 export const MAX_BINARY_BYTES = 25 * 1024 * 1024
+/** A review with its supplement can be large, and PDFs never leave the computer. */
+export const MAX_PAPER_BYTES = 100 * 1024 * 1024
 export const isBinaryName = (name: string) => BINARY_EXT.some((e) => name.toLowerCase().endsWith(`.${e}`))
 export const isPlasmidFileName = (name: string) => PLASMID_EXT.some((e) => name.toLowerCase().endsWith(`.${e}`))
-/** The two directories that hold files which are not records, and what may go in each. */
-const BINARY_DIRS: { dir: readonly [string, string]; allowed: (name: string) => boolean; what: string }[] = [
-  { dir: BINARY_DIR, allowed: isBinaryName, what: 'a kind of file Axolotl attaches' },
-  { dir: PLASMID_DIR, allowed: isPlasmidFileName, what: 'a map image or sequence file' },
+/** The directories that hold files which are not records, what may go in each and how large it may be. */
+const BINARY_DIRS: { dir: readonly [string, string]; allowed: (name: string) => boolean; what: string; max: number }[] = [
+  { dir: BINARY_DIR, allowed: isBinaryName, what: 'a kind of file Axolotl attaches', max: MAX_BINARY_BYTES },
+  { dir: PLASMID_DIR, allowed: isPlasmidFileName, what: 'a map image or sequence file', max: MAX_BINARY_BYTES },
+  { dir: PAPER_DIR, allowed: (name) => name.toLowerCase().endsWith('.pdf'), what: 'a PDF', max: MAX_PAPER_BYTES },
 ]
+/** The size limit where a file that is not a record is kept. */
+const binaryLimit = (parts: string[]) => BINARY_DIRS.find((b) => parts[0] === b.dir[0] && parts[1] === b.dir[1])?.max ?? MAX_BINARY_BYTES
 export const HISTORY_DIR = `${MANIFEST_DIR}/history`
 export const HISTORY_KEEP = 10
 export const MAX_FILE_BYTES = 5 * 1024 * 1024
@@ -94,8 +101,8 @@ export function checkPath(path: string, as: 'file' | 'dir' | 'binary'): string[]
 }
 
 export class FileTooLargeError extends Error {
-  constructor(path: string, bytes: number) {
-    super(`${path} is ${Math.round(bytes / 1024)} KB, over the ${MAX_FILE_BYTES / 1024 / 1024} MB limit`)
+  constructor(path: string, bytes: number, limit = MAX_FILE_BYTES) {
+    super(`${path} is ${Math.round(bytes / 1024)} KB, over the ${limit / 1024 / 1024} MB limit`)
     this.name = 'FileTooLargeError'
   }
 }
@@ -313,7 +320,8 @@ export class FolderStore {
   async writeBinary(path: string, data: Blob): Promise<void> {
     return this.withRoot(async (root) => {
       const parts = checkPath(path, 'binary')
-      if (data.size > MAX_BINARY_BYTES) throw new FileTooLargeError(path, data.size)
+      const limit = binaryLimit(parts)
+      if (data.size > limit) throw new FileTooLargeError(path, data.size, limit)
       if (await getFile(root, parts, false)) throw new BadPathError(path, 'a file of that name is already there')
       await withLockRetry(async () => {
         const file = (await getFile(root, parts, true))!
@@ -331,9 +339,28 @@ export class FolderStore {
       const handle = await getFile(root, parts, false)
       if (!handle) return null
       const file = await handle.getFile()
-      if (typeof file.size === 'number' && file.size > MAX_BINARY_BYTES) throw new FileTooLargeError(path, file.size)
+      const limit = binaryLimit(parts)
+      if (typeof file.size === 'number' && file.size > limit) throw new FileTooLargeError(path, file.size, limit)
       if (file.arrayBuffer) return new Blob([await file.arrayBuffer()], { type: file.type ?? '' })
       return new Blob([await file.text()], { type: file.type ?? '' })
+    })
+  }
+
+  /**
+   * Deletes a paper's PDF, when its entry is deleted for good or its PDF is
+   * swapped for another. Papers only: an experiment's images and a plasmid's
+   * files are part of the record, and nothing in the app removes those.
+   */
+  async removePaperFile(path: string): Promise<void> {
+    return this.withRoot(async (root) => {
+      const parts = checkPath(path, 'binary')
+      if (parts[0] !== PAPER_DIR[0]) throw new BadPathError(path, 'only a paper’s PDF can be removed')
+      const d = await getDir(root, parts.slice(0, -1), false)
+      try {
+        await d?.removeEntry(parts[parts.length - 1])
+      } catch (e) {
+        if (!isNamed(e, 'NotFoundError')) throw e
+      }
     })
   }
 

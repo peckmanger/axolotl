@@ -5,10 +5,12 @@
 // second line of defence behind React's escaping: if anything ever managed to
 // inject markup, the browser would still refuse to run a script that is not
 // one of the app's own files, and would refuse to send data anywhere except
-// this site and the project's own Supabase.
+// the few addresses named below.
 //
 //   script-src 'self'          no inline script, no eval, no CDN
-//   connect-src                only this site and the one Supabase project
+//   connect-src                only this site, the one Supabase project, and the
+//                              two public catalogues a paper's details are looked
+//                              up in (Crossref, Europe PMC; V2.31.0)
 //   style-src 'unsafe-inline'  inline styles only (the A4 print page carries
 //                              its own <style>); styles cannot run code
 //   img-src data: blob:        the authenticator QR code is a data: image, and
@@ -19,6 +21,9 @@
 // Pages: frame-ancestors (main.tsx refuses to run inside a frame instead) and
 // report-uri.
 
+/** Where a DOI, a PMID or a pasted citation is looked up. Read-only and public: no account, no key. */
+export const LOOKUP_HOSTS = ['https://api.crossref.org', 'https://www.ebi.ac.uk'] as const
+
 export function contentSecurityPolicy(supabaseUrl: string | undefined): string {
   const supabase = originOf(supabaseUrl)
   const directives: Record<string, string> = {
@@ -27,7 +32,7 @@ export function contentSecurityPolicy(supabaseUrl: string | undefined): string {
     'style-src': "'self' 'unsafe-inline'",
     'img-src': "'self' data: blob:",
     'font-src': "'self' data:",
-    'connect-src': ["'self'", supabase].filter(Boolean).join(' '),
+    'connect-src': ["'self'", supabase, ...LOOKUP_HOSTS].filter(Boolean).join(' '),
     'worker-src': "'self'",
     'manifest-src': "'self'",
     'frame-src': "'self'",

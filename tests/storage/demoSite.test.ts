@@ -8,6 +8,8 @@ import { DemoReadOnlyError, Storage } from '../../src/storage/storage'
 import { MemoryRemote } from '../../src/storage/sync/memoryRemote'
 import { toExperiment, toProject } from '../../src/domain/projects'
 import { toVersion } from '../../src/domain/protocols'
+import { toMarks } from '../../src/domain/paperMarks'
+import { toPaper } from '../../src/domain/papers'
 import { toPlasmid } from '../../src/domain/plasmids'
 import { today } from '../../src/domain/calendar'
 
@@ -59,6 +61,18 @@ describe('demo data', () => {
     const plasmid = toPlasmid(row('plasmids'))
     expect(plasmid.sequence).toHaveLength(plasmid.length!)
     expect(plasmid.features.every((f) => f.end <= plasmid.length!)).toBe(true)
+  })
+})
+
+describe('the demo papers', () => {
+  it('have one PDF to open, with annotations on it', () => {
+    const records = demoRecords(NOW)
+    const papers = records.filter((r) => r.kind === 'papers').map((r) => toPaper(r.row))
+    const withPdf = papers.filter((p) => p.file)
+    expect(withPdf).toHaveLength(1)
+    const marks = records.filter((r) => r.kind === 'paper_marks')
+    expect(marks.map((r) => r.row.id)).toEqual([withPdf[0].id])
+    expect(toMarks(marks[0].row).length).toBeGreaterThan(2)
   })
 })
 

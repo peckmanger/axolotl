@@ -68,7 +68,7 @@ export function useLaneSource(modules: Module[] | undefined, analyses: string | 
         : [{ name: m.enzymes.join(' + ') || 'Digest', sizes: all }]
       // The uncut lane. A circular plasmid does not run at its length: the
       // supercoiled form runs ahead of it and the nicked, open circle behind
-      // it, so the lane is drawn as those two apparent sizes (V2.25.0). A
+      // it, with some linear between them (V2.31.0). A
       // linear template has only one form, and runs where its length says.
       const fullBp = cleanSequence(t.sequence).length
       const forms = t.circular ? uncutForms(fullBp, rules.gel) : []
@@ -82,7 +82,7 @@ export function useLaneSource(modules: Module[] | undefined, analyses: string | 
                 control: true,
                 expected: forms.length ? uncutLabel(fullBp, rules.gel) : undefined,
                 note: forms.length
-                  ? 'Uncut plasmid is supercoiled: it runs ahead of its length, with the nicked open circle behind it. Neither band is at 1× unless it is cut.'
+                  ? 'Three forms of the same plasmid. Supercoiled is usually the strongest band; the linear one can be faint or missing in a clean prep.'
                   : 'Uncut: a linear template runs at its length.',
               }
             // One enzyme alone cuts only at its own sites.

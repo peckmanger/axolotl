@@ -5,7 +5,7 @@
 // edit calendar entries and write notes, and logs runs. Runs and run entries flow up from
 // the phone, and the Mac writes them into the folder.
 
-export const KINDS = ['projects', 'experiments', 'protocol_versions', 'runs', 'run_entries', 'calendar_events', 'tasks', 'notes', 'attachments', 'culture_lines', 'culture_log', 'plasmids', 'primers', 'reagents', 'reagent_lots', 'recipes', 'storage_units', 'sample_boxes', 'samples', 'sample_events', 'instruments', 'user_settings'] as const
+export const KINDS = ['projects', 'experiments', 'protocol_versions', 'runs', 'run_entries', 'calendar_events', 'tasks', 'notes', 'attachments', 'culture_lines', 'culture_log', 'plasmids', 'primers', 'reagents', 'reagent_lots', 'recipes', 'storage_units', 'sample_boxes', 'samples', 'sample_events', 'instruments', 'user_settings', 'papers', 'paper_folders', 'paper_marks', 'paper_settings'] as const
 export type Kind = (typeof KINDS)[number]
 
 export interface KindRule {
@@ -64,6 +64,14 @@ export const RULES: Record<Kind, KindRule> = {
   // Settings that belong to you rather than to one device (working hours), so
   // the phone and the computer plan with the same ones. Either may change them.
   user_settings: { write: 'upsert', phoneWritable: true, folderAuthored: true },
+  // The paper library (V2.31.0) stays on the computer, by Paul's decision:
+  // the PDFs, the entries, the folders and the annotations are all in the
+  // folder and none of it goes to the cloud, not even a title. Its settings
+  // are in the folder too, so the label names travel with the annotations.
+  papers: { write: 'upsert', phoneWritable: false, folderAuthored: true, cloud: false },
+  paper_folders: { write: 'upsert', phoneWritable: false, folderAuthored: true, cloud: false },
+  paper_marks: { write: 'upsert', phoneWritable: false, folderAuthored: true, cloud: false },
+  paper_settings: { write: 'upsert', phoneWritable: false, folderAuthored: true, cloud: false },
 }
 
 /** The kinds that go to Supabase. */

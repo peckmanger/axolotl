@@ -1,6 +1,6 @@
 import { showCode } from '../domain/codes'
 import { useEffect, useRef, useState } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useMatch } from 'react-router-dom'
 import { applyUpdate, onUpdate } from '../lib/update'
 import { useStorage } from '../storage/StorageProvider'
 import { APP_NAME, Mark } from './Brand'
@@ -21,6 +21,7 @@ import { createPortal } from 'react-dom'
 import { desktopEntries, phoneEntries, useNavPrefs } from './navPrefs'
 import { WorkingHoursSync } from '../lib/workingHoursStore'
 import { ParasiteLinesSync } from '../lib/parasiteStore'
+import { PaperSettingsSync } from '../papers/usePapers'
 import { usePlanLabel } from '../domain/planView'
 import { Shortcuts } from './shortcuts'
 import { AccountChip, AvatarAssign } from '../account/Avatar'
@@ -28,13 +29,24 @@ import { Alerts } from './Alerts'
 import { SelectMenus } from './SelectMenu'
 import { hasDrag, readDrag, useLinkDragging } from './dragDrop'
 
-export const NAV: { to: string; label: string; short: string; icon: IconName; phone?: boolean }[] = [
+export interface NavPlace {
+  to: string
+  label: string
+  short: string
+  icon: IconName
+  phone?: boolean
+  /** Not offered on the phone at all: what it shows never leaves the computer. */
+  computerOnly?: boolean
+}
+
+export const NAV: NavPlace[] = [
   { to: '/', label: 'Today', short: 'Today', icon: 'today', phone: true },
   { to: '/search', label: 'Search', short: 'Search', icon: 'search' },
   { to: '/projects', label: 'Projects', short: 'Proj', icon: 'projects' },
   { to: '/experiments', label: 'Experiments', short: 'Exp', icon: 'experiments', phone: true },
   { to: '/protocols', label: 'Protocols', short: 'Proto', icon: 'protocols' },
   { to: '/notes', label: 'Notes', short: 'Notes', icon: 'notes' },
+  { to: '/papers', label: 'Papers', short: 'Paper', icon: 'papers', computerOnly: true },
   { to: '/book', label: 'Lab book', short: 'Book', icon: 'book' },
   { to: '/cultures', label: 'Cultures', short: 'Cult', icon: 'cultures' },
   { to: '/reagents', label: 'Reagents', short: 'Reag', icon: 'reagents' },
@@ -42,16 +54,21 @@ export const NAV: { to: string; label: string; short: string; icon: IconName; ph
   { to: '/samples', label: 'Samples', short: 'Samp', icon: 'samples' },
   { to: '/plasmids', label: 'Plasmids', short: 'DNA', icon: 'plasmids' },
   { to: '/primers', label: 'Primers', short: 'Prim', icon: 'primers' },
-  { to: '/instruments', label: 'Instruments', short: 'Instr', icon: 'instruments' },
   { to: '/calendar', label: 'Calendar', short: 'Cal', icon: 'plan', phone: true },
   { to: '/todos', label: 'To-dos', short: 'To-do', icon: 'todos', phone: true },
   { to: '/calc', label: 'Calculators', short: 'Calc', icon: 'calc' },
 ]
 
+/** The places this device has. */
+export function usePlaces(): NavPlace[] {
+  const { storage } = useStorage()
+  return storage.role === 'viewer' ? NAV.filter((n) => !n.computerOnly) : NAV
+}
+
 /** NAV with the first place named after the view it opens on (Settings → Plan overview). */
-function useNav(): typeof NAV {
+function useNav(): NavPlace[] {
   const { label, short } = usePlanLabel()
-  return NAV.map((n) => (n.to === '/' ? { ...n, label, short } : n))
+  return usePlaces().map((n) => (n.to === '/' ? { ...n, label, short } : n))
 }
 
 /** What you pinned, in the order you pinned it. Anything deleted or archived drops out. */
@@ -261,6 +278,8 @@ export function AppShell() {
   // V2.11.0: anything with a link can be dragged; the sidebar lights up while
   // something that can be pinned is over it.
   const [pinning, setPinning] = useState(false)
+  // A paper being read gets the whole width; the tabs above lead back.
+  const reading = !!useMatch('/papers/:id') && storage.role === 'master'
   useLinkDragging()
   useEffect(() => onUpdate(setUpdate), [])
   // Things that stick to the top of the page (the calculator's result, the
@@ -275,7 +294,7 @@ export function AppShell() {
   }, [])
   return (
     <div className="shell">
-      <aside
+      {!reading && <aside
         className={`side${pinning ? ' pinning' : ''}`}
         aria-label="Main navigation"
         onDragOver={(e) => {
@@ -326,7 +345,7 @@ export function AppShell() {
             </NavLink>
           )}
         </div>
-      </aside>
+      </aside>}
       <div className="main">
         {/* Everything that stays at the top while the page scrolls: on the
             iPhone it starts below the status bar and is solid all the way up,
@@ -357,6 +376,7 @@ export function AppShell() {
       <SelectMenus />
       <WorkingHoursSync />
       <ParasiteLinesSync />
+      <PaperSettingsSync />
     </div>
   )
 }

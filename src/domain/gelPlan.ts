@@ -45,6 +45,11 @@ export interface GelRules {
   supercoiledFactor: number
   /** The nicked, open-circular form in the same prep runs behind linear DNA. */
   openCircleFactor: number
+  /**
+   * How fast both factors grow with the plasmid (V2.31.0): each is multiplied
+   * by (length / 3 kb) to this power. 0 keeps them the same at every size.
+   */
+  uncutSizeShift: number
 }
 
 export const GEL_DEFAULTS: GelRules = {
@@ -54,35 +59,43 @@ export const GEL_DEFAULTS: GelRules = {
   k: 1.4,
   supercoiledFactor: 0.7,
   openCircleFactor: 1.5,
+  uncutSizeShift: 0.15,
 }
 
+/** The plasmid length the two uncut factors are given for. */
+export const UNCUT_REFERENCE_BP = 3000
+
 /**
- * The bands an uncut plasmid prep gives, as apparent sizes against a linear
- * ladder (V2.25.0).
+ * The three bands of an uncut plasmid prep, fastest first, as apparent sizes
+ * against a linear ladder (V2.31.0; two bands in V2.25.0).
  *
- * A miniprep is mostly covalently closed, supercoiled circles with some
- * nicked, open circles beside them. Neither runs where its length says it
- * should: the supercoiled form is compact and runs ahead, the open circle
- * drags and runs behind, and only a linearised plasmid runs at its length.
- * So the no-enzyme lane of a digest is two bands bracketing the true size,
- * not one band at it — which is exactly what makes it the control lane.
+ * The supercoiled form is compact and runs ahead of its length, the nicked,
+ * open circle drags behind it, and whatever broke into a linear molecule runs
+ * where its length says.
  *
- * The two factors depend on the percentage, the dye and the buffer, so they
- * are Settings numbers like k, not constants.
+ * The literature gives the order and the trend, not a table of ratios:
+ * large circles lose their lead, and beyond some size (smaller at a higher
+ * percentage) supercoiled DNA is overtaken by linear DNA (Mickel, Arena &
+ * Bauer 1977, Nucleic Acids Res 4:1465; Johnson & Grossman 1977, Biochemistry
+ * 16:4217). So both factors grow with length. The defaults are estimates:
+ * 0.7 and 1.5 at 3 kb, about 0.84 and 1.8 at 10 kb, with supercoiled and
+ * linear level near 30 kb. All three numbers are in Settings.
  */
 export function uncutForms(bp: number, rules: GelRules = GEL_DEFAULTS): { label: string; apparent: number }[] {
   if (!(bp > 0)) return []
+  const growth = (bp / UNCUT_REFERENCE_BP) ** rules.uncutSizeShift
   return [
-    { label: 'supercoiled', apparent: Math.round(bp * rules.supercoiledFactor) },
-    { label: 'open circle', apparent: Math.round(bp * rules.openCircleFactor) },
-  ]
+    { label: 'supercoiled', apparent: Math.round(bp * rules.supercoiledFactor * growth) },
+    { label: 'linear', apparent: bp },
+    { label: 'open circle', apparent: Math.round(bp * rules.openCircleFactor * growth) },
+  ].sort((a, b) => a.apparent - b.apparent)
 }
 
-/** "≈2.8 kb supercoiled + ≈6.0 kb open circle (4.0 kb uncut)" — the lane in words. */
+/** "≈2.10 kb supercoiled + 3.00 kb linear + ≈4.50 kb open circle": the lane in words. */
 export function uncutLabel(bp: number, rules: GelRules = GEL_DEFAULTS): string {
-  const forms = uncutForms(bp, rules)
-  if (!forms.length) return ''
-  return `${forms.map((f) => `≈${bpLabel(f.apparent)} ${f.label}`).join(' + ')} (${bpLabel(bp)} uncut)`
+  return uncutForms(bp, rules)
+    .map((f) => `${f.label === 'linear' ? '' : '≈'}${bpLabel(f.apparent)} ${f.label}`)
+    .join(' + ')
 }
 
 /**

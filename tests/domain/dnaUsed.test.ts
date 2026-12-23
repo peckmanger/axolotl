@@ -1,6 +1,7 @@
 import { dnaEntries, ensureDnaUsed, hoistDnaHead, newModule, stepGroups, type DigestModule, type Module, type SequenceModule } from '../../src/domain/modules'
 import { blockVersion, newBlock } from '../../src/domain/experimentBuild'
 import { GEL_DEFAULTS, uncutForms, uncutLabel } from '../../src/domain/gelPlan'
+import { parseSizes } from '../../src/domain/ladders'
 
 // V2.25.0: the DNA a protocol uses lives in one section at the top, an
 // experiment can name the version of a protocol it runs, and the uncut
@@ -49,19 +50,35 @@ describe('the DNA used in a protocol (V2.25.0)', () => {
 })
 
 describe('an uncut plasmid on a gel (V2.25.0)', () => {
-  it('runs as two bands either side of its length, and none at it', () => {
-    const forms = uncutForms(4000)
-    expect(forms.map((f) => f.label)).toEqual(['supercoiled', 'open circle'])
+  it('runs as three bands: supercoiled, linear and open circle', () => {
+    const forms = uncutForms(3000)
+    expect(forms.map((f) => f.label)).toEqual(['supercoiled', 'linear', 'open circle'])
     // Supercoiled is compact and runs ahead; the nicked open circle drags.
-    expect(forms[0].apparent).toBeLessThan(4000)
-    expect(forms[1].apparent).toBeGreaterThan(4000)
-    expect(forms.some((f) => f.apparent === 4000)).toBe(false)
-    expect(uncutLabel(4000)).toBe('≈2.80 kb supercoiled + ≈6.00 kb open circle (4.00 kb uncut)')
+    expect(forms.map((f) => f.apparent)).toEqual([2100, 3000, 4500])
+    expect(uncutLabel(3000)).toBe('≈2.10 kb supercoiled + 3.00 kb linear + ≈4.50 kb open circle')
+  })
+
+  it('lets a large supercoiled plasmid lose its lead over linear DNA', () => {
+    const ratio = (bp: number) => uncutForms(bp).find((f) => f.label === 'supercoiled')!.apparent / bp
+    expect(ratio(10_000)).toBeCloseTo(0.84, 2)
+    expect(ratio(10_000)).toBeGreaterThan(ratio(3000))
+    expect(uncutForms(60_000)[0].label).toBe('linear')
+  })
+
+  it('draws every size written for a lane, not just the first', () => {
+    const sizes = (t: string) => parseSizes(t, 'dna').map((s) => s.size)
+    expect(sizes(uncutLabel(3000))).toEqual([2100, 3000, 4500])
+    expect(sizes('1.2 kb + 4.1 kb (5.3 kb uncut)')).toEqual([1200, 4100])
+    expect(sizes('500, 1,200 bp')).toEqual([500, 1200])
+    expect(sizes('1,2 kb')).toEqual([1200])
+    expect(sizes('2 and 3 kb')).toEqual([2000, 3000])
+    expect(sizes('pUC19 2.7 kb')).toEqual([2700])
+    expect(sizes('nothing')).toEqual([])
   })
 
   it('follows the factors in Settings', () => {
-    const rules = { ...GEL_DEFAULTS, supercoiledFactor: 0.5, openCircleFactor: 2 }
-    expect(uncutForms(4000, rules).map((f) => f.apparent)).toEqual([2000, 8000])
+    const rules = { ...GEL_DEFAULTS, supercoiledFactor: 0.5, openCircleFactor: 2, uncutSizeShift: 0 }
+    expect(uncutForms(4000, rules).map((f) => f.apparent)).toEqual([2000, 4000, 8000])
   })
 
   it('says nothing about a plasmid with no length', () => {

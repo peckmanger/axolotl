@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { boxRow, newBox, newSample, newUnit, sampleRow, unitRow } from '../../src/domain/samples'
@@ -183,5 +183,7 @@ describe('a tube at the bench (V2.15.0, V2.16.0)', () => {
     const family = screen.getByRole('heading', { name: 'Where it came from' })
     const rows = within(family.closest('section') as HTMLElement).getAllByText(/aliquot/)
     expect(rows).toHaveLength(3)
+    // The save is still finishing when the aliquots appear; end after it does.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Split into aliquots' })).toBeEnabled())
   })
 })

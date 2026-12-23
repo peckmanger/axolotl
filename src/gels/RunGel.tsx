@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { runEstimate } from '../domain/gelPlan'
 import { useCalcRules } from '../domain/calcRules'
-import { parseSize } from '../domain/ladders'
+import { parseSizes } from '../domain/ladders'
 import { ladderKindOf, type GelData } from '../domain/gels'
 import type { GelModule } from '../domain/modules'
 import { GelPicture } from './GelEditor'
@@ -129,4 +129,4 @@ export function RunGel({
 
 /** The sizes a gel expects, for anything that wants to check them. */
 export const expectedSizes = (gel: GelData): number[] =>
-  gel.lanes.map((l) => parseSize(l.expected, ladderKindOf(gel.kind))).filter((n): n is number => n !== null)
+  gel.lanes.flatMap((l) => parseSizes(l.expected, ladderKindOf(gel.kind)).map((e) => e.size))

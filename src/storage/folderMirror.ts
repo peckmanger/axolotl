@@ -47,6 +47,11 @@ export const FOLDER_DIRS: Record<Kind, string> = {
   user_settings: 'settings',
   runs: 'lab-book/runs',
   run_entries: 'lab-book/runs',
+  papers: 'papers',
+  paper_folders: 'papers/folders',
+  // One file per paper, holding every annotation on it, named as the paper is.
+  paper_marks: 'papers/marks',
+  paper_settings: 'papers/settings',
 }
 
 export const BULK_DELETE_LIMIT = 5
