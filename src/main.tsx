@@ -11,6 +11,7 @@ import '@fontsource/inter-tight/latin-800.css'
 import '@fontsource/inter-tight/latin-900.css'
 import './styles/app.css'
 import './styles/papers.css'
+import './styles/welcome.css'
 import { App } from './App'
 import { updateReady } from './lib/update'
 

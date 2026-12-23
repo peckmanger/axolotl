@@ -7,6 +7,7 @@ import type { AuthState } from '../auth/authFlow'
 
 const LAST = 'axolotl:last-signed-in'
 const REASON = 'axolotl:signin-reason'
+const KNOWN = 'axolotl:known-device'
 
 const read = (k: string) => {
   try {
@@ -38,6 +39,7 @@ export function noteState(s: AuthState, error?: string) {
   if (s.status === 'ready') {
     write(LAST, JSON.stringify(s))
     write(REASON, null)
+    write(KNOWN, '1')
     return
   }
   if (!lastReady()) return
@@ -55,3 +57,6 @@ export function forgetSignIn() {
 }
 
 export const signInReason = () => read(REASON)
+
+/** Somebody has been signed in here before, so the sign-in screen comes first and not the guided sign-up. */
+export const knownDevice = () => read(KNOWN) === '1' || lastReady() !== null || read(REASON) !== null

@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState, type FormEvent } from 'react'
 import { hashInviteCode, newInviteCode, normaliseEmail } from '../../supabase/functions/_shared/people'
 import { useAction } from '../lib/useAction'
 import { SidePanel } from '../shell/SidePanel'
 import { useStorage } from '../storage/StorageProvider'
 import { PersonLine } from './PersonLine'
 import { useLabState } from './useLab'
+
+const SignUpPreview = lazy(() => import('../welcome/SignUpPreview').then((m) => ({ default: m.SignUpPreview })))
 
 // Settings → Admin (V2.32.0), shown to admins only: who uses Axolotl, which
 // lab they are in, and letting somebody in. The database checks every one of
@@ -76,6 +78,7 @@ export function AdminSettings() {
   const [all, setAll] = useState<Overview | null>(null)
   const { busy, error, setError, run } = useAction()
   const [panel, setPanel] = useState<{ what: 'invite' } | { what: 'person'; id: string } | { what: 'lab'; lab: Lab | null } | null>(null)
+  const [preview, setPreview] = useState(false)
   const [made, setMade] = useState<Made | null>(null)
   const remote = storage.lab?.remote
   const admin = !!state?.admin
@@ -117,6 +120,7 @@ export function AdminSettings() {
         { title: 'Deactivated', people: all.people.filter((p) => p.deactivated_at) },
       ].filter((g) => g.people.length)
     : []
+  const asking = all?.people.filter((p) => p.wants && !p.deactivated_at) ?? []
   const most = Math.max(1, ...(all?.people.map((p) => p.bytes) ?? []))
   const chosen = panel?.what === 'person' ? all?.people.find((p) => p.id === panel.id) : undefined
 
@@ -129,13 +133,42 @@ export function AdminSettings() {
         <button className="btn" disabled={!all} onClick={() => open({ what: 'lab', lab: null })}>
           New lab
         </button>
+        <button className="btn" onClick={() => setPreview(true)}>
+          Preview the sign-up
+        </button>
       </div>
+      {preview && (
+        <Suspense fallback={null}>
+          <SignUpPreview onClose={() => setPreview(false)} />
+        </Suspense>
+      )}
       {error && !panel && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
       {!all && !error && <p className="hint">Loading…</p>}
+
+      {asking.length > 0 && (
+        <section className="section" aria-labelledby="a-ask">
+          <h2 className="h2" id="a-ask">
+            Waiting for a lab
+          </h2>
+          {asking.map((p) => (
+            <div className="row" key={p.id}>
+              <span className="grow">
+                <PersonLine id={p.id} name={p.name} avatar={p.avatar} under={`asks for ${labName(p.wants)}${p.lab ? `, now in ${labName(p.lab)}` : ''}`} />
+              </span>
+              <button className="btn" disabled={busy} aria-label={`Move ${p.name ?? p.email} to ${labName(p.wants)}`} onClick={() => void act(() => remote.call('admin_move', { p_user: p.id, p_lab: p.wants }))}>
+                Move them
+              </button>
+              <button className="linkbtn" disabled={busy} aria-label={`Leave ${p.name ?? p.email} where they are`} onClick={() => void act(() => remote.call('admin_move', { p_user: p.id, p_lab: p.lab }))}>
+                No
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
 
       {groups.map((g) => (
         <section className="section" key={g.title} aria-label={g.title}>

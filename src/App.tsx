@@ -2,6 +2,8 @@ import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 're
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './auth/AuthProvider'
 import { ChallengeScreen, SetPasswordScreen, EnrolScreen, RecoveryCodesScreen, SignInScreen } from './auth/AuthScreens'
+import { knownDevice } from './lib/authMemory'
+import { detectOs } from './lib/platform'
 import { config } from './lib/config'
 import { createServices, type Services } from './lib/services'
 import { AppShell } from './shell/AppShell'
@@ -30,6 +32,9 @@ import { SamplePage, SamplesPage } from './samples/SamplesPages'
 import { PrimerPage, PrimersPage } from './plasmids/PrimersPages'
 import { PrimerDesignerPage } from './dna/PrimerDesigner'
 import { SearchPage } from './search/SearchPage'
+import { readProgress, STEP, useOwnWindow, writeProgress } from './welcome/progress'
+import { LastStep, leftBehind, Registration } from './welcome/Registration'
+import { isPhone } from './welcome/steps'
 
 // Fetched when the tab is first opened, so the rest of the app stays as light as it was.
 const PapersPage = lazy(() => import('./papers/PapersPage').then((m) => ({ default: m.PapersPage })))
@@ -39,6 +44,11 @@ const later = (page: ReactNode) => <Suspense fallback={<div className="page mute
 function SignedIn({ services, userId }: { services: Services; userId: string }) {
   const [storage, setStorage] = useState<Storage | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
+  // The last step of the guided sign-up needs the account to be open.
+  const [welcoming, setWelcoming] = useState(() => (readProgress()?.step ?? 0) >= STEP.secondFactor)
+  useEffect(() => {
+    if (!welcoming) writeProgress(null)
+  }, [welcoming])
   useEffect(() => {
     // The connection is left open on sign-out: a sync may still be finishing,
     // and each user has their own database, so nothing is shared.
@@ -66,6 +76,12 @@ function SignedIn({ services, userId }: { services: Services; userId: string }) 
       </div>
     )
   if (!storage) return <div className="startup" role="status" aria-live="polite">Starting {APP_NAME}&hellip;</div>
+  if (welcoming)
+    return (
+      <StorageProvider storage={storage}>
+        <LastStep userId={userId} onDone={() => setWelcoming(false)} />
+      </StorageProvider>
+    )
   return (
     <StorageProvider storage={storage}>
       <PushProvider api={services.push}>
@@ -121,12 +137,22 @@ function SignedIn({ services, userId }: { services: Services; userId: string }) 
 }
 
 export function Gate({ services }: { services: Services }) {
-  const { state, recoveryCodes, passwordNotice, clearPasswordNotice } = useAuth()
+  const { state, backend, recoveryCodes, passwordNotice, clearPasswordNotice } = useAuth()
+  const [chosen, setChosen] = useState({ hasAccount: false })
+  const ownWindow = useOwnWindow()
   if (!state) return null
+  // The guided sign-up is for a device nobody has signed in on, where there
+  // are invitations. The app installed on a phone goes straight to signing in.
+  const guided = !!backend.acceptCode && !chosen.hasAccount && (readProgress() !== null || !knownDevice()) && !(ownWindow && isPhone(detectOs()))
+  const choose = (hasAccount: boolean) => {
+    writeProgress(hasAccount ? null : { step: STEP.welcome })
+    setChosen({ hasAccount }) // a new object, so the stored progress is read again
+  }
+  if (guided && (recoveryCodes || state.status === 'signed_out' || state.status === 'enrol_mfa' || leftBehind())) return <Registration onHave={() => choose(true)} />
   if (recoveryCodes) return <RecoveryCodesScreen codes={recoveryCodes} />
   switch (state.status) {
     case 'signed_out':
-      return <SignInScreen allowSignUp={services.mode === 'demo' || import.meta.env.VITE_ALLOW_SIGNUP === '1'} />
+      return <SignInScreen allowSignUp={services.mode === 'demo' || import.meta.env.VITE_ALLOW_SIGNUP === '1'} onNew={backend.acceptCode && !isPhone(detectOs()) ? () => choose(false) : undefined} />
     case 'enrol_mfa':
       return <EnrolScreen />
     case 'challenge_mfa':

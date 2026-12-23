@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useMyAvatar } from '../account/Avatar'
 import { SHARE_KINDS, type ShareKind } from '../domain/labLibrary'
 import { useAction } from '../lib/useAction'
+import type { LabState } from '../storage/sync/remote'
 import { useStorage } from '../storage/StorageProvider'
 import { PersonLine } from './PersonLine'
 import { useLabState } from './useLab'
@@ -98,6 +99,7 @@ export function LabSettings() {
             ))}
           </>
         )}
+        <LabWish state={state} busy={busy} onWish={(lab) => void act(() => storage.lab!.remote.saveProfile(state.me, { wants_lab: lab }), lab ? 'An admin can see your request now.' : 'Your request is withdrawn.')} />
       </section>
 
       {state.lab && (
@@ -123,6 +125,38 @@ export function LabSettings() {
         </section>
       )}
     </>
+  )
+}
+
+/** Asking to join a lab. An admin says yes by moving you there. */
+function LabWish({ state, busy, onWish }: { state: LabState; busy: boolean; onWish: (lab: string | null) => void }) {
+  const [pick, setPick] = useState('')
+  const others = state.labs.filter((l) => l.id !== state.lab?.id)
+  const wanted = others.find((l) => l.id === state.wants)
+  if (wanted)
+    return (
+      <div className="row">
+        <span className="grow">You asked to join {wanted.name}. An admin decides.</span>
+        <button type="button" className="linkbtn" disabled={busy} onClick={() => onWish(null)}>
+          Withdraw
+        </button>
+      </div>
+    )
+  if (!others.length || state.admin) return null
+  return (
+    <div className="actions">
+      <select className="input" aria-label="Lab to join" value={pick} onChange={(e) => setPick(e.target.value)}>
+        <option value="">Choose a lab</option>
+        {others.map((l) => (
+          <option key={l.id} value={l.id}>
+            {l.name}
+          </option>
+        ))}
+      </select>
+      <button type="button" className="btn" disabled={busy || !pick} onClick={() => onWish(pick)}>
+        Ask to join
+      </button>
+    </div>
   )
 }
 
