@@ -1,5 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
-import { inCloud, RULES, stripServerColumns, type Kind, type Row } from './kinds'
+import { inCloud, RULES, keepHeld, stripServerColumns, type Kind, type Row } from './kinds'
 
 /** Rejects if the promise has not settled in time, so a hung open cannot hang the app. */
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
@@ -244,10 +244,10 @@ export class LocalCache {
    * a crash can never leave a change that is saved but not queued.
    */
   async write(kind: Kind, row: Row, of?: Foreign): Promise<LocalRecord> {
-    const data = stripServerColumns(row)
     const op = RULES[kind].write
     const tx = this.db.transaction(['records', 'outbox'], 'readwrite')
-    const existing = await tx.objectStore('records').get([kind, data.id])
+    const existing = await tx.objectStore('records').get([kind, row.id])
+    const data = keepHeld(kind, stripServerColumns(row), existing?.data)
     if (op === 'insert' && existing) {
       tx.done.catch(() => undefined) // the abort below rejects it; that is expected
       tx.abort()

@@ -1,5 +1,5 @@
 import type { LocalCache, LocalRecord, OutboxItem } from '../cache'
-import { CLOUD_KINDS, KINDS, inCloud, type Kind } from '../kinds'
+import { CLOUD_KINDS, KINDS, inCloud, withoutHeld, type Kind } from '../kinds'
 import { RemoteError, type RemoteStore, type SyncPosition } from './remote'
 
 export interface SyncStatus {
@@ -96,7 +96,8 @@ export class SyncEngine {
   private async push(result: SyncResult) {
     for (const item of await this.cache.pending()) {
       try {
-        const saved = item.lab || item.shared ? await this.foreignUpsert(item) : item.op === 'insert' ? await this.remote.insert(item.kind, item.row) : await this.remote.upsert(item.kind, item.row)
+        const way = item.lab || item.shared ? this.foreign(item) : this.remote
+        const saved = await way[item.op](item.kind, withoutHeld(item.kind, item.row))
         await this.cache.acknowledge(item.seq!, saved)
         result.pushed++
       } catch (e) {
@@ -112,10 +113,10 @@ export class SyncEngine {
   }
 
   /** A change to somebody else's item goes up as such; its owner stays its owner. */
-  private foreignUpsert(item: OutboxItem) {
+  private foreign(item: OutboxItem) {
     const way = item.shared ? this.remote.shared : this.remote.lab
     if (!way) throw new RemoteError('This server has no lab library.', false)
-    return way.upsert(item.kind, item.row)
+    return way
   }
 
   /**

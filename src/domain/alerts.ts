@@ -48,6 +48,8 @@ export interface AlertInput {
   waiting?: { id: string; lab: string }[]
   /** Shares that wait for your answer (V2.34.0). */
   offers?: { id: string; text: string }[]
+  /** Experiments somebody asks you to witness (V2.35.0). */
+  witness?: { id: string; text: string }[]
   now?: Date
 }
 
@@ -69,6 +71,8 @@ export function alertsFor(input: AlertInput): Alert[] {
 
   const offers = input.offers ?? []
   if (offers.length) out.push({ id: 'offers', level: 'warn', text: offers.length === 1 ? offers[0].text : `${offers.length} things offered to you`, to: '/shared', about: offers.map((o) => `offer:${o.id}`) })
+
+  for (const w of input.witness ?? []) out.push({ id: `witness-${w.id}`, level: 'warn', text: w.text, to: `/witness/${w.id}`, about: [`witness:${w.id}`] })
 
   // Cultures that needed something before today.
   const care = careWeek(lines, logs, today, input.now ?? new Date(), 1, input.hours)

@@ -88,6 +88,7 @@ export interface ShareState {
 /** Somebody else's rows. Requests here say that they want them; everything on RemoteStore only ever sees your own. */
 export interface ForeignRemote {
   upsert(kind: Kind, row: Row): Promise<ServerRow>
+  insert(kind: Kind, row: Row): Promise<ServerRow>
   /** Others' rows, never your own. */
   changesSince(kind: Kind, me: string, after: SyncPosition | null, limit: number): Promise<ServerRow[]>
   listIds(kind: Kind, me: string): Promise<string[]>
@@ -95,9 +96,17 @@ export interface ForeignRemote {
   call<T = unknown>(fn: string, args?: Record<string, unknown>): Promise<T>
 }
 
+/** Who asks you to witness an experiment, and whom you asked (V2.35.0). */
+export interface TogetherState {
+  asked_of_me: { id: string; person: string; title: string; asked_at: string }[]
+  asked_by_me: { id: string; experiment: string; person: string; state: 'asked' | 'declined'; asked_at: string }[]
+}
+
 export interface SharedRemote extends ForeignRemote {
   /** Null when the server cannot share yet (the SQL has not been run). */
   state(): Promise<ShareState | null>
+  /** Null when the server does not know about working together yet (V2.35.0). */
+  together(): Promise<TogetherState | null>
 }
 
 /** The lab's side of the server. */
@@ -155,6 +164,17 @@ function createForeignRemote(supabase: SupabaseClient, scope: 'lab' | 'shared'):
       return data as ServerRow
     },
 
+    async insert(kind, row) {
+      const { data, error, status } = await supabase.from(kind).insert(row).select().single().setHeader(SCOPE_HEADER, scope)
+      if (!error) return data as ServerRow
+      if (error.code === '23505') {
+        // Already there: an earlier attempt reached the server but the reply was lost.
+        const existing = await supabase.from(kind).select().eq('id', row.id).single().setHeader(SCOPE_HEADER, scope)
+        if (!existing.error) return existing.data as ServerRow
+      }
+      throw toRemoteError(error, status)
+    },
+
     async changesSince(kind, me, after, limit) {
       let q = supabase.from(kind).select().neq('owner', me).order('updated_at', { ascending: true }).order('id').limit(limit).setHeader(SCOPE_HEADER, scope)
       if (after && after.id === '') q = q.gte('updated_at', after.updatedAt)
@@ -203,7 +223,7 @@ function createLabRemote(supabase: SupabaseClient): LabRemote {
 export function createSupabaseRemote(supabase: SupabaseClient): RemoteStore {
   return {
     lab: createLabRemote(supabase),
-    shared: { ...createForeignRemote(supabase, 'shared'), state: () => stateOf<ShareState>(supabase, 'share_state') },
+    shared: { ...createForeignRemote(supabase, 'shared'), state: () => stateOf<ShareState>(supabase, 'share_state'), together: () => stateOf<TogetherState>(supabase, 'together_state') },
 
     async upsert(kind, row) {
       const { data, error, status } = await supabase.from(kind).upsert(row, { onConflict: 'id' }).select().single()

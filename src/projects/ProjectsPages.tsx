@@ -301,6 +301,7 @@ function ProjectView({ id }: { id: string | undefined }) {
         title={project.name}
         actions={
           <span className="actions tight" style={{ paddingTop: 0 }}>
+            {project.handed_from && <span className="tag outline">From {project.handed_from}</span>}
             <Chip colour={project.colour} label={showCode(project.code)} />
             {!other && <PinButton kind="project" id={project.id} />}
             <ShareButton kind="project" id={project.id} title={project.name} />

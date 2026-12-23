@@ -23,10 +23,18 @@ export interface Correction {
   text: string
 }
 
+/** Somebody else who read the signed record and signed it too (V2.35.0). Only the server adds one. */
+export interface Witness {
+  id: string
+  name: string
+  at: string
+}
+
 export interface Signature {
   signed_at?: string | null
   signed_by?: string | null
   corrections?: Correction[]
+  witnesses?: Witness[]
 }
 
 export class SignedRecordError extends Error {
@@ -46,11 +54,17 @@ export function toCorrections(raw: unknown): Correction[] {
     .filter((c) => c.id && c.at)
 }
 
+function toWitnesses(raw: unknown): Witness[] {
+  if (!Array.isArray(raw)) return []
+  return raw.filter((w): w is Record<string, unknown> => !!w && typeof w === 'object').map((w) => ({ id: str(w.id), name: str(w.name), at: str(w.at) }))
+}
+
 export function toSignature(d: Record<string, unknown>): Required<Signature> {
   return {
     signed_at: d.signed_at ? String(d.signed_at) : null,
     signed_by: d.signed_by ? String(d.signed_by) : null,
     corrections: toCorrections(d.corrections),
+    witnesses: toWitnesses(d.witnesses),
   }
 }
 
@@ -89,7 +103,7 @@ function canon(v: unknown): string {
   return JSON.stringify(v ?? null)
 }
 
-const SERVER = ['owner', 'created_at', 'updated_at']
+const SERVER = ['owner', 'created_at', 'updated_at', 'witnesses']
 
 /**
  * Why `next` may not replace `current`, or null when it may. A signed record

@@ -16,7 +16,10 @@ import { Empty, PageHead } from '../pages/Page'
 import { ModuleView, TypeMark } from '../protocols/ModuleView'
 import { RunGel } from '../gels/RunGel'
 import { ProtocolModules } from '../protocols/Conditions'
+import { By, RunPeople, useCrew } from '../sharing/RunPeople'
 import { Shared } from '../sharing/Shared'
+import { ShareButton } from '../sharing/ShareDialog'
+import { useShareState } from '../sharing/useShares'
 import { useCanAuthor, useOther, useStorage } from '../storage/StorageProvider'
 import { askNotifications, primeAudio } from './alarm'
 import { CalcResultView, OpenCalculator } from '../calc/CalcModule'
@@ -27,6 +30,7 @@ import { RunReagent } from '../reagents/ReagentStep'
 import { useWorkingHours } from '../lib/workingHoursStore'
 
 const row = (x: object) => x as Row
+const KEEP_UP_MS = 10_000
 
 const fmt = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
@@ -48,6 +52,16 @@ function useWakeLock(on: boolean) {
       void lock?.release().catch(() => undefined)
     }
   }, [on])
+}
+
+/** With several people on a run, looks for what the others did every few seconds instead of every minute. */
+function useKeepUp(on: boolean) {
+  const { storage } = useStorage()
+  useEffect(() => {
+    if (!on) return
+    const t = setInterval(() => document.visibilityState === 'visible' && void storage.syncNow(), KEEP_UP_MS)
+    return () => clearInterval(t)
+  }, [storage, on])
 }
 
 export function RunPage() {
@@ -113,8 +127,14 @@ function RunScreen({ run, state, entries }: { run: Run; state: RunState; entries
   const templateId = v.template_id
   const place = order.indexOf(templateId)
   const hasNext = place >= 0 && place < order.length - 1
-  // Somebody else's run is there to read.
-  const open = isOpen(run) && !other
+  // Somebody else's run takes your ticks and notes when you are on the
+  // experiment (V2.35.0); starting and finishing it are the owner's.
+  const open = isOpen(run) && (!other || other.edit)
+  const closes = open && !other
+  const me = useShareState()?.me
+  const crew = useCrew(experiment, entries)
+  const together = crew.others.length > 0
+  useKeepUp(open && together)
   useWakeLock(open)
 
   const i = Math.min(Math.max(Number(params.get('step') ?? 1) - 1, 0), Math.max(steps.length - 1, 0))
@@ -171,6 +191,7 @@ function RunScreen({ run, state, entries }: { run: Run; state: RunState; entries
         title={`Step ${i + 1} of ${steps.length}`}
         actions={
           <span className="actions tight" style={{ paddingTop: 0 }}>
+            {closes && experiment && <ShareButton kind="experiment" id={experiment.id} title={experiment.name} add />}
             <ExportButton make={() => runDoc(run, entries, {
                   experiment: experiment ? `${showCode(experiment.code)} · ${experiment.name}` : null,
                   attachments: attachments.map((a) => ({ name: a.file_name, caption: a.caption, kind: a.kind })),
@@ -231,6 +252,7 @@ function RunScreen({ run, state, entries }: { run: Run; state: RunState; entries
                   {moduleSummary(s.modules[0])}
                   {s.modules.length > 1 ? ` + ${s.modules.length - 1} more` : ''}
                 </span>
+                {together && state.doneBy[s.key] && <By who={crew.author(state.doneBy[s.key])} when={state.doneBy[s.key].recorded_at} />}
                 {state.done.has(s.key) && <span className="tick" aria-label="done">✓</span>}
                 {state.notes.some((n) => n.step_id === s.key && n.kind === 'deviation') && <span className="tag warn">Deviation</span>}
               </button>
@@ -250,6 +272,7 @@ function RunScreen({ run, state, entries }: { run: Run; state: RunState; entries
               <small>Step</small> <b className="num">{i + 1}</b>
             </span>
             {done && <span className="tag ok">Done</span>}
+            {done && together && state.doneBy[step.key] && <By who={crew.author(state.doneBy[step.key])} when={state.doneBy[step.key].recorded_at} />}
           </div>
           <ProtocolModules.Provider value={v.modules}>
             {/* What the protocol works on, folded away on the first step: at
@@ -289,7 +312,8 @@ function RunScreen({ run, state, entries }: { run: Run; state: RunState; entries
               {stepNotes.map((n) => (
                 <li key={n.id} className={n.kind}>
                   <span className="eyebrow">
-                    {n.kind} · {fmt(n.recorded_at)}
+                    {n.kind}
+                    {together && ` by ${crew.author(n)?.name}`} · {fmt(n.recorded_at)}
                   </span>
                   {String(n.body.text ?? '')}
                 </li>
@@ -323,7 +347,8 @@ function RunScreen({ run, state, entries }: { run: Run; state: RunState; entries
               </div>
             </div>
           )}
-          {open && (
+          <RunPeople crew={crew} me={me} />
+          {closes && (
             <div className="actions run-abandon">
               <button className="linkbtn" onClick={() => finish('abandoned')}>
                 Abandon run
@@ -363,7 +388,7 @@ function RunScreen({ run, state, entries }: { run: Run; state: RunState; entries
           </p>
         </Splash>
       )}
-      {pause?.kind === 'protocol-end' && (
+      {pause?.kind === 'protocol-end' && closes && (
         <Splash tone="end" action={hasNext ? 'Finish and set up the next protocol' : 'Finish the run'} onClose={() => (setPause(null), finish('finished', false))} secondary={{ label: 'Not yet', onClick: () => setPause(null) }}>
           <small>{order.length > 1 && place >= 0 ? `Protocol ${place + 1} of ${order.length} done` : 'Last step done'}</small>
           <h1>{hasNext ? 'Protocol complete' : 'Experiment complete'}</h1>
@@ -398,7 +423,7 @@ function RunScreen({ run, state, entries }: { run: Run; state: RunState; entries
         ) : (
           <span />
         )}
-        {last && open ? (
+        {last && closes ? (
           <button className="btn dark" onClick={() => finish('finished')} disabled={busy}>
             Finish run
           </button>

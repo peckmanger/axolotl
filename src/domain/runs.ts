@@ -66,6 +66,9 @@ export function toEntry(d: Record<string, unknown>): Entry {
   }
 }
 
+/** Who made this entry, when that is not whose run it is (V2.35.0). */
+export const byOf = (e: Entry): { id: string; name: string } | null => (typeof e.body.by === 'string' ? { id: e.body.by, name: String(e.body.by_name ?? 'Somebody') } : null)
+
 export const isOpen = (r: Run) => r.status === 'running' || r.status === 'paused'
 
 /** Starts a run from a locked version. Refuses drafts: only locked versions are a fixed record. */
@@ -145,10 +148,14 @@ export interface TimerState {
   startedAt: string
   endsAt: string
   stoppedAt: string | null
+  /** Who started it, when that is not whose run it is. */
+  by: string | null
 }
 
 export interface RunState {
   done: Set<string>
+  /** step key → the entry that ticked it off */
+  doneBy: Record<string, Entry>
   notes: Entry[]
   /** step id → ticked checklist items */
   checks: Record<string, boolean[]>
@@ -162,16 +169,18 @@ export interface RunState {
 }
 
 export function replay(entries: Entry[]): RunState {
-  const s: RunState = { done: new Set(), notes: [], checks: {}, tables: {}, calcs: {}, lots: {}, timers: [] }
+  const s: RunState = { done: new Set(), doneBy: {}, notes: [], checks: {}, tables: {}, calcs: {}, lots: {}, timers: [] }
   const sorted = [...entries].sort((a, b) => a.recorded_at.localeCompare(b.recorded_at) || a.id.localeCompare(b.id))
   for (const e of sorted) {
     const step = e.step_id ?? ''
     switch (e.kind) {
       case 'step_done':
         s.done.add(step)
+        s.doneBy[step] = e
         break
       case 'step_undone':
         s.done.delete(step)
+        delete s.doneBy[step]
         break
       case 'note':
       case 'deviation':
@@ -204,6 +213,7 @@ export function replay(entries: Entry[]): RunState {
             startedAt: e.recorded_at,
             endsAt: String(e.body.ends_at ?? new Date(Date.parse(e.recorded_at) + Number(e.body.seconds ?? 0) * 1000).toISOString()),
             stoppedAt: null,
+            by: byOf(e)?.id ?? null,
           })
         } else if (e.body.action === 'stop') {
           const t = s.timers.find((x) => x.id === id)

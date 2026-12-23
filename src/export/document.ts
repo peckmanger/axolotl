@@ -3,7 +3,7 @@ import { COMPUTER } from '../lib/platform'
 import { dnaEntries, formatDuration, plateWells, wellCounts, type DnaSaved, type Module, type PlateModule } from '../domain/modules'
 import { showCode, type Experiment, type Project } from '../domain/projects'
 import type { ProtocolVersion } from '../domain/protocols'
-import { replay, snapshotOf, stepsOf, type Entry, type Run } from '../domain/runs'
+import { byOf, replay, snapshotOf, stepsOf, type Entry, type Run } from '../domain/runs'
 import { lotUseText, type LotUse } from '../domain/reagents'
 import { tokensToText } from '../domain/hashCommands'
 import { LANE_COLUMNS, laneRows, parseGelBlock, type GelData } from '../domain/gels'
@@ -233,6 +233,8 @@ export function runDoc(
   const state = replay(entries)
   const steps = stepsOf(v)
   const dnaUsed = dnaUsedBlocks(v.modules)
+  // Entries by somebody else on the experiment say so (V2.35.0).
+  const by = (e: Entry | undefined) => (e && byOf(e) ? `, ${byOf(e)!.name}` : '')
   const notesFor = (key: string) => state.notes.filter((n) => n.step_id === key)
   const deviations = state.notes.filter((n) => n.kind === 'deviation')
 
@@ -241,7 +243,7 @@ export function runDoc(
     blocks.push({ kind: 'heading', text: `Deviations (${deviations.length})`, level: 1 })
     for (const d of deviations) {
       const s = steps.find((x) => x.key === d.step_id)
-      blocks.push({ kind: 'note', text: `${s ? `Step ${s.index + 1}` : 'General'} · ${clock(d.recorded_at)} — ${String(d.body.text ?? '')}`, tone: 'warning' })
+      blocks.push({ kind: 'note', text: `${s ? `Step ${s.index + 1}` : 'General'} · ${clock(d.recorded_at)}${by(d)} — ${String(d.body.text ?? '')}`, tone: 'warning' })
     }
     blocks.push({ kind: 'rule' })
   }
@@ -252,7 +254,7 @@ export function runDoc(
       day = s.day
       if (day) blocks.push({ kind: 'heading', text: day, level: 1 })
     }
-    blocks.push({ kind: 'heading', text: `Step ${s.index + 1}${state.done.has(s.key) ? ' ✓' : ''}`, level: 2 })
+    blocks.push({ kind: 'heading', text: `Step ${s.index + 1}${state.done.has(s.key) ? ` ✓${by(state.doneBy[s.key])}` : ''}`, level: 2 })
     for (const m of s.modules) {
       const live = { checks: state.checks[s.key], table: state.tables[s.key], lot: state.lots[m.id] }
       const calc = state.calcs[m.id] ?? state.calcs[s.key]
@@ -262,7 +264,7 @@ export function runDoc(
       blocks.push({ kind: 'para', text: `Timer "${t.label}" ${formatDuration(t.seconds)} — started ${clock(t.startedAt)}${t.stoppedAt ? `, stopped ${clock(t.stoppedAt)}` : ', not stopped'}` })
     }
     for (const n of notesFor(s.key)) {
-      blocks.push({ kind: 'note', text: `${n.kind === 'deviation' ? 'Deviation' : 'Note'} · ${clock(n.recorded_at)} — ${String(n.body.text ?? '')}`, tone: n.kind === 'deviation' ? 'warning' : 'note' })
+      blocks.push({ kind: 'note', text: `${n.kind === 'deviation' ? 'Deviation' : 'Note'} · ${clock(n.recorded_at)}${by(n)} — ${String(n.body.text ?? '')}`, tone: n.kind === 'deviation' ? 'warning' : 'note' })
     }
   }
 
@@ -295,7 +297,7 @@ export function runDoc(
   const loose = state.notes.filter((n) => !n.step_id || !steps.some((s) => s.key === n.step_id))
   if (loose.length) {
     blocks.push({ kind: 'heading', text: 'Other notes', level: 1 })
-    for (const n of loose) blocks.push({ kind: 'note', text: `${clock(n.recorded_at)} — ${String(n.body.text ?? '')}`, tone: n.kind === 'deviation' ? 'warning' : 'note' })
+    for (const n of loose) blocks.push({ kind: 'note', text: `${clock(n.recorded_at)}${by(n)} — ${String(n.body.text ?? '')}`, tone: n.kind === 'deviation' ? 'warning' : 'note' })
   }
 
   return {
@@ -467,7 +469,7 @@ export function experimentDoc({ experiment: x, project, protocol, runs = [], att
   for (const { run, entries } of runs) {
     const doc = runDoc(run, entries)
     blocks.push({ kind: 'rule' })
-    blocks.push({ kind: 'heading', text: `Run · ${when(run.started_at)}`, level: 1 })
+    blocks.push({ kind: 'heading', text: `Run · ${doc.title} · ${when(run.started_at)}`, level: 1 })
     blocks.push({ kind: 'kv', rows: doc.meta })
     blocks.push(...doc.blocks)
   }
@@ -490,7 +492,7 @@ export function experimentDoc({ experiment: x, project, protocol, runs = [], att
   if (x.signed_at) {
     blocks.push({ kind: 'rule' })
     blocks.push({ kind: 'heading', text: 'Signature', level: 1 })
-    blocks.push({ kind: 'kv', rows: [{ label: 'Signed by', value: x.signed_by ?? '' }, { label: 'Signed at', value: when(x.signed_at) }] })
+    blocks.push({ kind: 'kv', rows: [{ label: 'Signed by', value: x.signed_by ?? '' }, { label: 'Signed at', value: when(x.signed_at) }, ...(x.witnesses ?? []).map((w) => ({ label: 'Witnessed by', value: `${w.name}, ${when(w.at)}` }))] })
     const corrections = x.corrections ?? []
     if (corrections.length) {
       blocks.push({ kind: 'heading', text: 'Corrections after signing', level: 2 })

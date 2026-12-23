@@ -22,7 +22,7 @@ import { lotEntry, newEntry, type Run, type RunState } from '../domain/runs'
 import { useAction } from '../lib/useAction'
 import { useOpenTab } from '../shell/tabs'
 import type { Row } from '../storage/kinds'
-import { useOptionalCanWrite, useOptionalStorage } from '../storage/StorageProvider'
+import { useOptionalCanWrite, useOptionalStorage, useOther } from '../storage/StorageProvider'
 import { Suggest } from './Suggest'
 import { useReagents } from './useReagents'
 import { useRecipes } from '../recipes/useRecipes'
@@ -162,6 +162,7 @@ export function ReagentView({ m }: { m: ReagentModule }) {
 export function RunReagent({ m, run, state, open, stepKey }: { m: ReagentModule; run: Run; state: RunState; open: boolean; stepKey: string }) {
   const { reagents, lots } = useReagents()
   const storage = useOptionalStorage()
+  const other = useOther()
   const { busy, error, run: act } = useAction()
   const used = state.lots[m.id]
   const [picking, setPicking] = useState(false)
@@ -179,7 +180,8 @@ export function RunReagent({ m, run, state, open, stepKey }: { m: ReagentModule;
       const body = lotUseBody(reagent, lot, today)
       await save(lotEntry(run, m.id, body))
       if (body.expired) await save(newEntry(run, 'deviation', stepKey, { text: `${reagent.name}: used lot ${lot.lot_no}, past its date (${body.expires_on})` }))
-      if (lot.status === 'in_stock') await storage.save('reagent_lots', lotRow({ ...lot, status: 'in_use', opened_on: lot.opened_on ?? today }) as Row)
+      // In somebody else's run the shelf is theirs to keep.
+      if (lot.status === 'in_stock' && !other) await storage.save('reagent_lots', lotRow({ ...lot, status: 'in_use', opened_on: lot.opened_on ?? today }) as Row)
       setPicking(false)
     })
   }

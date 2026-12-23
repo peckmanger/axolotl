@@ -3,6 +3,7 @@ import { hashInviteCode, newInviteCode, normaliseEmail } from '../../supabase/fu
 import { useAction } from '../lib/useAction'
 import { SidePanel } from '../shell/SidePanel'
 import { useStorage } from '../storage/StorageProvider'
+import { HandOver } from './HandOver'
 import { PersonLine } from './PersonLine'
 import { useLabState } from './useLab'
 
@@ -274,6 +275,7 @@ export function AdminSettings() {
           {chosen && !made && (
             <PersonForm
               p={chosen}
+              successors={all.people.filter((p) => !p.deactivated_at).map((p) => ({ id: p.id, name: p.name || p.email }))}
               labs={all.labs}
               me={state!.me}
               busy={busy}
@@ -361,6 +363,7 @@ function LabForm({ lab, busy, onSave }: { lab: Lab | null; busy: boolean; onSave
 
 function PersonForm({
   p,
+  successors,
   labs,
   me,
   busy,
@@ -370,6 +373,7 @@ function PersonForm({
   onReset,
 }: {
   p: Person
+  successors: { id: string; name: string }[]
   labs: Lab[]
   me: string
   busy: boolean
@@ -420,6 +424,7 @@ function PersonForm({
               </button>
             </div>
           </div>
+          {p.deactivated_at && <HandOver key={p.id} id={p.id} name={name} people={successors} />}
         </>
       )}
     </div>

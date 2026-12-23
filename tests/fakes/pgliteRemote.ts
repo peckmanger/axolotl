@@ -1,5 +1,5 @@
 import type { Kind, Row } from '../../src/storage/kinds'
-import { RemoteError, type ForeignRemote, type LabRemote, type LabState, type RemoteStore, type SharedRemote, type ShareState, type ServerRow, type SyncPosition } from '../../src/storage/sync/remote'
+import { RemoteError, type ForeignRemote, type LabRemote, type LabState, type RemoteStore, type SharedRemote, type ShareState, type TogetherState, type ServerRow, type SyncPosition } from '../../src/storage/sync/remote'
 import { as, type Db } from '../db/pg'
 
 // A RemoteStore that talks SQL to PGlite as a signed-in user. It stands in for
@@ -31,6 +31,7 @@ export class PgliteRemote implements RemoteStore {
 
   private foreign = (scope: 'lab' | 'shared'): ForeignRemote => ({
     upsert: (kind, row) => this.scoped(scope, () => this.write(kind, row, true)),
+    insert: (kind, row) => this.scoped(scope, () => this.write(kind, row, false)),
     changesSince: (kind, me, after, limit) => this.scoped(scope, () => this.changes(kind, after, limit, me)),
     listIds: async (kind, me) => {
       const res = await this.scoped(scope, () => this.run(() => this.db.query<{ id: string }>(`select id::text as id from ${kind} where owner <> $1 order by id`, [me])))
@@ -47,7 +48,7 @@ export class PgliteRemote implements RemoteStore {
     },
   })
 
-  shared: SharedRemote = { ...this.foreign('shared'), state: () => this.shared.call<ShareState>('share_state') }
+  shared: SharedRemote = { ...this.foreign('shared'), state: () => this.shared.call<ShareState>('share_state'), together: () => this.shared.call<TogetherState>('together_state') }
 
   lab: LabRemote = {
     ...this.foreign('lab'),

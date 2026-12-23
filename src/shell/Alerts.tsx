@@ -10,6 +10,7 @@ import { toTask } from '../domain/tasks'
 import { useWorkingHours } from '../lib/workingHoursStore'
 import { useRecords, useStorage } from '../storage/StorageProvider'
 import { useWaiting } from '../lab/useLab'
+import { useAskedToWitness } from '../sharing/useShares'
 import { useOffers } from '../sharing/SharedPage'
 import { useStorageUnits } from '../samples/useSamples'
 
@@ -47,6 +48,7 @@ export function useAlerts(): Alert[] {
   const backup = lastBackup === undefined || storage.readOnly || storage.role !== 'master' ? undefined : { ...backupDue(lastBackup, sync.pending ?? 0, new Date(), everyDays), about: backupReminder(lastBackup, new Date(), everyDays) }
   const waiting = useWaiting()
   const offers = useOffers()
+  const witness = useAskedToWitness()
   const held = storage.held?.items.length ?? 0
   return useMemo(
     () =>
@@ -65,8 +67,9 @@ export function useAlerts(): Alert[] {
         backup,
         waiting,
         offers,
+        witness,
       }),
-    [today, reagentRecords, lotRecords, lines, logs, taskRecords, samples, hours, sync.state, sync.pending, online, folderMissing, held, backup, waiting, offers],
+    [today, reagentRecords, lotRecords, lines, logs, taskRecords, samples, hours, sync.state, sync.pending, online, folderMissing, held, backup, waiting, offers, witness],
   )
 }
 

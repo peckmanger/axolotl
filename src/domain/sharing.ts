@@ -83,7 +83,7 @@ export function copyOf(kind: 'protocol' | 'experiment' | 'project', id: string, 
     v: 1,
     projects: src.rows.projects.filter((r) => projects.has(r.id) && !r.deleted_at).map((r) => without(r, 'offloaded_at')),
     // A signature is on the sender's record. The copy is a new one, unsigned.
-    experiments: experiments.flatMap((x) => (rowOf.has(x.id) ? [without(rowOf.get(x.id)!, 'signed_at', 'signed_by', 'corrections')] : [])),
+    experiments: experiments.flatMap((x) => (rowOf.has(x.id) ? [without(rowOf.get(x.id)!, 'signed_at', 'signed_by', 'corrections', 'witnesses')] : [])),
     protocol_versions: once.map((v) => ({ ...versionRow(v), folder: null, archived_at: null })),
     plasmids: src.rows.plasmids.filter((r) => used.has(r.id)).map((r) => ({ ...without(r, 'file_name', 'original_name', 'mime', 'bytes'), project_ids: [] })),
     primers: src.rows.primers.filter((r) => used.has(r.id)).map((r) => ({ ...r, ...('project_ids' in r ? { project_ids: [] } : {}) })),
