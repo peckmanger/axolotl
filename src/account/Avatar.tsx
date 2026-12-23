@@ -201,8 +201,10 @@ export function AccountChip() {
 export function AvatarPicker() {
   const { backend, refresh } = useAuth()
   const mine = useMyAvatar()
-  if (!mine) return null
-  const save = (a: Avatar) => void backend.setAvatar(a).then(() => refresh())
+  return mine && <AvatarChoice mine={mine} save={(a) => void backend.setAvatar(a).then(() => refresh())} />
+}
+
+export function AvatarChoice({ mine, save }: { mine: Avatar; save: (a: Avatar) => void }) {
   return (
     <div className="avatar-picker stack-s">
       <div className="avatar-now">

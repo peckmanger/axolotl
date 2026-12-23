@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useOptionalStorage } from '../storage/StorageProvider'
-import { LAB_STATE } from '../storage/sync/labSync'
+import { LAB_STATE, LAB_WAITING, type Waiting } from '../storage/sync/labSync'
 import type { LabState } from '../storage/sync/remote'
 
 /**
@@ -23,6 +23,25 @@ export function useLabState(): LabState | null | undefined {
     }
   }, [storage])
   return state
+}
+
+const NOBODY: Waiting[] = []
+/** For an admin: who asks to join a lab. Empty for everybody else. */
+export function useWaiting(): Waiting[] {
+  const storage = useOptionalStorage()
+  const [waiting, setWaiting] = useState(NOBODY)
+  useEffect(() => {
+    if (!storage?.lab) return setWaiting(NOBODY)
+    let live = true
+    const read = () => void storage.cache.getMeta<Waiting[]>(LAB_WAITING).then((w) => live && setWaiting(w ?? NOBODY))
+    read()
+    const stop = storage.cache.subscribeMeta((key) => key === LAB_WAITING && read())
+    return () => {
+      live = false
+      stop()
+    }
+  }, [storage])
+  return waiting
 }
 
 /** The name to show for somebody, "Somebody" when they have not given one. */

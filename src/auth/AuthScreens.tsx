@@ -1,12 +1,12 @@
 import QRCode from 'qrcode'
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { signInReason } from '../lib/authMemory'
 import { AuthError, type TotpEnrolment } from './backend'
 import { MIN_PASSWORD_LENGTH, passwordProblem } from './authFlow'
 import { useAuth } from './AuthProvider'
 import { APP_NAME, Mark } from '../shell/Brand'
 
-function message(e: unknown): string {
+export function message(e: unknown): string {
   if (e instanceof AuthError) {
     switch (e.code) {
       case 'invalid_credentials':
@@ -64,7 +64,7 @@ function AuthFooter() {
 
 // ------------------------------------------------------------------ sign in / up
 
-export function SignInScreen({ allowSignUp = true }: { allowSignUp?: boolean }) {
+export function SignInScreen({ allowSignUp = true, onNew }: { allowSignUp?: boolean; onNew?: () => void }) {
   const { flow, backend, refresh, linkProblem } = useAuth()
   const [mode, setMode] = useState<'in' | 'up' | 'forgot' | 'code'>(() => (backend.acceptCode && inviteInAddress() ? 'code' : 'in'))
   const [email, setEmail] = useState('')
@@ -100,7 +100,7 @@ export function SignInScreen({ allowSignUp = true }: { allowSignUp?: boolean }) 
 
   if (mode === 'forgot') return <ForgotPassword email={email} setEmail={setEmail} onBack={() => setMode('in')} />
 
-  if (mode === 'code') return <AcceptCode email={email} setEmail={setEmail} onBack={() => setMode('in')} />
+  if (mode === 'code') return <AcceptCode email={email} onBack={() => setMode('in')} />
 
   return (
     <Frame step={0}>
@@ -157,6 +157,11 @@ export function SignInScreen({ allowSignUp = true }: { allowSignUp?: boolean }) 
             I have a code from an admin
           </button>
         )}
+        {mode === 'in' && onNew && (
+          <button type="button" className="linkbtn" onClick={onNew}>
+            I am new here
+          </button>
+        )}
       </form>
       <p className="hint">Two-factor sign-in with an authenticator app is required. You set it up next.</p>
     </Frame>
@@ -185,24 +190,30 @@ export function DemoInbox({ link = false }: { link?: boolean }) {
 /** The code in an invitation's link: …/axolotl/#invite=K7QM-4XWD-9TRA. */
 export const inviteInAddress = () => new URLSearchParams(window.location.hash.replace(/^#/, '')).get('invite')
 
-/** An invitation, or a reset an admin made: the code, and the password you want. */
-function AcceptCode({ email, setEmail, onBack }: { email: string; setEmail: (e: string) => void; onBack: () => void }) {
-  const { flow, refresh } = useAuth()
-  const [code, setCode] = useState(() => inviteInAddress() ?? '')
-  const [password, setPassword] = useState('')
+const clearAddress = () => inviteInAddress() && history.replaceState(null, '', window.location.pathname + window.location.search)
+
+/** The code, the email address it was made for, and the password you want. */
+export function CodeForm({
+  first,
+  onAccept,
+}: {
+  first?: { code?: string; email?: string; password?: string }
+  onAccept: (email: string, code: string, password: string) => Promise<unknown>
+}) {
+  const [code, setCode] = useState(first?.code ?? '')
+  const [email, setEmail] = useState(first?.email ?? '')
+  const [password, setPassword] = useState(first?.password ?? '')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const weak = password.length > 0 ? passwordProblem(password) : null
-  const clearAddress = () => inviteInAddress() && history.replaceState(null, '', window.location.pathname + window.location.search)
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     setError(null)
     setBusy(true)
     try {
-      await flow.acceptCode(email, code, password)
+      await onAccept(email, code, password)
       clearAddress()
-      await refresh()
     } catch (err) {
       setError(message(err))
     } finally {
@@ -211,33 +222,41 @@ function AcceptCode({ email, setEmail, onBack }: { email: string; setEmail: (e: 
   }
 
   return (
+    <form className="stack" onSubmit={submit} noValidate>
+      <p className="hint" style={{ color: 'var(--ink)' }}>
+        Use the email address the code was made for, and choose the password you will sign in with.
+      </p>
+      <div className="field">
+        <label htmlFor="invite-code">Code</label>
+        <input id="invite-code" className="input mono" autoComplete="off" autoCapitalize="characters" placeholder="XXXX-XXXX-XXXX" value={code} onChange={(e) => setCode(e.target.value)} />
+      </div>
+      <div className="field">
+        <label htmlFor="invite-email">Email</label>
+        <input id="invite-email" className="input" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+      </div>
+      <div className="field">
+        <label htmlFor="invite-password">New password</label>
+        <input id="invite-password" className="input" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        <p className="hint">{weak ?? `At least ${MIN_PASSWORD_LENGTH} characters, with letters and a number.`}</p>
+      </div>
+      {error && <p className="error" role="alert">{error}</p>}
+      <button className="btn primary block" disabled={busy || !code.trim() || !email.trim() || !password || Boolean(weak)}>
+        {busy ? 'Working…' : 'Continue'}
+      </button>
+    </form>
+  )
+}
+
+/** An invitation, or a reset an admin made, outside the guided sign-up. */
+function AcceptCode({ email, onBack }: { email: string; onBack: () => void }) {
+  const { flow, refresh } = useAuth()
+  return (
     <Frame step={0}>
       <div>
         <div className="eyebrow signal">Step 1 of 3 · your code</div>
         <h1 className="h1">Welcome to {APP_NAME}</h1>
       </div>
-      <form className="stack" onSubmit={submit} noValidate>
-        <p className="hint" style={{ color: 'var(--ink)' }}>
-          Use the email address the code was made for, and choose the password you will sign in with.
-        </p>
-        <div className="field">
-          <label htmlFor="invite-code">Code</label>
-          <input id="invite-code" className="input mono" autoComplete="off" autoCapitalize="characters" placeholder="XXXX-XXXX-XXXX" value={code} onChange={(e) => setCode(e.target.value)} />
-        </div>
-        <div className="field">
-          <label htmlFor="invite-email">Email</label>
-          <input id="invite-email" className="input" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-        </div>
-        <div className="field">
-          <label htmlFor="invite-password">New password</label>
-          <input id="invite-password" className="input" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-          <p className="hint">{weak ?? `At least ${MIN_PASSWORD_LENGTH} characters, with letters and a number.`}</p>
-        </div>
-        {error && <p className="error" role="alert">{error}</p>}
-        <button className="btn primary block" disabled={busy || !code.trim() || !email.trim() || !password || Boolean(weak)}>
-          {busy ? 'Working…' : 'Continue'}
-        </button>
-      </form>
+      <CodeForm first={{ code: inviteInAddress() ?? '', email }} onAccept={(e, c, p) => flow.acceptCode(e, c, p).then(refresh)} />
       <button type="button" className="linkbtn" onClick={() => (clearAddress(), onBack())}>
         Back to sign in
       </button>
@@ -372,17 +391,12 @@ function useQr(enrolment: TotpEnrolment | null) {
   return src
 }
 
-export function RecoveryCodesScreen({ codes }: { codes: string[] }) {
-  const { state, setRecoveryCodes } = useAuth()
+/** The codes, shown once. Going on needs the box ticked. */
+export function RecoveryCodesList({ codes, email, onDone }: { codes: string[]; email: string; onDone: () => void }) {
   const [saved, setSaved] = useState(false)
-  const email = state && 'session' in state ? state.session.email : ''
   const text = `${APP_NAME} recovery codes for ${email}\nEach code works once. Keep them somewhere safe and offline.\n\n${codes.join('\n')}\n`
   return (
-    <Frame step={2}>
-      <div>
-        <div className="eyebrow signal">Recovery codes</div>
-        <h1 className="h1">Save these codes</h1>
-      </div>
+    <>
       <p className="hint" style={{ color: 'var(--ink)', fontSize: 14 }}>
         If you lose your phone, one of these codes lets you back in. Each works once. They are not shown again, and any older codes no longer work.
       </p>
@@ -403,17 +417,31 @@ export function RecoveryCodesScreen({ codes }: { codes: string[] }) {
         <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} />
         I have saved my recovery codes somewhere safe.
       </label>
-      <button className="btn primary block" disabled={!saved} onClick={() => setRecoveryCodes(null)}>
+      <button className="btn primary block" disabled={!saved} onClick={onDone}>
         Continue
       </button>
+    </>
+  )
+}
+
+export function RecoveryCodesScreen({ codes }: { codes: string[] }) {
+  const { state, setRecoveryCodes } = useAuth()
+  const email = state && 'session' in state ? state.session.email : ''
+  return (
+    <Frame step={2}>
+      <div>
+        <div className="eyebrow signal">Recovery codes</div>
+        <h1 className="h1">Save these codes</h1>
+      </div>
+      <RecoveryCodesList codes={codes} email={email} onDone={() => setRecoveryCodes(null)} />
     </Frame>
   )
 }
 
-export function EnrolScreen() {
-  const { flow, refresh, setRecoveryCodes, hold } = useAuth()
+/** The QR code and the first code from the authenticator. */
+export function EnrolForm({ start, onVerify, firstCode = '' }: { start: () => Promise<TotpEnrolment>; onVerify: (factorId: string, code: string) => Promise<unknown>; firstCode?: string }) {
   const [enrolment, setEnrolment] = useState<TotpEnrolment | null>(null)
-  const [code, setCode] = useState('')
+  const [code, setCode] = useState(firstCode)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const started = useRef(false)
@@ -422,8 +450,8 @@ export function EnrolScreen() {
   useEffect(() => {
     if (started.current) return
     started.current = true
-    flow.startEnrolment().then(setEnrolment, (e) => setError(message(e)))
-  }, [flow])
+    start().then(setEnrolment, (e) => setError(message(e)))
+  }, [start])
 
   async function verify(e: FormEvent) {
     e.preventDefault()
@@ -431,8 +459,7 @@ export function EnrolScreen() {
     setBusy(true)
     setError(null)
     try {
-      setRecoveryCodes(await hold(() => flow.finishEnrolment(enrolment.factorId, code)))
-      await refresh()
+      await onVerify(enrolment.factorId, code)
     } catch (err) {
       setError(message(err))
       setCode('')
@@ -442,11 +469,7 @@ export function EnrolScreen() {
   }
 
   return (
-    <Frame step={1}>
-      <div>
-        <div className="eyebrow signal">Step 2 of 3 · authenticator</div>
-        <h1 className="h1">Set up two-factor sign-in</h1>
-      </div>
+    <>
       <p className="hint" style={{ color: 'var(--ink)', fontSize: 14 }}>
         Scan this with an authenticator app (Apple Passwords, 1Password, Google Authenticator…), then type the 6-digit code it shows.
       </p>
@@ -481,6 +504,31 @@ export function EnrolScreen() {
           {busy ? 'Checking…' : 'Verify and turn on'}
         </button>
       </form>
+    </>
+  )
+}
+
+/** Setting up the authenticator for the signed-in account, wherever it is asked. */
+export function useEnrolment() {
+  const { flow, refresh, setRecoveryCodes, hold } = useAuth()
+  return {
+    start: useCallback(() => flow.startEnrolment(), [flow]),
+    onVerify: async (factorId: string, code: string) => {
+      setRecoveryCodes(await hold(() => flow.finishEnrolment(factorId, code)))
+      await refresh()
+    },
+  }
+}
+
+export function EnrolScreen() {
+  const { flow, refresh } = useAuth()
+  return (
+    <Frame step={1}>
+      <div>
+        <div className="eyebrow signal">Step 2 of 3 · authenticator</div>
+        <h1 className="h1">Set up two-factor sign-in</h1>
+      </div>
+      <EnrolForm {...useEnrolment()} />
       <button className="linkbtn" type="button" onClick={() => void flow.signOut().then(refresh)}>
         Sign out
       </button>

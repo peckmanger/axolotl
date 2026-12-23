@@ -66,8 +66,8 @@ export interface LabRemote {
   listIds(kind: Kind, me: string): Promise<string[]>
   /** One of the labs migration's functions, by name. */
   call<T = unknown>(fn: string, args?: Record<string, unknown>): Promise<T>
-  /** Your own name and picture, as others see them. */
-  saveProfile(me: string, patch: { display_name?: string | null; avatar?: { animal: string; colour: string } }): Promise<void>
+  /** Your own name and picture, as others see them, and the lab you ask to join. */
+  saveProfile(me: string, patch: { display_name?: string | null; avatar?: { animal: string; colour: string }; wants_lab?: string | null }): Promise<void>
   /** Stops or allows signing in, which only the server function may do. */
   setActive(userId: string, on: boolean): Promise<void>
 }

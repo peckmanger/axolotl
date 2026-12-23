@@ -25,6 +25,15 @@ export function detectOs(nav: NavLike = typeof navigator === 'undefined' ? { use
   return 'other'
 }
 
+export type Browser = 'chrome' | 'edge' | 'other'
+
+/** Chrome and Edge can use a folder on the computer; no other browser can. */
+export function detectBrowser(ua = typeof navigator === 'undefined' ? '' : navigator.userAgent): Browser {
+  if (/Edg\//.test(ua)) return 'edge'
+  if (/OPR\/|SamsungBrowser/.test(ua)) return 'other'
+  return /Chrome\//.test(ua) ? 'chrome' : 'other'
+}
+
 export interface PlatformWords {
   os: Os
   /** What the desktop is called in a sentence: "Mac", "PC" or "computer". */

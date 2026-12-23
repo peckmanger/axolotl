@@ -12,6 +12,10 @@ import type { LabRemote, LabState, SyncPosition } from './remote'
 
 /** Where the last answer about your lab is kept, so the app knows it offline. */
 export const LAB_STATE = 'lab:state'
+/** For admins: who asks to join which lab, so the alert area can say so. */
+export const LAB_WAITING = 'lab:waiting'
+/** How often an admin's device asks. The answer also counts everyone's cloud use, so not every round. */
+const WAITING_EVERY_MS = 10 * 60_000
 const cursorKey = (kind: Kind) => `lab:cursor:${kind}`
 const PAGE = 500
 const OVERLAP_MS = 5000
@@ -21,6 +25,12 @@ export class LabRuleError extends Error {
     super(message)
     this.name = 'LabRuleError'
   }
+}
+
+export interface Waiting {
+  id: string
+  name: string | null
+  lab: string
 }
 
 export interface LabOwner {
@@ -36,6 +46,7 @@ const PARENT: Partial<Record<Kind, { kind: Kind; key: string }>> = {
 
 export class LabSync {
   private running: Promise<void> | null = null
+  private askedWaiting = 0
 
   constructor(
     private cache: LocalCache,
@@ -57,6 +68,7 @@ export class LabSync {
   /** Asks again even if a round is under way, for after a change you made. */
   async refresh(): Promise<void> {
     await this.running?.catch(() => undefined)
+    this.askedWaiting = 0
     await this.sync()
   }
 
@@ -66,8 +78,21 @@ export class LabSync {
     const before = await this.state()
     if ((before?.lab?.id ?? null) !== (next.lab?.id ?? null)) await this.forget()
     if (stableStringify(before) !== stableStringify(next)) await this.cache.setMeta(LAB_STATE, next)
+    await this.waiting(next.admin).catch(() => undefined) // it asks again next round
     if (!next.lab) return
     for (const kind of LAB_KINDS) await this.pull(kind, next.me, next.kinds[kind] ?? { n: 0, latest: null })
+  }
+
+  private async waiting(admin: boolean) {
+    if (admin && Date.now() - this.askedWaiting < WAITING_EVERY_MS) return
+    const before = (await this.cache.getMeta<Waiting[]>(LAB_WAITING)) ?? []
+    let next: Waiting[] = []
+    if (admin) {
+      const { people } = await this.remote.call<{ people: { id: string; name: string | null; wants: string | null; deactivated_at: string | null }[] }>('admin_overview')
+      next = people.flatMap((p) => (p.wants && !p.deactivated_at ? [{ id: p.id, name: p.name, lab: p.wants }] : []))
+      this.askedWaiting = Date.now()
+    }
+    if (stableStringify(before) !== stableStringify(next)) await this.cache.setMeta(LAB_WAITING, next)
   }
 
   /** Labmates' records of one kind that came from the server. */

@@ -44,6 +44,8 @@ export interface AlertInput {
   held?: number
   /** A backup is overdue (V2.30.0), with the reason to show. */
   backup?: { due: boolean; why: string; about: string }
+  /** For an admin: the people who ask to join a lab. */
+  waiting?: { id: string; lab: string }[]
   now?: Date
 }
 
@@ -59,6 +61,9 @@ export function alertsFor(input: AlertInput): Alert[] {
   if (input.held) out.push({ id: 'held', level: 'bad', text: `${plural(input.held, 'file')} waiting on your answer`, to: '/settings/storage', about: [`held:${input.held}`], passing: true })
   if (input.sync?.error) out.push({ id: 'sync', level: 'bad', text: 'Sync problem · changes are safe on this device', to: '/settings/storage', about: ['sync'], passing: true })
   else if (input.sync?.offline && input.sync.pending) out.push({ id: 'offline', level: 'note', text: `Offline · ${plural(input.sync.pending, 'change')} waiting`, to: '/settings/storage', about: ['offline'], passing: true })
+
+  const waiting = input.waiting ?? []
+  if (waiting.length) out.push({ id: 'waiting', level: 'warn', text: waiting.length === 1 ? '1 person waits for a lab' : `${waiting.length} people wait for a lab`, to: '/settings/admin', about: waiting.map((w) => `waiting:${w.id}:${w.lab}`) })
 
   // Cultures that needed something before today.
   const care = careWeek(lines, logs, today, input.now ?? new Date(), 1, input.hours)

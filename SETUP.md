@@ -1411,3 +1411,27 @@ functions** (Actions tab). It needs the two secrets from Part 15.3.
   the owner; the map and the sequence are shared.
 * **Older versions of the app** only ever ask for your own records, so a device
   that has not been updated yet shows no lab items and cannot disturb them.
+
+## Part 29 · The guided sign-up (V2.33.0)
+
+No SQL and nothing to set up. It needs Part 28 to be done: the invitation code
+is checked by the server function `people`.
+
+* **Who sees it.** Anybody who opens Axolotl in a browser where nobody has
+  signed in before. **I already have an account** goes to the usual sign-in, and
+  **I am new here** on that page comes back.
+* **The seven steps.** Welcome, stay signed in, install, open the app, account,
+  second factor, name and lab. The place is kept in the browser, so the
+  installed app carries on where the browser tab stopped.
+* **On a phone** it is three steps: welcome, install, open. The account is made
+  on a computer first, because an app on an iPhone's home screen does not share
+  anything with Safari.
+* **Looking at it yourself.** Settings → **Admin** → **Preview the sign-up**,
+  as on a computer or as on a phone. Nothing is created or sent.
+* **Asking for another lab.** In the last step, or later in Settings → **You and
+  your lab** → **Ask to join**. Admins get the line "1 person waits for a lab"
+  above the sync line, within about ten minutes, and answer it in Settings →
+  **Admin** with **Move them** or **No**.
+* **Before inviting a labmate**, go through it once with a second email address
+  of your own. Installing on a real Mac, PC and iPhone cannot be tested
+  beforehand.
