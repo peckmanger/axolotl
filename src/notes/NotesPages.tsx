@@ -21,6 +21,7 @@ import {
 } from '../domain/notes'
 import { toTask } from '../domain/tasks'
 import { useAction } from '../lib/useAction'
+import { useShown } from '../lib/useShown'
 import { Empty, PageHead } from '../pages/Page'
 import { Chip, useExperiments, useProjects } from '../projects/ProjectsPages'
 import { useCanWrite, useRecords, useStorage } from '../storage/StorageProvider'
@@ -231,6 +232,11 @@ function Section({ title, notes, view, projects }: { title: string; notes: Note[
 
 export function NotePage() {
   const { id } = useParams()
+  // One page per note: going from one note to the next starts afresh.
+  return <NoteEditor key={id} id={id} />
+}
+
+function NoteEditor({ id }: { id: string | undefined }) {
   const notes = useNotes()
   const stored = notes.find((n) => n.id === id)
   const { storage } = useStorage()
@@ -246,6 +252,7 @@ export function NotePage() {
   const [state, setState] = useState<'saved' | 'pending' | 'saving' | 'error'>('saved')
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const latest = useRef<Note | null>(null)
+  const shown = useShown()
 
   // The stored note is the starting point; after that the draft on screen is
   // what matters, so a save coming back does not undo what is being typed.
@@ -258,23 +265,24 @@ export function NotePage() {
   }, [stored, draft])
 
   const flush = useCallback(async () => {
+    // Nothing is waiting any more, so leaving the page has nothing to save again.
+    clearTimeout(timer.current)
+    timer.current = undefined
     const n = latest.current
     if (!n) return
-    setState('saving')
+    const show = (s: 'saved' | 'saving' | 'error') => shown.current && setState(s)
+    show('saving')
     try {
       await storage.save('notes', noteRow({ ...n, edited_at: new Date().toISOString() }))
-      setState('saved')
+      show('saved')
     } catch {
-      setState('error')
+      show('error')
     }
-  }, [storage])
+  }, [storage, shown])
 
   useEffect(
     () => () => {
-      if (timer.current) {
-        clearTimeout(timer.current)
-        void flush()
-      }
+      if (timer.current) void flush()
     },
     [flush],
   )

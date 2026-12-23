@@ -98,4 +98,28 @@ describe('notes', () => {
     await storage.syncNow()
     await waitFor(async () => expect((await remote.changesSince('notes', null, 50)).map((r) => r.title)).toContain('Incubator is at 36'))
   })
+
+  it('leaving a note saves what is waiting, once, and nothing when nothing is', async () => {
+    const m = await mac()
+    const user = userEvent.setup()
+    const view = app(m.storage)
+    await user.click(await screen.findByRole('button', { name: 'New note' }))
+    const title = await screen.findByLabelText('Title')
+    const save = vi.spyOn(m.storage, 'save')
+
+    await user.type(title, 'Left early')
+    await waitFor(() => expect(save).toHaveBeenCalled())
+    await screen.findByText('Saved')
+    const before = save.mock.calls.length
+    view.unmount()
+    expect(save).toHaveBeenCalledTimes(before)
+
+    const again = app(m.storage, `/notes/${save.mock.calls[0][1].id}`)
+    await user.type(await screen.findByLabelText('Title'), '!')
+    const waiting = save.mock.calls.length
+    again.unmount()
+    expect(save).toHaveBeenCalledTimes(waiting + 1)
+    expect(save.mock.lastCall![1]).toMatchObject({ title: 'Left early!' })
+    await save.mock.results.at(-1)!.value
+  })
 })
