@@ -2374,3 +2374,60 @@ tr.dim td { color: var(--grey); }
 .invite-ready { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; border: 2px solid var(--signal); padding: 16px; }
 .invite-ready p { margin: 0; }
 .invite-code { font-family: var(--f-display); font-weight: 900; font-size: 26px; letter-spacing: .01em; user-select: all; }
+
+/* ------------------------------------------------------------ sharing (V2.34.0) */
+
+.share-dialog { width: min(600px, calc(100vw - 32px)); gap: 16px; padding: 24px; }
+.share-dialog .label { font-size: 10.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--grey); }
+.share-dialog .field label.checkline { font-size: 14px; font-weight: 500; letter-spacing: 0; text-transform: none; color: inherit; }
+.share-to { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border: var(--rule); padding: 8px; }
+.share-to select { flex: 1 1 160px; border: 0; min-width: 0; }
+.share-chip { display: inline-flex; align-items: center; gap: 8px; background: var(--wash); padding: 4px 8px 4px 4px; font-weight: 600; }
+.share-chip button { border: 0; background: none; font: inherit; font-weight: 900; cursor: pointer; padding: 4px 6px; color: inherit; }
+.share-how { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.share-how button { display: flex; flex-direction: column; gap: 4px; text-align: left; border: var(--rule); background: var(--paper); color: inherit; padding: 14px; font: inherit; cursor: pointer; }
+.share-how button span { color: var(--grey); font-size: 13.5px; }
+.share-how button[aria-checked='true'] { box-shadow: inset 0 0 0 3px var(--signal); }
+.share-foot { gap: 12px; flex-wrap: wrap; }
+
+.offer { display: flex; align-items: center; gap: 14px; border: 2px solid var(--signal); background: var(--tint-signal); padding: 14px 16px; }
+.share-offers { display: flex; flex-direction: column; gap: 12px; }
+.offer > .grow, .pinned-project > .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.offer .avatar, .person-shares .avatar { flex: none; }
+.offer .field.inline { margin-top: 6px; }
+
+.person-shares > header { display: flex; align-items: center; gap: 12px; border-bottom: var(--rule); padding-bottom: 10px; }
+.person-shares > header h2 { font-family: var(--f-display); font-size: 22px; font-weight: 800; margin: 0; }
+.person-cal { margin-left: auto; display: flex; align-items: center; gap: 14px; }
+.switchline { display: inline-flex; align-items: center; gap: 10px; color: var(--soft); font-size: 14px; cursor: pointer; }
+.switchline input { appearance: none; width: 44px; height: 24px; margin: 0; border: 2px solid var(--ink); background: linear-gradient(var(--ink), var(--ink)) 4px center / 12px 12px no-repeat var(--paper); cursor: pointer; }
+.switchline input:checked { background-color: var(--signal); background-position: calc(100% - 4px) center; }
+.pinned-project { display: flex; align-items: center; gap: 16px; border: var(--rule); padding: 14px 16px; margin-top: 14px; }
+.pinned-project .big { font-family: var(--f-display); font-size: 28px; font-weight: 900; }
+.share-row { align-items: center; }
+.share-row .person { display: inline-flex; align-items: center; gap: 8px; }
+.share-row .share-type { width: 88px; flex: none; }
+.share-row .share-code { width: 72px; flex: none; }
+.share-row .share-when { min-width: 96px; font-size: 13.5px; }
+.tag.outline::before { display: none; }
+.tag.outline { box-shadow: inset 0 0 0 1.5px var(--ink); padding: 4px 8px; white-space: nowrap; }
+.shared-strip .hint { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+
+.theirs { border-left-style: dashed; }
+.cal-mitem.theirs, .hg-allday.theirs { font-weight: 500; }
+.hg-ev.theirs { box-shadow: none; outline: 1px dashed var(--k); outline-offset: -1px; }
+.cal-person { border-bottom: 3px solid var(--k); }
+
+@media (max-width: 860px) {
+  .share-dialog { padding: 18px; }
+  .share-how { grid-template-columns: 1fr; }
+  .offer, .pinned-project { flex-wrap: wrap; }
+  .offer > .grow, .pinned-project > .grow { flex: 1 1 60%; }
+  .offer > .actions { width: 100%; }
+  .offer > .actions .btn { flex: 1; }
+  .person-shares > header { flex-wrap: wrap; }
+  .person-cal { margin-left: 0; width: 100%; justify-content: space-between; }
+  .share-row { flex-wrap: wrap; }
+  .share-row > .grow { flex: 1 1 60%; }
+  .share-row .share-type, .share-row .share-code { width: auto; }
+}

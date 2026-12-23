@@ -7,7 +7,6 @@ import { pauseAfter, type Pause } from '../domain/runFlow'
 import { outputsOfRun } from '../domain/runOutputs'
 import { TokenText } from '../protocols/HashInput'
 import { Splash, dayAndTime } from './Splash'
-import { toExperiment } from '../domain/projects'
 import { clock, closeRun, extraCalcs, isOpen, newEntry, remaining, snapshotOf, stepsOf, tableValues, timerStart, timerStop, type Entry, type EntryKind, type Run, type RunState } from '../domain/runs'
 import { experimentRow } from '../domain/projects'
 import { runDoc } from '../export/document'
@@ -17,11 +16,13 @@ import { Empty, PageHead } from '../pages/Page'
 import { ModuleView, TypeMark } from '../protocols/ModuleView'
 import { RunGel } from '../gels/RunGel'
 import { ProtocolModules } from '../protocols/Conditions'
-import { useCanAuthor, useRecords, useStorage } from '../storage/StorageProvider'
+import { Shared } from '../sharing/Shared'
+import { useCanAuthor, useOther, useStorage } from '../storage/StorageProvider'
 import { askNotifications, primeAudio } from './alarm'
 import { CalcResultView, OpenCalculator } from '../calc/CalcModule'
 import type { Row } from '../storage/kinds'
 import { useRuns } from './useRuns'
+import { useExperiments } from '../projects/ProjectsPages'
 import { RunReagent } from '../reagents/ReagentStep'
 import { useWorkingHours } from '../lib/workingHoursStore'
 
@@ -51,6 +52,14 @@ function useWakeLock(on: boolean) {
 
 export function RunPage() {
   const { id } = useParams()
+  return (
+    <Shared kind="runs" id={id}>
+      <RunView id={id} />
+    </Shared>
+  )
+}
+
+function RunView({ id }: { id: string | undefined }) {
   const view = useRuns().find((r) => r.run.id === id)
   if (!view)
     return (
@@ -65,6 +74,7 @@ export function RunPage() {
 }
 
 function RunScreen({ run, state, entries }: { run: Run; state: RunState; entries: Entry[] }) {
+  const other = useOther()
   const hours = useWorkingHours()
   const { storage } = useStorage()
   const { canAuthor } = useCanAuthor()
@@ -76,7 +86,7 @@ function RunScreen({ run, state, entries }: { run: Run; state: RunState; entries
   const introKey = `axolotl:run-intro:${run.id}`
   const [intro, setIntro] = useState(() => {
     try {
-      return isOpen(run) && entries.length === 0 && !sessionStorage.getItem(introKey)
+      return isOpen(run) && !other && entries.length === 0 && !sessionStorage.getItem(introKey)
     } catch {
       return false
     }
@@ -94,7 +104,7 @@ function RunScreen({ run, state, entries }: { run: Run; state: RunState; entries
   const v = useMemo(() => snapshotOf(run), [run])
   const steps = useMemo(() => stepsOf(v), [v])
   const dnaSection = dnaSectionOf(v.modules)
-  const experiments = useRecords('experiments').map((r) => toExperiment(r.data))
+  const experiments = useExperiments().live
   const experiment = experiments.find((e) => e.id === run.experiment_ref)
   // The experiment's files go into the run export too (V2.29.0).
   const attachments = useAttachments(run.experiment_ref ?? '')
@@ -103,7 +113,8 @@ function RunScreen({ run, state, entries }: { run: Run; state: RunState; entries
   const templateId = v.template_id
   const place = order.indexOf(templateId)
   const hasNext = place >= 0 && place < order.length - 1
-  const open = isOpen(run)
+  // Somebody else's run is there to read.
+  const open = isOpen(run) && !other
   useWakeLock(open)
 
   const i = Math.min(Math.max(Number(params.get('step') ?? 1) - 1, 0), Math.max(steps.length - 1, 0))
@@ -178,7 +189,7 @@ function RunScreen({ run, state, entries }: { run: Run; state: RunState; entries
       {!open && (
         <div className="banner">
           <span>
-            {run.status === 'finished' ? 'Finished' : 'Abandoned'} {run.finished_at ? fmt(run.finished_at) : ''} · read only
+            {isOpen(run) ? `${other?.name ?? 'Somebody'} is running this` : run.status === 'finished' ? 'Finished' : 'Abandoned'} {run.finished_at ? fmt(run.finished_at) : ''} · read only
           </span>
         </div>
       )}

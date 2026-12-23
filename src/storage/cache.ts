@@ -79,19 +79,42 @@ export interface LocalRecord {
   lab?: string
   /** Who added it, when that is not its owner (a lot opened by a labmate). */
   addedBy?: string
+  /** Who changed it last, when that is not its owner. */
+  changedBy?: string
+  /** Somebody else's, and shared with you in person (V2.34.0). It can be in your lab's library as well. */
+  shared?: true
+}
+
+type Marks = Pick<LocalRecord, 'owner' | 'lab' | 'addedBy' | 'changedBy' | 'shared'>
+/** Whose a record is, when it is not yours, and which way it reached you. */
+export interface Foreign {
+  owner: string
+  lab?: string
+  shared?: true
+  /** The way a change goes back up. */
+  scope: 'lab' | 'shared'
 }
 
 const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
 
-/** What the server says about whose a row is. `mine` leaves the owner out. */
-function belongs(raw: Record<string, unknown>, mine: boolean): Pick<LocalRecord, 'owner' | 'lab' | 'addedBy'> {
-  const out: Pick<LocalRecord, 'owner' | 'lab' | 'addedBy'> = {}
+/**
+ * What the server says about whose a row is. `mine` leaves the owner out. For
+ * somebody else's, `lab` and `shared` say how it reached this device, and the
+ * other way's mark stays: what is shared with you may be in another lab's
+ * library, which is not yours.
+ */
+function belongs(raw: Record<string, unknown>, from: 'mine' | 'lab' | 'shared', before?: LocalRecord): Marks {
+  const out: Marks = {}
+  const mine = from === 'mine'
   const owner = text(raw.owner)
   const lab = text(raw.lab_id)
   const by = text(raw.added_by)
   if (!mine && owner) out.owner = owner
-  if (lab) out.lab = lab
+  if (lab && (from !== 'shared' || before?.lab)) out.lab = lab
+  if (!mine && (from === 'shared' || before?.shared)) out.shared = true
   if (by && by !== owner) out.addedBy = by
+  const changed = text(raw.changed_by)
+  if (changed && changed !== owner) out.changedBy = changed
   return out
 }
 
@@ -108,6 +131,8 @@ export interface OutboxItem {
   failed?: boolean
   /** A labmate's item: sent as a change to the lab library, not as a row of your own. */
   lab?: true
+  /** The same for something shared with you in person. */
+  shared?: true
 }
 
 interface Schema extends DBSchema {
@@ -208,17 +233,17 @@ export class LocalCache {
     return this.db.get('records', [kind, id])
   }
 
-  /** Your own records; with `lab`, the lab library's as well. */
-  async list(kind: Kind, opts: { includeDeleted?: boolean; lab?: boolean } = {}): Promise<LocalRecord[]> {
+  /** Your own records; with `lab`, the lab library's as well, and with `shared`, what others share with you. */
+  async list(kind: Kind, opts: { includeDeleted?: boolean; lab?: boolean; shared?: boolean } = {}): Promise<LocalRecord[]> {
     const all = await this.db.getAllFromIndex('records', 'kind', kind)
-    return all.filter((r) => (opts.includeDeleted || !r.deleted) && (opts.lab || !r.owner))
+    return all.filter((r) => (opts.includeDeleted || !r.deleted) && (!r.owner || (opts.lab && r.lab) || (opts.shared && r.shared)))
   }
 
   /**
    * Saves a local change and queues it for the server in one transaction, so
    * a crash can never leave a change that is saved but not queued.
    */
-  async write(kind: Kind, row: Row, labOf?: { owner: string; lab?: string }): Promise<LocalRecord> {
+  async write(kind: Kind, row: Row, of?: Foreign): Promise<LocalRecord> {
     const data = stripServerColumns(row)
     const op = RULES[kind].write
     const tx = this.db.transaction(['records', 'outbox'], 'readwrite')
@@ -236,11 +261,14 @@ export class LocalCache {
       deleted: data.deleted_at != null,
       dirty: true,
     }
-    const owner = existing?.owner ?? labOf?.owner
-    const lab = existing?.lab ?? labOf?.lab
+    const owner = existing?.owner ?? of?.owner
+    const lab = existing?.lab ?? of?.lab
+    const shared = existing?.shared ?? of?.shared
     if (owner) record.owner = owner
     if (lab) record.lab = lab
+    if (shared) record.shared = true
     if (existing?.addedBy) record.addedBy = existing.addedBy
+    if (existing?.changedBy) record.changedBy = existing.changedBy
     if (!inCloud(kind)) record.dirty = false
     await tx.objectStore('records').put(record)
     if (!inCloud(kind)) {
@@ -254,7 +282,7 @@ export class LocalCache {
     const outbox = tx.objectStore('outbox')
     const queued = op === 'upsert' ? await outbox.index('key').getAll([kind, data.id]) : []
     const replaceable = queued.find((q) => q.attempts === 0 && !q.failed)
-    const item: OutboxItem = { kind, id: data.id, op, row: data, queuedAt: new Date().toISOString(), attempts: 0, ...(owner ? { lab: true as const } : {}) }
+    const item: OutboxItem = { kind, id: data.id, op, row: data, queuedAt: new Date().toISOString(), attempts: 0, ...(owner ? { [of?.scope ?? (lab ? 'lab' : 'shared')]: true as const } : {}) }
     if (replaceable) await outbox.put({ ...item, seq: replaceable.seq })
     else await outbox.add(item)
     await tx.done
@@ -296,7 +324,7 @@ export class LocalCache {
     if (!rec) return tx.done
     const outbox = tx.objectStore('outbox')
     for (const q of await outbox.index('key').getAll([kind, id])) if (q.seq !== undefined) await outbox.delete(q.seq)
-    await outbox.add({ kind, id, op: RULES[kind].write, row: rec.data, queuedAt: new Date().toISOString(), attempts: 0, ...(rec.owner ? { lab: true as const } : {}) })
+    await outbox.add({ kind, id, op: RULES[kind].write, row: rec.data, queuedAt: new Date().toISOString(), attempts: 0, ...(rec.owner ? { [rec.lab ? 'lab' : 'shared']: true as const } : {}) })
     await tx.objectStore('records').put({ ...rec, dirty: true })
     await tx.done
   }
@@ -320,11 +348,24 @@ export class LocalCache {
   }
 
   /**
+   * Somebody else's item no longer reaches you this way. It goes from this
+   * device, with any change still waiting, unless it reaches you another way.
+   */
+  async letGo(kind: Kind, id: string, way: 'lab' | 'shared') {
+    const rec = await this.get(kind, id)
+    if (!rec?.owner) return
+    if (!(way === 'lab' ? rec.shared : rec.lab)) return this.purge(kind, id)
+    delete rec[way]
+    await this.db.put('records', rec)
+    this.emit([kind])
+  }
+
+  /**
    * Applies rows from the server. A row with a local change still queued is
    * left alone: the queued change goes up next and wins.
    * Returns the records that changed.
    */
-  async applyRemote(kind: Kind, rows: Record<string, unknown>[], from: 'mine' | 'lab' = 'mine'): Promise<LocalRecord[]> {
+  async applyRemote(kind: Kind, rows: Record<string, unknown>[], from: 'mine' | 'lab' | 'shared' = 'mine'): Promise<LocalRecord[]> {
     const changed: LocalRecord[] = []
     const tx = this.db.transaction(['records', 'outbox'], 'readwrite')
     for (const raw of rows) {
@@ -333,8 +374,14 @@ export class LocalCache {
       const pending = await tx.objectStore('outbox').index('key').count([kind, data.id])
       if (pending > 0) continue
       const existing = await tx.objectStore('records').get([kind, data.id])
-      if (existing && existing.serverUpdatedAt && existing.serverUpdatedAt >= serverUpdatedAt) continue
-      const record: LocalRecord = { kind, id: data.id, data, serverUpdatedAt, deleted: data.deleted_at != null, dirty: false, ...belongs(raw, from === 'mine') }
+      if (existing && existing.serverUpdatedAt && existing.serverUpdatedAt >= serverUpdatedAt) {
+        // The same row, reaching you a second way: remember that one too.
+        const marks = belongs(raw, from, existing)
+        if (from === 'mine' || !existing.owner || (!!marks.lab === !!existing.lab && !!marks.shared === !!existing.shared)) continue
+        await tx.objectStore('records').put({ ...existing, ...marks })
+        continue
+      }
+      const record: LocalRecord = { kind, id: data.id, data, serverUpdatedAt, deleted: data.deleted_at != null, dirty: false, ...belongs(raw, from, existing) }
       await tx.objectStore('records').put(record)
       changed.push(record)
     }
@@ -371,9 +418,10 @@ export class LocalCache {
         rec.dirty = false
         rec.data = stripServerColumns(serverRow)
         rec.deleted = rec.data.deleted_at != null
-        const now = belongs(serverRow, !rec.owner)
+        const now = belongs(serverRow, !rec.owner ? 'mine' : item.shared ? 'shared' : 'lab', rec)
         delete rec.lab
         delete rec.addedBy
+        delete rec.changedBy
         Object.assign(rec, now)
       }
       await tx.objectStore('records').put(rec)

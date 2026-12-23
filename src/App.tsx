@@ -20,6 +20,7 @@ import { ExperimentPage, ProjectPage, ProjectsPage } from './projects/ProjectsPa
 import { ExperimentsPage } from './experiments/ExperimentsPage'
 import { NewExperimentPage } from './experiments/NewExperimentPage'
 import { ProtocolPage, ProtocolsPage } from './protocols/ProtocolPages'
+import { SharedPage } from './sharing/SharedPage'
 import { NotePage, NotesPage } from './notes/NotesPages'
 import { SettingsPage } from './settings/SettingsPage'
 import { RunPage } from './runs/RunPage'
@@ -121,6 +122,7 @@ function SignedIn({ services, userId }: { services: Services; userId: string }) 
               <Route path="primers/:id" element={<PrimerPage />} />
               <Route path="papers" element={later(<PapersPage />)} />
               <Route path="papers/:id" element={later(<ReaderPage />)} />
+              <Route path="shared" element={<SharedPage />} />
               <Route path="search" element={<SearchPage />} />
               <Route path="calc" element={<CalcListPage />} />
               <Route path="calc/:id" element={<CalcPage />} />

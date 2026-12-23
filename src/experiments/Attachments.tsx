@@ -16,7 +16,7 @@ import { today } from '../domain/calendar'
 import type { Experiment } from '../domain/projects'
 import { BINARY_EXT, MAX_BINARY_BYTES } from '../storage/folder/folderStore'
 import { useAction } from '../lib/useAction'
-import { useCanWrite, useRecords, useStorage } from '../storage/StorageProvider'
+import { useCanWrite, useOther, useRecords, useStorage } from '../storage/StorageProvider'
 import { Annotator } from './Annotator'
 
 // An experiment's files. They are kept in the Mac folder only — the record
@@ -79,6 +79,7 @@ export function Attachments({ experiment }: { experiment: Experiment }) {
     })
   }
 
+  const other = useOther()
   const save = (a: Attachment) => run(() => storage.save('attachments', attachmentRow(a)))
   const remove = (a: Attachment) => {
     if (!confirm(`Take “${a.file_name}” off this experiment? The file itself stays in the lab book folder.`)) return
@@ -108,7 +109,9 @@ export function Attachments({ experiment }: { experiment: Experiment }) {
           {said}
         </p>
       )}
-      {storage.role === 'viewer' ? (
+      {other ? (
+        <p className="hint">The files stay on {other.name}’s computer. Attachments cannot be shared yet.</p>
+      ) : storage.role === 'viewer' ? (
         <p className="hint">Images and documents stay on your {COMPUTER}, in the lab book folder. They are not stored in the cloud, so the phone does not list them.</p>
       ) : (
         <>

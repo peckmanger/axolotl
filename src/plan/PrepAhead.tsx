@@ -25,7 +25,7 @@ export function usePrepList(days: string[]): PrepItem[] {
   const reagentRecords = useRecords('reagents', { lab: true })
   const lotRecords = useRecords('reagent_lots', { lab: true })
   const taskRecords = useRecords('tasks')
-  const versionRecords = useRecords('protocol_versions', { lab: true })
+  const versionRecords = useRecords('protocol_versions', { lab: true, shared: true })
   const experiments = useExperiments().live
   const today = localToday()
 

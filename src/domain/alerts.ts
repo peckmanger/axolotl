@@ -46,6 +46,8 @@ export interface AlertInput {
   backup?: { due: boolean; why: string; about: string }
   /** For an admin: the people who ask to join a lab. */
   waiting?: { id: string; lab: string }[]
+  /** Shares that wait for your answer (V2.34.0). */
+  offers?: { id: string; text: string }[]
   now?: Date
 }
 
@@ -64,6 +66,9 @@ export function alertsFor(input: AlertInput): Alert[] {
 
   const waiting = input.waiting ?? []
   if (waiting.length) out.push({ id: 'waiting', level: 'warn', text: waiting.length === 1 ? '1 person waits for a lab' : `${waiting.length} people wait for a lab`, to: '/settings/admin', about: waiting.map((w) => `waiting:${w.id}:${w.lab}`) })
+
+  const offers = input.offers ?? []
+  if (offers.length) out.push({ id: 'offers', level: 'warn', text: offers.length === 1 ? offers[0].text : `${offers.length} things offered to you`, to: '/shared', about: offers.map((o) => `offer:${o.id}`) })
 
   // Cultures that needed something before today.
   const care = careWeek(lines, logs, today, input.now ?? new Date(), 1, input.hours)

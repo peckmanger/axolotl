@@ -9,6 +9,7 @@ import { Empty, PageHead } from '../pages/Page'
 import { useEvents } from '../plan/usePlan'
 import { useExperiments, useProjects, useTemplates } from '../projects/ProjectsPages'
 import { useCanAuthor, useStorage } from '../storage/StorageProvider'
+import { Shared } from '../sharing/Shared'
 import { offersOf, RunSettingsFields } from './RunSettings'
 import { planData } from './ExperimentPlan'
 import { taskRow } from '../domain/tasks'
@@ -21,6 +22,16 @@ import { isWorkDay, workDayOnOrAfter } from '../domain/workTime'
 // deliberately the same shape as the experiment you end up on.
 
 export function NewExperimentPage() {
+  const [params] = useSearchParams()
+  // Started from a project shared with you: it goes in there, among theirs.
+  return (
+    <Shared kind="projects" id={params.get('project') ?? undefined}>
+      <NewExperiment />
+    </Shared>
+  )
+}
+
+function NewExperiment() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const { storage } = useStorage()

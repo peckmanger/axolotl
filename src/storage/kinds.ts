@@ -86,6 +86,9 @@ export const LAB_KINDS = ['protocol_versions', 'reagents', 'reagent_lots', 'plas
 export type LabKind = (typeof LAB_KINDS)[number]
 export const isLabKind = (kind: Kind): kind is LabKind => (LAB_KINDS as readonly Kind[]).includes(kind)
 
+/** The kinds that can reach somebody through a share (V2.34.0), parents before what hangs off them. */
+export const SHARED_KINDS = ['projects', 'experiments', 'protocol_versions', 'plasmids', 'primers', 'runs', 'run_entries', 'notes', 'tasks', 'calendar_events'] as const satisfies readonly Kind[]
+
 export type Row = Record<string, unknown> & { id: string }
 
 export function stripServerColumns(row: Record<string, unknown>): Row {

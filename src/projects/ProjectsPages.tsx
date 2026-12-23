@@ -26,7 +26,10 @@ import { today } from '../domain/calendar'
 import { useAction } from '../lib/useAction'
 import { useShown } from '../lib/useShown'
 import { Empty, PageHead } from '../pages/Page'
-import { useCanAuthor, useCanWrite, useRecords, useStorage } from '../storage/StorageProvider'
+import { useCanAuthor, useCanWrite, useOther, useRecords, useStorage } from '../storage/StorageProvider'
+import { Shared, SharedStrip } from '../sharing/Shared'
+import { ShareButton } from '../sharing/ShareDialog'
+import { SharedProjects } from '../sharing/SharedPage'
 import { isOpen } from '../domain/runs'
 import { useRuns } from '../runs/useRuns'
 import { newTask, sortTasks, taskRow, toggleTask, toTask, type Task } from '../domain/tasks'
@@ -79,19 +82,25 @@ function Swatches({ value, onChange }: { value: string; onChange: (c: string) =>
   )
 }
 
+const same = (code: string) => code
+
 export function useProjects() {
-  const all = useRecords('projects', { includeDeleted: true }).map((r) => toProject(r.data))
+  const number = useOther()?.number ?? same
+  const all = useRecords('projects', { includeDeleted: true }).map((r) => toProject({ ...r.data, code: number(String(r.data.code ?? '')) }))
   return { all, live: all.filter((p) => !p.deleted_at).sort((a, b) => compareCodes(a.code, b.code)) }
 }
 
 export function useExperiments() {
-  const all = useRecords('experiments', { includeDeleted: true }).map((r) => toExperiment(r.data))
+  const number = useOther()?.number ?? same
+  const all = useRecords('experiments', { includeDeleted: true }).map((r) => toExperiment({ ...r.data, code: number(String(r.data.code ?? '')) }))
   return { all, live: all.filter((e) => !e.deleted_at).sort((a, b) => compareCodes(a.code, b.code)) }
 }
 
 export function useTemplates() {
-  const versions = useRecords('protocol_versions', { lab: true })
-  return useMemo(() => groupTemplates(versions.map((r) => toVersion(r.data))), [versions])
+  const versions = useRecords('protocol_versions', { lab: true, shared: true })
+  const owner = useOther()?.owner
+  // On somebody else's page: theirs and the lab's. They cannot see your own.
+  return useMemo(() => groupTemplates(versions.filter((r) => !owner || r.owner === owner || r.lab).map((r) => toVersion(r.data))), [versions, owner])
 }
 
 // ------------------------------------------------------------------ list
@@ -220,6 +229,7 @@ export function ProjectsPage() {
             </div>
           </section>
         )}
+        <SharedProjects />
       </div>
       {adding && (
         <SidePanel title="New project" onClose={() => setAdding(false)}>
@@ -236,6 +246,15 @@ type ProjectTab = 'overview' | 'experiments'
 
 export function ProjectPage() {
   const { id } = useParams()
+  return (
+    <Shared kind="projects" id={id}>
+      <ProjectView id={id} />
+    </Shared>
+  )
+}
+
+function ProjectView({ id }: { id: string | undefined }) {
+  const other = useOther()
   const { storage } = useStorage()
   const { canAuthor } = useCanAuthor()
   const { live } = useProjects()
@@ -283,7 +302,8 @@ export function ProjectPage() {
         actions={
           <span className="actions tight" style={{ paddingTop: 0 }}>
             <Chip colour={project.colour} label={showCode(project.code)} />
-            <PinButton kind="project" id={project.id} />
+            {!other && <PinButton kind="project" id={project.id} />}
+            <ShareButton kind="project" id={project.id} title={project.name} />
             {canAuthor && (
               <button className="btn" onClick={() => setPanel('edit')}>
                 Edit project
@@ -302,7 +322,8 @@ export function ProjectPage() {
       />
       <div className="page wide">
         {error && <p className="error" role="alert">{error}</p>}
-        {project.offloaded_at && <OffloadedNotice project={project} />}
+        <SharedStrip kind="project" id={project.id} />
+        {project.offloaded_at && !other && <OffloadedNotice project={project} />}
         {tab === 'overview' ? (
           <Overview project={project} children={children} experiments={all} templates={templates} tasks={tasks.filter((t) => t.project_id && tree.has(t.project_id))} runs={runs.filter((r) => all.some((e) => e.id === r.run.experiment_ref))} projects={live} onNewSub={() => setPanel('sub')} onSaveNotes={(notes) => save({ notes })} />
         ) : (
@@ -333,12 +354,12 @@ export function ProjectPage() {
               <input id="p-due" className="input" type="date" value={project.due_date ?? ''} onChange={(e) => void save({ due_date: e.target.value || null })} />
             </div>
             <p className="hint">Changes are saved as you go.</p>
-            <div className="actions">
+            {!other && <div className="actions">
               <button className="btn" onClick={remove} disabled={busy || own.length > 0 || children.length > 0} title={own.length || children.length ? 'Delete its experiments and sub-projects first' : undefined}>
                 Delete project
               </button>
-            </div>
-            {(own.length > 0 || children.length > 0) && <p className="hint">A project can be deleted once it has no experiments or sub-projects.</p>}
+            </div>}
+            {!other && (own.length > 0 || children.length > 0) && <p className="hint">A project can be deleted once it has no experiments or sub-projects.</p>}
           </div>
         </SidePanel>
       )}
@@ -375,6 +396,7 @@ function Overview({
 }) {
   const { storage } = useStorage()
   const { canAuthor } = useCanAuthor()
+  const other = useOther()
   const { run } = useAction()
   const navigate = useNavigate()
   const openTab = useOpenTab()
@@ -458,7 +480,7 @@ function Overview({
                   <Chip colour={codeOf(next)?.colour ?? project.colour} label={showCode(next.code)} /> {next.name}
                 </Link>
                 <div className="muted">{nextTemplate ? `${nextTemplate.latest.name}${nextTemplate.runnable ? ` · v${nextTemplate.runnable.version_no} ready` : ' · not locked yet'}` : 'No protocol chosen'}</div>
-                {nextTemplate?.runnable && (
+                {nextTemplate?.runnable && !other && (
                   <div className="actions">
                     <button
                       className="btn primary"
@@ -485,9 +507,11 @@ function Overview({
               <span className="muted small num">
                 {openTodos.length} open{lateTodos ? <b className="late"> · {lateTodos} overdue</b> : null}
               </span>
-              <button className="btn sm" onClick={() => openTab(`/todos?project=${encodeURIComponent(project.id)}`, 'To-dos')} title="Opens the To-do page in a new tab, filtered to this project">
-                Open in To-dos ↗
-              </button>
+              {!other && (
+                <button className="btn sm" onClick={() => openTab(`/todos?project=${encodeURIComponent(project.id)}`, 'To-dos')} title="Opens the To-do page in a new tab, filtered to this project">
+                  Open in To-dos ↗
+                </button>
+              )}
             </div>
             {todoList.length === 0 && <p className="muted">Nothing to do yet.</p>}
             <div className="t-todo-list">
@@ -495,7 +519,7 @@ function Overview({
                 const sub = subOf(t)
                 return (
                   <label key={t.id} className={`check todo${t.done ? ' done' : ''}`}>
-                    <input type="checkbox" checked={t.done} onChange={() => void run(() => storage.save('tasks', taskRow(toggleTask(t))))} />
+                    <input type="checkbox" checked={t.done} disabled={!!other} onChange={() => void run(() => storage.save('tasks', taskRow(toggleTask(t))))} />
                     <span className="grow">
                       {t.title}
                       {sub && <span className="muted small"> · {showCode(sub.code)}</span>}
@@ -505,18 +529,20 @@ function Overview({
                 )
               })}
             </div>
-            {todoList.length > TODO_ROWS && (
+            {todoList.length > TODO_ROWS && !other && (
               <button className="linkbtn" onClick={() => openTab(`/todos?project=${encodeURIComponent(project.id)}`, 'To-dos')}>
                 + {todoList.length - TODO_ROWS} more in To-dos
               </button>
             )}
-            <form onSubmit={addTodo} className="t-todo-add">
-              <input className="input sm" placeholder="Add a to-do and press Enter" aria-label="New to-do" value={todo} onChange={(e) => setTodo(e.target.value)} />
-              <input className="input sm num" type="date" aria-label="Due date" title="Due date (optional)" value={todoDue} onChange={(e) => setTodoDue(e.target.value)} />
-              <button className="btn sm" disabled={!todo.trim()}>
-                Add
-              </button>
-            </form>
+            {!other && (
+              <form onSubmit={addTodo} className="t-todo-add">
+                <input className="input sm" placeholder="Add a to-do and press Enter" aria-label="New to-do" value={todo} onChange={(e) => setTodo(e.target.value)} />
+                <input className="input sm num" type="date" aria-label="Due date" title="Due date (optional)" value={todoDue} onChange={(e) => setTodoDue(e.target.value)} />
+                <button className="btn sm" disabled={!todo.trim()}>
+                  Add
+                </button>
+              </form>
+            )}
           </section>
 
           <ProjectNotes project={project} experiments={experiments} onSaveNotes={onSaveNotes} />
@@ -548,7 +574,7 @@ function Overview({
                   <span className="grow ellipsis">{c.name}</span>
                 </Link>
               ))}
-              {canAuthor && (
+              {canAuthor && !other && (
                 <button className="linkbtn" onClick={onNewSub}>
                   + New sub-project
                 </button>
@@ -601,6 +627,7 @@ function ProjectNotes({ project, experiments, onSaveNotes }: { project: Project;
   const { storage } = useStorage()
   const { canWrite } = useCanWrite('notes')
   const { canAuthor } = useCanAuthor()
+  const other = useOther()
   const { run } = useAction()
   const navigate = useNavigate()
   const projects = useProjects().live
@@ -623,9 +650,11 @@ function ProjectNotes({ project, experiments, onSaveNotes }: { project: Project;
     <section className="ov-region t-notes">
       <div className="ov-head">
         <h2 className="h3">Notes</h2>
-        <Link className="hint" to={`/notes?project=${project.id}`}>
-          All in Notes →
-        </Link>
+        {!other && (
+          <Link className="hint" to={`/notes?project=${project.id}`}>
+            All in Notes →
+          </Link>
+        )}
       </div>
       {notes.length === 0 && !older && <p className="muted">No notes filed under this project yet.</p>}
       {notes.slice(0, 8).map((n) => {
@@ -746,6 +775,15 @@ function OffloadedNotice({ project }: { project: Project }) {
 
 export function ExperimentPage() {
   const { id } = useParams()
+  return (
+    <Shared kind="experiments" id={id}>
+      <ExperimentView id={id} />
+    </Shared>
+  )
+}
+
+function ExperimentView({ id }: { id: string | undefined }) {
+  const other = useOther()
   const { storage } = useStorage()
   const { canAuthor } = useCanAuthor()
   const experiments = useExperiments().live
@@ -800,12 +838,14 @@ export function ExperimentPage() {
           <span className="actions tight" style={{ paddingTop: 0 }}>
             {project && <Chip colour={project.colour} label={showCode(x.code)} />}
             {signed && <span className="tag ok">Signed</span>}
-            <PinButton kind="experiment" id={x.id} />
+            {!other && <PinButton kind="experiment" id={x.id} />}
+            <ShareButton kind="experiment" id={x.id} title={x.name} />
           </span>
         }
       />
       <div className="page">
         {error && <p className="error" role="alert">{error}</p>}
+        <SharedStrip kind="experiment" id={x.id} />
         <ExperimentBuilder x={x} templates={templates} canAuthor={edit} />
         <ExperimentTimeline x={x} canAuthor={edit} />
         <section className="section">
@@ -840,9 +880,11 @@ export function ExperimentPage() {
                     Plan for today
                   </button>
                 )}
-                <button className="btn" onClick={remove} disabled={busy}>
-                  Delete experiment
-                </button>
+                {!other && (
+                  <button className="btn" onClick={remove} disabled={busy}>
+                    Delete experiment
+                  </button>
+                )}
               </div>
             </div>
           ) : (
@@ -875,7 +917,7 @@ export function ExperimentPage() {
               </dl>
             )}
         </section>
-        {!!toSort.length && (
+        {!!toSort.length && !other && (
           <section className="section">
             <h2 className="h2">What came out</h2>
             <p className="hint">
@@ -889,13 +931,13 @@ export function ExperimentPage() {
             </div>
           </section>
         )}
-        {sheetOpen && <RunOutputsSheet experimentId={x.id} projectId={x.project_id} runs={runs.map((r) => r.run)} onClose={closeSheet} />}
+        {sheetOpen && !other && <RunOutputsSheet experimentId={x.id} projectId={x.project_id} runs={runs.map((r) => r.run)} onClose={closeSheet} />}
         <ExperimentCalcs experiment={x} modules={template ? (template.runnable ?? template.latest).modules : []} canAuthor={edit} />
-        <ExperimentCultures experiment={x} canAuthor={edit} />
+        {!other && <ExperimentCultures experiment={x} canAuthor={edit} />}
         <GelSourcesProvider value={{ samples: x.settings.samples ?? [], attachments: attachments.filter((a) => a.kind === 'gel' || a.kind === 'blot' || a.kind === 'image').map((a) => ({ id: a.id, name: a.caption || a.original_name || a.file_name })) }}>
           <Results key={x.id} experiment={x} canAuthor={edit} />
         </GelSourcesProvider>
-        <SignatureSection x={x} canAuthor={canAuthor} openRuns={runs.filter((r) => isOpen(r.run)).length} />
+        <SignatureSection x={x} canAuthor={canAuthor && !other} openRuns={runs.filter((r) => isOpen(r.run)).length} />
         <Attachments experiment={x} />
         <ExperimentNotes experiment={x} />
         <EverythingUsed
