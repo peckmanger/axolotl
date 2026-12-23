@@ -1,4 +1,4 @@
-import { cleanDoi, cleanPmcid, cleanPmid, emptyMeta, parseKeywords, stripTags, type Author, type Paper, type PaperForm, type PaperMeta, type PaperType } from './papers'
+import { cleanDoi, cleanPmcid, cleanPmid, emptyMeta, parseKeywords, stripTags, webUrl, type Author, type Paper, type PaperForm, type PaperMeta, type PaperType } from './papers'
 
 // Reading citations (V2.31.0): whatever you paste or drop, down to entries.
 //
@@ -396,7 +396,7 @@ function bibMeta(kind: string, f: Map<string, string>): PaperMeta {
     doi: cleanDoi((raw('doi') ?? '').replace(/\\/g, '')) ?? cleanDoi(raw('url')),
     pmid: cleanPmid(raw('pmid')),
     pmcid: cleanPmcid(raw('pmcid', 'pmc')),
-    url: /doi\.org/i.test(raw('url') ?? '') ? null : (raw('url')?.replace(/\\/g, '') ?? null),
+    url: /doi\.org/i.test(raw('url') ?? '') ? null : webUrl(raw('url')?.replace(/\\/g, '')),
     abstract: get('abstract'),
     keywords: parseKeywords(get('keywords') ?? ''),
   })

@@ -122,7 +122,7 @@ export function toPaper(d: Record<string, unknown>): Paper {
     doi: opt(d.doi),
     pmid: opt(d.pmid),
     pmcid: opt(d.pmcid),
-    url: opt(d.url),
+    url: webUrl(opt(d.url)),
     abstract: opt(d.abstract),
     type: oneOf(PAPER_TYPES, d.type, 'paper'),
     keywords: list(d.keywords),
@@ -251,6 +251,12 @@ export function stripTags(s: string): string {
     s = s.replace(/<\/?(jats:)?(p|title|sec|h\d|br|div)\b[^>]*>/gi, ' ').replace(/<\/?[a-z][^>]*>/gi, '')
   } while (s !== was)
   return s
+}
+
+/** A web address, or nothing: a file from elsewhere may hold "javascript:…" where a link belongs. */
+export const webUrl = (raw: string | null | undefined): string | null => {
+  const url = (raw ?? '').trim()
+  return /^https?:\/\//i.test(url) ? url : null
 }
 
 export const titleKey = (t: string) =>
