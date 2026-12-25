@@ -57,6 +57,7 @@ import { EverythingUsed } from '../experiments/EverythingUsed'
 import { blocksOf, versionsOf } from '../domain/experimentBuild'
 import { experimentProtocols } from '../domain/projects'
 import { ExperimentCultures } from '../cultures/ExperimentCultures'
+import { ExperimentMice } from '../mice/ExperimentMice'
 import { SignatureSection } from '../experiments/Signature'
 import { OFFLOAD_AFTER_DAYS, OFFLOADED_MESSAGE } from '../storage/offload'
 
@@ -935,6 +936,7 @@ function ExperimentView({ id }: { id: string | undefined }) {
         {sheetOpen && !other && <RunOutputsSheet experimentId={x.id} projectId={x.project_id} runs={runs.map((r) => r.run)} onClose={closeSheet} />}
         <ExperimentCalcs experiment={x} modules={template ? (template.runnable ?? template.latest).modules : []} canAuthor={edit} />
         {!other && <ExperimentCultures experiment={x} canAuthor={edit} />}
+        {!other && <ExperimentMice experiment={x} canAuthor={edit} />}
         <GelSourcesProvider value={{ samples: x.settings.samples ?? [], attachments: attachments.filter((a) => a.kind === 'gel' || a.kind === 'blot' || a.kind === 'image').map((a) => ({ id: a.id, name: a.caption || a.original_name || a.file_name })) }}>
           <Results key={x.id} experiment={x} canAuthor={edit} />
         </GelSourcesProvider>

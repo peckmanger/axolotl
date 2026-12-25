@@ -158,6 +158,24 @@ function moduleBlocks(m: Module, live?: { checks?: boolean[]; table?: string[][]
       return [...head, ...dnaBlocks(m.type, m.saved, m.note)]
     case 'instrument':
       return [...head, { kind: 'para', text: `Instrument${m.settings ? ` · ${m.settings}` : ''}${m.note ? ` — ${m.note}` : ''}` }]
+    case 'mice':
+      return [
+        ...head,
+        {
+          kind: 'para',
+          text: [
+            `${m.mouseIds.length} ${m.mouseIds.length === 1 ? 'mouse' : 'mice'}`,
+            m.groups.length ? `${m.groups.length} group${m.groups.length === 1 ? '' : 's'}: ${m.groups.map((g) => g.name).join(', ')}` : '',
+            m.infection ? 'the day of the run is day 0' : '',
+            m.parasite ? `infected with ${m.parasite}` : '',
+            m.cellLine ? `cell line ${m.cellLine}${m.transfection ? ' (transfected)' : ''}` : '',
+            m.bleedEveryDays ? `tail bleeds every ${m.bleedEveryDays} days` : '',
+            m.note ?? '',
+          ]
+            .filter(Boolean)
+            .join(' · '),
+        },
+      ]
     case 'conditions':
       return [
         { kind: 'heading', text: m.title || 'Conditions', level: 3 },

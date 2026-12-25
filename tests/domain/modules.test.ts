@@ -25,6 +25,7 @@ describe('module set', () => {
       'digest',
       'gibson',
       'instrument',
+      'mice',
     ])
     for (const { type } of MODULE_INFO) {
       const m = newModule(type)

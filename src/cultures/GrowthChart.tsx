@@ -34,7 +34,20 @@ function useWidth<T extends HTMLElement>(fallback: number) {
   return { ref, width }
 }
 
-export function GrowthChart({ track, target, max, now = new Date() }: { track: TrackPoint[]; target?: number | null; max?: number | null; now?: Date }) {
+export function GrowthChart({
+  track,
+  target,
+  max,
+  maxLabel = 'Maximum',
+  now = new Date(),
+}: {
+  track: TrackPoint[]
+  target?: number | null
+  max?: number | null
+  /** What the top line means: a culture's maximum, a mouse's endpoint. */
+  maxLabel?: string
+  now?: Date
+}) {
   const { ref, width } = useWidth<HTMLElement>(640)
   const W = Math.max(width, 240)
   const H = W < 600 ? 240 : 220
@@ -117,7 +130,7 @@ export function GrowthChart({ track, target, max, now = new Date() }: { track: T
         <span className="growth-key estimated">Estimated</span>
         {splits.length > 0 && <span className="growth-key split">Split</span>}
         {target ? <span className="growth-key target">Target</span> : null}
-        {max ? <span className="growth-key max">Maximum</span> : null}
+        {max ? <span className="growth-key max">{maxLabel}</span> : null}
       </figcaption>
     </figure>
   )

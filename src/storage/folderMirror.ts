@@ -44,6 +44,8 @@ export const FOLDER_DIRS: Record<Kind, string> = {
   mouse_cages: 'mice/cages',
   mice: 'mice/mice',
   mouse_events: 'mice/history',
+  mouse_readings: 'mice/readings',
+  mouse_discards: 'mice/discards',
   instruments: 'instruments',
   plasmids: 'plasmids',
   primers: 'plasmids/primers',

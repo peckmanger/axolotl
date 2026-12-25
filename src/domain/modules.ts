@@ -251,6 +251,33 @@ export interface GibsonModule extends Base {
  */
 export interface DnaUsedModule extends Base { type: 'dna_used'; note?: string }
 
+/**
+ * The mice a protocol works on (V2.M2.0): the "Mice" element.
+ *
+ * It names the animals from the Mouse House, splits them into the study's
+ * groups, and says what they are given. Starting a run from a protocol that
+ * holds one links those mice to the experiment, and when `infection` is set
+ * the day of the run becomes their infection day, which is day 0 of their
+ * counts and of their tail bleeds.
+ */
+export interface MiceModule extends Base {
+  type: 'mice'
+  /** Mice from the Mouse House, by record id. */
+  mouseIds: string[]
+  /** The arms of the study. A mouse in no group is simply ungrouped. */
+  groups: { id: string; name: string; mouseIds: string[] }[]
+  /** This step is the infection: the run's day becomes each mouse's day 0. */
+  infection: boolean
+  /** What they are infected with. */
+  parasite?: string
+  /** The cell line given, and whether that line came out of a transfection. */
+  cellLine?: string
+  transfection: boolean
+  /** Tail bleeds every so many days, where this study differs from Settings. */
+  bleedEveryDays?: number
+  note?: string
+}
+
 /** A machine from the instrument list, attached to a step or standing alone (V2.20.0). */
 export interface InstrumentModule extends Base {
   type: 'instrument'
@@ -283,6 +310,7 @@ export type Module =
   | DigestModule
   | GibsonModule
   | InstrumentModule
+  | MiceModule
 
 export type ModuleType = Module['type']
 
@@ -332,6 +360,7 @@ export const MODULE_INFO: ModuleInfo[] = [
   { type: 'digest', label: 'Restriction digest', hint: 'Enzymes, cut sites, fragments and the reaction', colour: 'var(--k-digest)' },
   { type: 'gibson', label: 'Gibson assembly', hint: 'Join the fragments you kept, in picomoles', colour: 'var(--k-gibson)' },
   { type: 'instrument', label: 'Instrument', hint: 'Which machine, and what to set on it', colour: 'var(--k-instrument)' },
+  { type: 'mice', label: 'Mice', hint: 'Which mice, their groups, and what they are given', colour: 'var(--k-mice)' },
 ]
 
 /**
@@ -342,6 +371,7 @@ export const MODULE_INFO: ModuleInfo[] = [
 export const PALETTE_GROUPS: { id: string; label: string; types: ModuleType[]; folded?: boolean }[] = [
   { id: 'write', label: 'Write', types: ['text', 'checklist', 'callout', 'day', 'conditions'] },
   { id: 'bench', label: 'At the bench', types: ['timer', 'incubation', 'imaging', 'reagent', 'equipment', 'instrument'] },
+  { id: 'animals', label: 'Animals', types: ['mice'], folded: true },
   { id: 'dna', label: 'DNA', types: ['dna_used', 'sequence', 'pcr', 'digest', 'gibson'], folded: true },
   { id: 'tools', label: 'Tools', types: ['table', 'plate', 'gel'], folded: true },
 ]
@@ -404,6 +434,8 @@ export function newModule(type: ModuleType, id: string = newId()): Module {
       }
     case 'instrument':
       return { id, type }
+    case 'mice':
+      return { id, type, mouseIds: [], groups: [], infection: false, transfection: false }
   }
 }
 
@@ -554,6 +586,8 @@ export function moduleSummary(m: Module): string {
       return t || `Gibson · ${m.inserts.length + (m.vector ? 1 : 0)} pieces`
     case 'instrument':
       return t || 'Instrument'
+    case 'mice':
+      return t || `${m.mouseIds.length} ${m.mouseIds.length === 1 ? 'mouse' : 'mice'}${m.groups.length ? ` · ${m.groups.map((g) => g.name).join(', ')}` : ''}`
     case 'conditions':
       return t || `${m.set.arms.length} condition${m.set.arms.length === 1 ? '' : 's'}${m.set.replicates > 1 ? ` × ${m.set.replicates}` : ''} · ${m.set.arms.map((a) => a.name).join(', ')}`
   }

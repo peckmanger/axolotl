@@ -23,6 +23,7 @@ import { instruments, rememberInstrument, type InstrumentKind } from '../domain/
 import { SequenceEditor } from '../dna/SequenceStep'
 import { DigestEditor, GibsonEditor, PcrEditor } from '../dna/DnaSteps'
 import { InstrumentEditor } from '../instruments/InstrumentStep'
+import { MiceEditor } from '../mice/MiceStep'
 import { useInstruments } from '../instruments/InstrumentsPage'
 import { TYPES_FOR_STEP, instrumentDetail, instrumentsOfType } from '../domain/instrumentRecords'
 
@@ -371,6 +372,13 @@ function ModuleFields({ m, onChange, modules, onChangeOther, onAddModule }: { m:
         <div className="stack-s">
           {title}
           <InstrumentEditor m={m} onChange={onChange} />
+        </div>
+      )
+    case 'mice':
+      return (
+        <div className="stack-s">
+          {title}
+          <MiceEditor m={m} onChange={onChange} />
         </div>
       )
   }

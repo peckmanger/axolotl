@@ -5,7 +5,7 @@
 // edit calendar entries and write notes, and logs runs. Runs and run entries flow up from
 // the phone, and the Mac writes them into the folder.
 
-export const KINDS = ['projects', 'experiments', 'protocol_versions', 'runs', 'run_entries', 'calendar_events', 'tasks', 'notes', 'attachments', 'culture_lines', 'culture_log', 'plasmids', 'primers', 'reagents', 'reagent_lots', 'recipes', 'storage_units', 'sample_boxes', 'samples', 'sample_events', 'mouse_cages', 'mice', 'mouse_events', 'instruments', 'user_settings', 'papers', 'paper_folders', 'paper_marks', 'paper_settings'] as const
+export const KINDS = ['projects', 'experiments', 'protocol_versions', 'runs', 'run_entries', 'calendar_events', 'tasks', 'notes', 'attachments', 'culture_lines', 'culture_log', 'plasmids', 'primers', 'reagents', 'reagent_lots', 'recipes', 'storage_units', 'sample_boxes', 'samples', 'sample_events', 'mouse_cages', 'mice', 'mouse_events', 'mouse_readings', 'mouse_discards', 'instruments', 'user_settings', 'papers', 'paper_folders', 'paper_marks', 'paper_settings'] as const
 export type Kind = (typeof KINDS)[number]
 
 export interface KindRule {
@@ -64,6 +64,11 @@ export const RULES: Record<Kind, KindRule> = {
   mouse_cages: { write: 'upsert', phoneWritable: true, folderAuthored: true },
   mice: { write: 'upsert', phoneWritable: true, folderAuthored: true },
   mouse_events: { write: 'insert', phoneWritable: true, folderAuthored: true },
+  // What was measured and what became of a mouse (V2.M2.0). Counts and bleeds
+  // are written in the animal room, and neither list is ever rewritten: a
+  // correction to the discard log is a new line pointing at the old one.
+  mouse_readings: { write: 'insert', phoneWritable: true, folderAuthored: true },
+  mouse_discards: { write: 'insert', phoneWritable: true, folderAuthored: true },
   // The machines in the lab (V2.20.0). A machine is taken out of action at
   // the bench, so the phone may write them too.
   instruments: { write: 'upsert', phoneWritable: true, folderAuthored: true },
