@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { findIn, pageWords, type FindHit, type PageWords } from '../domain/paperFind'
 import { around, isEmptyMark, MARK_TYPES, newMark, readingOrder, type PaperMark, type PaperMarkType } from '../domain/paperMarks'
 import { paperPath, shortName, type Paper, type PaperLabel } from '../domain/papers'
@@ -12,7 +12,7 @@ import { MarksPanel } from './MarksPanel'
 import { PageView } from './PageView'
 import { PaperDetails, PaperNotes } from './PaperDetails'
 import { PaperEditor } from './PaperEditor'
-import { closePdf, openPdf, type PDFDocumentProxy } from './pdf'
+import { closePdf, linkPlace, openPdf, type PDFDocumentProxy, type PdfLink, type PdfPlace } from './pdf'
 import { ReaderIcon } from './ReaderIcon'
 import { readSelection, steadySelection, type PageSelection } from './selection'
 import { SendTo } from './SendTo'
@@ -33,6 +33,13 @@ const EDGE = 20
 
 export function ReaderPage() {
   const { id = '' } = useParams()
+  // A link in the PDF opens the paper again, at the place it points to.
+  const [params] = useSearchParams()
+  const target = useMemo(() => {
+    const part = (name: string) => Math.min(1, Math.max(0, Number(params.get(name)) || 0))
+    const page = Math.floor(Number(params.get('page')))
+    return page >= 1 ? { page, down: part('down'), across: params.has('across') ? part('across') : null, caption: params.has('caption') } : null
+  }, [params])
   const { storage } = useStorage()
   const papers = usePapers()
   const [looked, setLooked] = useState(false)
@@ -60,7 +67,7 @@ export function ReaderPage() {
       </>
     )
   if (!paper) return null
-  return <Reader key={paper.id} paper={paper} papers={papers} />
+  return <Reader key={`${paper.id} ${params}`} paper={paper} papers={papers} target={target} />
 }
 
 type Opened = { state: 'opening' } | { state: 'open'; doc: PDFDocumentProxy; sizes: Size[]; start: Place | null } | { state: 'none' } | { state: 'missing' } | { state: 'bad'; why: string }
@@ -118,7 +125,7 @@ function useOpened(paper: Paper): [Opened, () => void] {
   return [opened, () => setAgain((n) => n + 1)]
 }
 
-function Reader({ paper, papers }: { paper: Paper; papers: Paper[] }) {
+function Reader({ paper, papers, target }: { paper: Paper; papers: Paper[]; target: PdfPlace | null }) {
   const { storage } = useStorage()
   const { canWrite, reason } = useCanWrite('paper_marks')
   const [settings] = usePaperSettings()
@@ -128,13 +135,15 @@ function Reader({ paper, papers }: { paper: Paper; papers: Paper[] }) {
   const { busy, error, run } = useAction()
   const close = useCloseThisTab()
   const reveal = useRevealTab()
-  useTabTitle(shortName(paper))
+  useTabTitle(target ? `${shortName(paper)}, page ${target.page}` : shortName(paper))
 
   const [tab, setTab] = useState<'details' | 'annotations' | 'notes'>(paper.file ? 'annotations' : 'details')
   const [only, setOnly] = useState<string | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
   const [form, setForm] = useState(false)
+  /** A link was clicked that the PDF gives no target for. */
+  const [lost, setLost] = useState(false)
   const [sending, setSending] = useState<PaperMark | null>(null)
   const [sent, setSent] = useState<{ path: string; name: string } | null>(null)
   const [copied, setCopied] = useState<string | null>(null)
@@ -255,11 +264,17 @@ function Reader({ paper, papers }: { paper: Paper; papers: Paper[] }) {
 
   return (
     <div className="preader">
+      {lost && (
+        <p className="rlost" role="alert">
+          This link has no target in the PDF. That is how the publisher made it.
+        </p>
+      )}
       {opened.state === 'open' ? (
         <Desk
           key={paper.file!.name}
           paperId={paper.id}
           opened={opened}
+          target={target}
           marks={marks}
           canWrite={canWrite && marks.ready}
           selected={selected}
@@ -270,6 +285,21 @@ function Reader({ paper, papers }: { paper: Paper; papers: Paper[] }) {
           onLabel={relabel}
           onDelete={drop}
           onCopy={(quote) => void run(() => copyQuote(paper, quote, settings.style))}
+          onLink={(doc, l, words) => {
+            if ('url' in l.to) return void window.open(l.to.url, '_blank', 'noopener,noreferrer')
+            const { dest } = l.to
+            void run(async () => {
+              const to = await linkPlace(doc, dest, words).catch(() => null)
+              if (!to) {
+                setLost(true)
+                setTimeout(() => setLost(false), 5000)
+                return
+              }
+              // What you just marked is on the page in the new tab as well.
+              await marks.flush()
+              reveal(`/papers/${paper.id}?page=${to.page}&down=${to.down.toFixed(3)}${to.across === null ? '' : `&across=${to.across.toFixed(3)}`}${to.caption ? '&caption=1' : ''}`, `${shortName(paper)}, page ${to.page}`)
+            })
+          }}
           go={go}
         />
       ) : (
@@ -363,7 +393,8 @@ async function readWords(doc: PDFDocumentProxy, live: () => boolean): Promise<Wo
 
 function Desk({
   paperId,
-  opened: { doc, sizes, start },
+  opened: { doc, sizes, start: left },
+  target,
   marks: { marks, change, undo, redo },
   canWrite,
   selected,
@@ -374,10 +405,13 @@ function Desk({
   onLabel,
   onDelete,
   onCopy,
+  onLink,
   go,
 }: {
   paperId: string
   opened: Extract<Opened, { state: 'open' }>
+  /** Where a link led to. This tab is for looking that up, so it does not count as the place you left off. */
+  target: PdfPlace | null
   marks: Marks
   canWrite: boolean
   selected: string | null
@@ -388,11 +422,13 @@ function Desk({
   onLabel: (id: string, l: PaperLabel) => void
   onDelete: (id: string) => void
   onCopy: (quote: PaperMark) => void
+  onLink: (doc: PDFDocumentProxy, l: PdfLink, words: string) => void
   /** Filled in here: brings a mark into view, for the list on the right. */
   go: RefObject<(m: PaperMark) => void>
 }) {
   const { storage } = useStorage()
   const [settings] = usePaperSettings()
+  const start = target ? { page: Math.min(target.page, doc.numPages), down: target.down, zoom: left?.zoom ?? null } : left
   const scroller = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
   /** null fits the page to the width of the window. */
@@ -422,7 +458,8 @@ function Desk({
   const heightOf = useCallback((n: number) => Math.round(sizes[n - 1].h * scale), [sizes, scale])
 
   /** What is where: page `page`, `down` of the way, is `y` pixels under the top of the window. */
-  const spot = useRef({ page: Math.min(start?.page ?? 1, doc.numPages), down: start?.down ?? 0, y: start ? 0 : EDGE })
+  // A caption comes under its figure, so it goes low in the window and the figure is seen.
+  const spot = useRef({ page: Math.min(start?.page ?? 1, doc.numPages), down: start?.down ?? 0, y: target?.caption ? window.innerHeight * 0.55 : target ? 70 : start ? 0 : EDGE })
   const across = useRef(0.5)
   const spotAt = useCallback(
     (y: number) => {
@@ -477,10 +514,11 @@ function Desk({
     place.current = null
   }, [storage, paperId])
   const note = useCallback(() => {
+    if (target) return
     place.current = { page: spot.current.page, down: spot.current.down, zoom }
     clearTimeout(saving.current)
     saving.current = setTimeout(remember, 600)
-  }, [remember, zoom])
+  }, [remember, zoom, target])
   useEffect(
     () => () => {
       clearTimeout(saving.current)
@@ -519,6 +557,11 @@ function Desk({
   }, [zoomTo, percent])
 
   // ---------------------------------------------------------------- marks
+
+  // One function for as long as the paper is open, so the pages are not drawn again for it.
+  const linkTo = useRef(onLink)
+  linkTo.current = onLink
+  const follow = useCallback((l: PdfLink, words: string) => linkTo.current(doc, l, words), [doc])
 
   const byPage = useMemo(() => marks.reduce((map, m) => map.set(m.page, [...(map.get(m.page) ?? []), m]), new Map<number, PaperMark[]>()), [marks])
   const add = useCallback(
@@ -811,6 +854,8 @@ function Desk({
                     canWrite={canWrite}
                     hits={hitsOn.get(n) ?? null}
                     hitNow={nowHit?.page === n ? nowHit.nth : -1}
+                    linked={settings.links}
+                    onLink={follow}
                     onSelect={onSelect}
                     onAdd={add}
                     onChange={edit}
@@ -818,6 +863,17 @@ function Desk({
                   />
                 )
               })}
+              {target && start && (
+                <span
+                  className="rarrive"
+                  aria-hidden="true"
+                  style={{
+                    top: tops[start.page - 1] + start.down * heightOf(start.page),
+                    left: `calc(50% + ${((target.across ?? 0) - 0.5) * sizes[start.page - 1].w * scale - 12}px)`,
+                    width: sizes[start.page - 1].w * scale * (target.across === null ? 1 : Math.min(0.42, 1 - target.across)),
+                  }}
+                />
+              )}
               {picked && (
                 <div className="rpop" style={{ left: picked.x, top: picked.y }} role="group" aria-label="The words you selected" onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()}>
                   {canWrite && (

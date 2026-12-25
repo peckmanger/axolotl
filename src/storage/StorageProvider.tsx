@@ -1,5 +1,5 @@
 import { COMPUTER } from '../lib/platform'
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { backupSettings } from '../lib/backupStore'
 import type { LocalRecord } from './cache'
 import type { FolderStatus } from './folder/folderStore'
@@ -99,9 +99,14 @@ export function useOptionalRecords(kind: Kind, opts: { lab?: boolean; shared?: b
   const [records, setRecords] = useState<LocalRecord[]>([])
   useEffect(() => {
     if (!storage) return
-    const load = () => void storage.cache.list(kind, { lab, shared }).then(setRecords)
+    let live = true
+    const load = () => void storage.cache.list(kind, { lab, shared }).then((all) => live && setRecords(all))
     load()
-    return storage.cache.subscribe((kinds) => kinds.has(kind) && load())
+    const stop = storage.cache.subscribe((kinds) => kinds.has(kind) && load())
+    return () => {
+      live = false
+      stop()
+    }
   }, [storage, kind, lab, shared])
   return records
 }
@@ -119,14 +124,18 @@ export function useRecords(kind: Kind, opts: { includeDeleted?: boolean; lab?: b
   const other = useOther()
   const theirs = other && !lab && followsPage(kind) ? other.owner : null
   const shared = !!opts.shared || !!theirs
-  const load = useCallback(
-    () => void storage.cache.list(kind, { includeDeleted, lab, shared }).then((all) => setRecords(theirs ? all.filter((r) => r.owner === theirs) : all)),
-    [storage, kind, includeDeleted, lab, shared, theirs],
-  )
   useEffect(() => {
+    // An answer that comes after the page closed, or asked for something else, is dropped.
+    let live = true
+    const load = () =>
+      void storage.cache.list(kind, { includeDeleted, lab, shared }).then((all) => live && setRecords(theirs ? all.filter((r) => r.owner === theirs) : all))
     load()
-    return storage.cache.subscribe((kinds) => kinds.has(kind) && load())
-  }, [storage, kind, load])
+    const stop = storage.cache.subscribe((kinds) => kinds.has(kind) && load())
+    return () => {
+      live = false
+      stop()
+    }
+  }, [storage, kind, includeDeleted, lab, shared, theirs])
   return records
 }
 

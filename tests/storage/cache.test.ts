@@ -26,6 +26,26 @@ describe('IndexedDB cache', () => {
     expect(pending[0].row.title).toBe('c')
   })
 
+  it('tells of many writes of one kind once, and of other kinds as always', async () => {
+    const cache = await open()
+    const heard: string[] = []
+    cache.subscribe((kinds) => heard.push([...kinds].join()))
+    await cache.together('tasks', async () => {
+      for (const id of ['a', 'b', 'c']) await cache.write('tasks', { id, title: id })
+      await cache.write('projects', { id: 'p', title: 'p' })
+      expect(heard).toEqual(['projects'])
+    })
+    expect(heard).toEqual(['projects', 'tasks'])
+    // Told also when the work broke off half way: some of it is saved.
+    await expect(cache.together('tasks', async () => {
+      await cache.write('tasks', { id: 'd', title: 'd' })
+      throw new Error('stopped')
+    })).rejects.toThrow('stopped')
+    expect(heard).toHaveLength(3)
+    await cache.together('tasks', async () => undefined)
+    expect(heard).toHaveLength(3)
+  })
+
   it('run entries are append-only locally too', async () => {
     const cache = await open()
     await cache.write('run_entries', { id: 'e1', run_id: 'r1', kind: 'note' })

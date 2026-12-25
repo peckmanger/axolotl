@@ -37,7 +37,7 @@ export function PaperSettings() {
                   {col.label} {col.hint && <small className="muted">{col.hint}</small>}
                 </span>
               </label>
-              <Move name={col.label} at={i} last={s.columns.length - 1} onMove={(to) => change({ columns: moveItem(s.columns, i, to) })} />
+              {c.id !== 'file' && <Move name={col.label} at={i} last={s.columns.length - 1} onMove={(to) => change({ columns: moveItem(s.columns, i, to) })} />}
             </li>
           )
         })}
@@ -105,6 +105,11 @@ export function PaperSettings() {
       <p className="hint">
         Sends the DOI, the PubMed number or the citation you pasted to Crossref and Europe PMC, and nothing else: no PDF, no name, no annotation. With this off, a paper gets only what the text or file you add says.
       </p>
+      <label className="checkline">
+        <input type="checkbox" checked={s.links} onChange={(e) => change({ links: e.target.checked })} />
+        <span>Links inside a PDF can be clicked</span>
+      </label>
+      <p className="hint">A figure or a reference opens in a new tab at its place in the paper, a web link in the browser. This works where the publisher put links in the PDF; many older ones have none.</p>
       <p className="hint">Papers, PDFs and annotations stay in the folder papers in your lab book folder. They are never sent to the cloud, and the phone does not show them.</p>
       <div className="actions">
         <button className="btn" type="button" disabled={JSON.stringify(s) === JSON.stringify(PAPER_SETTINGS_DEFAULTS)} onClick={() => confirm('Reset the columns, labels and style? Views you made are removed; papers and annotations stay.') && change(PAPER_SETTINGS_DEFAULTS)}>

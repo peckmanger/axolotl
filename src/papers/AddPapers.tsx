@@ -186,15 +186,23 @@ export function AddPapers({
       const folders = tree.some((n) => n.id === into) ? [into] : []
       const extra = parseKeywords(tags)
       let last: Paper | null = null
-      for (const { i, m } of ready) {
-        const p = newPaper({ ...m!, keywords: parseKeywords([...m!.keywords, ...extra].join(';')) }, { folders })
-        if (i.pdf) last = await attachPdf(storage, p, i.pdf)
-        else {
-          await savePaper(storage, p)
-          last = p
+      const landed = new Set<string>()
+      const all = async () => {
+        for (const { i, m } of ready) {
+          const p = newPaper({ ...m!, keywords: parseKeywords([...m!.keywords, ...extra].join(';')) }, { folders })
+          if (i.pdf) last = await attachPdf(storage, p, i.pdf)
+          else {
+            await savePaper(storage, p)
+            last = p
+          }
+          landed.add(i.id)
         }
-        // Off the list as it lands, so a failure halfway never adds one twice.
-        setItems((list) => list.filter((x) => x.id !== i.id))
+      }
+      try {
+        await storage.cache.together('papers', all)
+      } finally {
+        // What landed leaves the list, so a failure halfway never adds one twice.
+        setItems((list) => list.filter((x) => !landed.has(x.id)))
       }
       setText('')
       if (last && !checking) onOpen(last)

@@ -8,6 +8,7 @@ const PATHS = {
   comment: 'M4 5h16v11h-9l-4 4v-4H4z',
   box: 'M4.500 5.500h15v13h-15z',
   draw: 'M4 17c3-8 5-8 6-3s3 4 4-1 3-5 6-3',
+  pdf: 'M6 3h8l5 5v13H6zM14 3v5h5M9 13h7M9 17h7',
   panel: 'M4 4h16v16H4zM14 4v16',
 } as const
 export type ReaderIconName = keyof typeof PATHS

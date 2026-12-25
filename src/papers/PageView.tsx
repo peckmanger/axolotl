@@ -2,7 +2,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties,
 import type { FindHit } from '../domain/paperFind'
 import { around, calloutStart, highlightAt, moveMark, newMark, pale, strong, thin, type PaperMark, type PaperMarkType, type Point, type Rect } from '../domain/paperMarks'
 import type { PaperLabel } from '../domain/papers'
-import { pdfjs, type PDFDocumentProxy } from './pdf'
+import { pageLinks, pdfjs, type PDFDocumentProxy, type PdfLink } from './pdf'
 import { ReaderIcon } from './ReaderIcon'
 
 // One page of the PDF: its picture, the words over it so they can be
@@ -25,6 +25,9 @@ export interface PageProps {
   hits: FindHit[] | null
   /** Which of the hits on this page is the current one. */
   hitNow: number
+  /** Links in the PDF can be clicked. */
+  linked: boolean
+  onLink: (l: PdfLink, words: string) => void
   onSelect: (id: string | null, edit?: boolean) => void
   onAdd: (m: PaperMark) => void
   onChange: (m: PaperMark, quiet?: boolean) => void
@@ -34,9 +37,10 @@ export interface PageProps {
 /** The biggest picture of a page that is drawn; beyond it a deep zoom is stretched rather than run out of memory. */
 const MAX_PIXELS = 16_000_000
 const EMPTY: PaperMark[] = []
+const NO_LINKS: PdfLink[] = []
 
 export const PageView = memo(function PageView(props: PageProps) {
-  const { doc, n, width, height, scale, marks = EMPTY, tool, selected, canWrite, hits, hitNow, onSelect } = props
+  const { doc, n, width, height, scale, marks = EMPTY, tool, selected, canWrite, hits, hitNow, linked, onLink, onSelect } = props
   const page = useRef<HTMLDivElement>(null)
   const picture = useRef<HTMLCanvasElement | null>(null)
   const layer = useRef<HTMLDivElement>(null)
@@ -96,6 +100,46 @@ export const PageView = memo(function PageView(props: PageProps) {
     }
   }, [doc, n])
 
+  const [links, setLinks] = useState<PdfLink[]>([])
+  useEffect(() => {
+    let live = true
+    void pageLinks(doc, n)
+      .then((l) => live && setLinks(l))
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [doc, n])
+  // The words stay on top, so a citation can still be selected and
+  // highlighted; a plain click on it is what follows the link.
+  const active = linked && !tool ? links : NO_LINKS
+  const linkAt = (e: { clientX: number; clientY: number }) => {
+    if (!active.length) return undefined
+    const p = at(e)
+    return active.find((l) => p.x >= l.x && p.x <= l.x + l.w && p.y >= l.y && p.y <= l.y + l.h)
+  }
+  /** The words a link stands on, letter by letter: a line of the PDF is often one piece. */
+  const wordsOf = (l: PdfLink) => {
+    const box = page.current!.getBoundingClientRect()
+    const r = document.createRange()
+    let out = ''
+    for (const el of pieces.current) {
+      const e = el.getBoundingClientRect()
+      const mid = (e.top + e.height / 2 - box.top) / box.height
+      const node = el.firstChild
+      if (!node?.nodeValue || mid < l.y || mid > l.y + l.h || e.right < box.left + l.x * box.width || e.left > box.left + (l.x + l.w) * box.width) continue
+      for (let i = 0; i < node.nodeValue.length; i++) {
+        r.setStart(node, i)
+        r.setEnd(node, i + 1)
+        const c = r.getBoundingClientRect()
+        const x = (c.left + c.width / 2 - box.left) / box.width
+        if (x >= l.x && x <= l.x + l.w) out += node.nodeValue[i]
+      }
+    }
+    return out
+  }
+  const [over, setOver] = useState<PdfLink | null>(null)
+
   // What was searched for, as bars over the words.
   const [found, setFound] = useState<{ rects: Rect[]; hit: number }[]>([])
   useLayoutEffect(() => {
@@ -125,13 +169,18 @@ export const PageView = memo(function PageView(props: PageProps) {
   return (
     <div
       ref={page}
-      className="rpage"
+      className={`rpage${over && active.includes(over) ? ' onlink' : ''}`}
+      title={over && active.includes(over) ? ('url' in over.to ? over.to.url : 'Opens at its place, in a new tab') : undefined}
+      onPointerMove={(e) => setOver((e.target as Element).closest('.rmark, .grab') ? null : (linkAt(e) ?? null))}
+      onPointerLeave={() => setOver(null)}
       data-page={n}
       style={{ width, height, '--total-scale-factor': scale } as CSSProperties}
       aria-label={`Page ${n}`}
       role="group"
       onClick={(e) => {
         if (window.getSelection()?.isCollapsed === false || (e.target as Element).closest('.rmarks')) return
+        const link = linkAt(e)
+        if (link) return onLink(link, wordsOf(link))
         onSelect(highlightAt(marks, n, at(e))?.id ?? null)
       }}
     >
@@ -141,6 +190,19 @@ export const PageView = memo(function PageView(props: PageProps) {
           .flatMap((m) => m.rects?.map((r, i) => <rect key={`${m.id}${i}`} className={m.id === selected ? 'on' : undefined} x={r.x} y={r.y} width={r.w} height={r.h} fill={m.colour} />))}
       </svg>
       <div className="textLayer" ref={layer} />
+      {active.map((l, i) => (
+        // For the eye and the keyboard; the mouse goes through it to the words.
+        <button
+          key={i}
+          className="rlink"
+          style={{ left: `${l.x * 100}%`, top: `${l.y * 100}%`, width: `${l.w * 100}%`, height: `${l.h * 100}%` }}
+          aria-label={'url' in l.to ? `Web link: ${l.to.url}` : 'Link to a place in this paper'}
+          onClick={(e) => {
+            e.stopPropagation()
+            onLink(l, wordsOf(l))
+          }}
+        />
+      ))}
       {found.length > 0 && (
         <svg className="hits" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true" style={{ zIndex: 2 }}>
           {found.flatMap((f) => f.rects.map((r, i) => <rect key={`${f.hit}-${i}`} className={f.hit === hitNow ? 'now' : undefined} x={r.x} y={r.y} width={r.w} height={r.h} />))}

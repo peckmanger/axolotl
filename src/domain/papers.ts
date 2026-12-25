@@ -110,7 +110,7 @@ export function toPaper(d: Record<string, unknown>): Paper {
   return {
     id: str(d.id),
     form: oneOf(PAPER_FORMS, d.form, 'article'),
-    title: str(d.title),
+    title: cleanTitle(str(d.title)),
     authors: Array.isArray(d.authors) ? (d.authors as Partial<Author>[]).map((a) => ({ family: str(a?.family), given: str(a?.given) })).filter((a) => a.family || a.given) : [],
     year: opt(d.year),
     journal: opt(d.journal),
@@ -258,6 +258,9 @@ export const webUrl = (raw: string | null | undefined): string | null => {
   const url = (raw ?? '').trim()
   return /^https?:\/\//i.test(url) ? url : null
 }
+
+/** Catalogues sometimes hand out a title with its tags spelled out, as "CD4<sup>+</sup>". */
+export const cleanTitle = (t: string) => t.replace(/<\/?(sup|sub|i|b|em|strong|scp|sc|u|span|italic|bold)\b[^<>]*>/gi, '').replace(/\s+/g, ' ')
 
 export const titleKey = (t: string) =>
   stripTags(t)
@@ -432,6 +435,7 @@ export function joinFilters(a: PaperFilter, b: PaperFilter): PaperFilter {
 export const isFiltering = (f: PaperFilter) => !!((f.folder && f.folder !== ALL_PAPERS) || f.keywords?.length || f.q?.trim())
 
 export const PAPER_COLUMNS = [
+  { id: 'file', label: 'PDF', hint: 'An icon in front, for papers that have one', width: 34 },
   { id: 'status', label: 'Status', hint: 'To read, reading, done', width: 100 },
   { id: 'author', label: 'Author, year', hint: '', width: 116 },
   { id: 'title', label: 'Title', hint: 'Always shown', width: 0 },
@@ -439,7 +443,6 @@ export const PAPER_COLUMNS = [
   { id: 'type', label: 'Type', hint: 'Paper, review, methods', width: 78 },
   { id: 'relevance', label: 'Relevance', hint: 'High, medium, low', width: 92 },
   { id: 'comments', label: 'Comments', hint: '', width: 142 },
-  { id: 'file', label: 'File', hint: '', width: 48 },
   { id: 'journal', label: 'Journal', hint: '', width: 140 },
   { id: 'added', label: 'Date added', hint: '', width: 104 },
 ] as const
@@ -494,6 +497,8 @@ export interface PaperSettings {
   style: CitationStyle
   /** Ask Crossref and Europe PMC for the details of what you add. */
   lookup: boolean
+  /** Links inside a PDF, to a figure, a reference or a web page, can be clicked. */
+  links: boolean
   sort: PaperSort
 }
 
@@ -515,6 +520,7 @@ export const PAPER_SETTINGS_DEFAULTS: PaperSettings = {
   ],
   style: 'apa',
   lookup: true,
+  links: true,
   sort: { column: 'added', down: true },
 }
 
@@ -526,6 +532,8 @@ export function toPaperSettings(d: Record<string, unknown> | null | undefined): 
     .filter((c) => PAPER_COLUMNS.some((x) => x.id === c?.id))
     .map((c) => ({ id: c.id as PaperColumn, shown: c.id === 'title' || c.shown === true }))
   for (const c of base.columns) if (!columns.some((x) => x.id === c.id)) columns.push(c)
+  // The PDF's icon stands in front of the row, whatever the order (V2.36.0).
+  columns.sort((a, b) => Number(b.id === 'file') - Number(a.id === 'file'))
   const views = (Array.isArray(d.views) ? (d.views as Partial<PaperView>[]) : [])
     .filter((v) => v && typeof v.id === 'string')
     .map((v) => {
@@ -543,6 +551,7 @@ export function toPaperSettings(d: Record<string, unknown> | null | undefined): 
     labels: labels.length ? labels : base.labels,
     style: oneOf(CITATION_STYLES, d.style, base.style),
     lookup: d.lookup !== false,
+    links: d.links !== false,
     sort: sort && PAPER_COLUMNS.some((c) => c.id === sort.column) ? { column: sort.column!, down: sort.down === true } : base.sort,
   }
 }
