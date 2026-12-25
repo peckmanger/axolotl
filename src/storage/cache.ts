@@ -218,8 +218,31 @@ export class LocalCache {
     }
   }
 
+  private held = new Map<Kind, { depth: number; changed: boolean }>()
+
+  /**
+   * Many writes of one kind, told as one (V2.36.0). Every list on the page is
+   * read again after each change it hears of, so three hundred changes to a
+   * library of three hundred were ninety thousand records read. Other kinds
+   * are told as always.
+   */
+  async together<T>(kind: Kind, work: () => Promise<T>): Promise<T> {
+    const hold = this.held.get(kind) ?? { depth: 0, changed: false }
+    this.held.set(kind, hold)
+    hold.depth++
+    try {
+      return await work()
+    } finally {
+      if (--hold.depth === 0) {
+        this.held.delete(kind)
+        if (hold.changed) this.emit([kind])
+      }
+    }
+  }
+
   private emit(kinds: Iterable<Kind>) {
     const set = new Set(kinds)
+    for (const [kind, hold] of this.held) if (set.delete(kind)) hold.changed = true
     if (!set.size) return
     this.listeners.forEach((l) => l(set))
     try {

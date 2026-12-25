@@ -116,6 +116,27 @@ export function PaperSettingsSync() {
 
 export const savePaper = (storage: Storage, p: Paper) => storage.save('papers', paperRow(p) as Row)
 
+/**
+ * The same change to several papers, one after the other. Each is read again
+ * first, so an edit made meanwhile is kept. `back` collects what the changed
+ * fields held before, for undoing it.
+ */
+export async function changePapers(storage: Storage, ids: string[], change: (p: Paper) => Partial<Paper> | null, back: Map<string, Partial<Paper>>, onProgress: (done: number, of: number) => void = () => undefined): Promise<void> {
+  let n = 0
+  await storage.cache.together('papers', async () => {
+    for (const id of ids) {
+      const row = await storage.cache.get('papers', id)
+      const p = row && toPaper(row.data)
+      const patch = p && change(p)
+      if (p && patch) {
+        await savePaper(storage, { ...p, ...patch })
+        back.set(id, Object.fromEntries((Object.keys(patch) as (keyof Paper)[]).map((k) => [k, p[k]])))
+      }
+      onProgress(++n, ids.length)
+    }
+  })
+}
+
 export const isPdf = (f: { name: string; type?: string }) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf'
 
 /** Reads the first bytes, because a login page saved as "paper.pdf" is a common way to lose one. */

@@ -6,7 +6,7 @@ import { newPaper, paperRow, type Paper } from '../../src/domain/papers'
 import { newProtocol, toVersion, versionRow } from '../../src/domain/protocols'
 import { newModule } from '../../src/domain/modules'
 import { projectRow } from '../../src/domain/projects'
-import { PapersPage } from '../../src/papers/PapersPage'
+import { forgetLibraryPlaceForTests, PapersPage } from '../../src/papers/PapersPage'
 import { SendTo } from '../../src/papers/SendTo'
 import { attachPdf, clearPaperSettingsForTests, PaperSettingsSync } from '../../src/papers/usePapers'
 import { ArchiveScreen } from '../../src/settings/ArchiveScreen'
@@ -65,6 +65,7 @@ const pdfs = (disk: FakeDisk) => {
 beforeEach(() => {
   localStorage.clear()
   clearPaperSettingsForTests()
+  forgetLibraryPlaceForTests()
   vi.spyOn(window, 'confirm').mockReturnValue(true)
 })
 afterEach(() => vi.restoreAllMocks())
@@ -138,6 +139,84 @@ describe('the library', () => {
     const { storage, disk } = await mac()
     await expect(attachPdf(storage, ariey(), new File(['<html>'], 'a.pdf'))).rejects.toThrow('is not a PDF')
     expect(pdfs(disk)).toEqual([])
+  })
+})
+
+describe('several papers at once (V2.36.0)', () => {
+  const many = async () => {
+    const m = await mac()
+    await m.storage.save('paper_folders', { id: 'read', name: 'Reading', parent_id: null, deleted_at: null })
+    await m.storage.save('paper_folders', { id: 'old', name: 'Old', parent_id: null, deleted_at: null })
+    for (const [i, title] of ['Alpha', 'Beta', 'Gamma', 'Delta'].entries()) await m.storage.save('papers', paperRow(newPaper({ title, year: '2020', keywords: ['malaria'] }, { id: title, folders: ['old'], added_at: `2026-01-0${9 - i}` })))
+    return m
+  }
+  const box = (title: string) => screen.getByRole('checkbox', { name: `Select ${title}` })
+  const paper = async (storage: Storage, id: string) => (await storage.cache.get('papers', id))!.data
+
+  it('ticks a range, moves it to a folder, and undoes that', async () => {
+    const { storage } = await many()
+    const user = userEvent.setup()
+    app(storage)
+    await screen.findByRole('row', { name: /Alpha/ })
+    await user.click(box('Alpha'))
+    await user.keyboard('{Shift>}')
+    await user.click(box('Gamma'))
+    await user.keyboard('{/Shift}')
+    const bar = screen.getByRole('group', { name: 'Ticked papers' })
+    expect(within(bar).getByText('3 papers selected')).toBeInTheDocument()
+    expect(screen.queryByRole('complementary', { name: 'Paper details' })).toBeNull()
+    await user.click(within(bar).getByRole('button', { name: 'Folder' }))
+    await user.selectOptions(within(bar).getByLabelText('Folder for the ticked papers'), 'read')
+    await user.click(within(bar).getByRole('button', { name: 'Move' }))
+    expect(await screen.findByText(/3 papers moved to Reading/)).toBeInTheDocument()
+    expect((await paper(storage, 'Beta')).folders).toEqual(['read'])
+    expect((await paper(storage, 'Delta')).folders).toEqual(['old'])
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    await waitFor(async () => expect((await paper(storage, 'Beta')).folders).toEqual(['old']))
+  })
+
+  it('deletes everything the table shows, and nothing a filter hides', async () => {
+    const { storage } = await many()
+    const user = userEvent.setup()
+    app(storage)
+    await screen.findByRole('row', { name: /Alpha/ })
+    await user.click(screen.getByRole('checkbox', { name: 'Select all 4 papers shown' }))
+    // Narrowing the table afterwards narrows what is ticked.
+    await user.type(screen.getByLabelText('Search papers'), 'a')
+    await user.clear(screen.getByLabelText('Search papers'))
+    await user.type(screen.getByLabelText('Search papers'), 'Beta')
+    expect(await screen.findByText('1 paper selected')).toBeInTheDocument()
+    await user.clear(screen.getByLabelText('Search papers'))
+    await user.click(box('Delta'))
+    await user.click(within(screen.getByRole('group', { name: 'Ticked papers' })).getByRole('button', { name: 'Delete' }))
+    expect(window.confirm).toHaveBeenLastCalledWith(expect.stringContaining('Delete 3 papers?'))
+    await waitFor(async () => expect((await storage.cache.list('papers')).map((r) => r.id)).toEqual(['Delta']))
+    await user.click(await screen.findByRole('button', { name: 'Undo' }))
+    await waitFor(async () => expect(await storage.cache.list('papers')).toHaveLength(4))
+  })
+
+  it('adds a tag to all and takes one away', async () => {
+    const { storage } = await many()
+    const user = userEvent.setup()
+    app(storage)
+    await screen.findByRole('row', { name: /Alpha/ })
+    await user.click(box('Alpha'))
+    await user.click(screen.getByRole('button', { name: 'Select all 4' }))
+    await user.click(screen.getByRole('button', { name: 'Tags' }))
+    await user.type(screen.getByLabelText('Tag for the ticked papers'), 'thesis{Enter}')
+    await waitFor(async () => expect((await saved(storage)).every((p) => (p.keywords as string[]).includes('thesis'))).toBe(true))
+    await user.click(screen.getByRole('button', { name: 'Remove malaria from the ticked papers' }))
+    await waitFor(async () => expect((await saved(storage)).map((p) => p.keywords)).toEqual(Array(4).fill(['thesis'])))
+  })
+
+  it('shows an icon for the papers that have a PDF', async () => {
+    const { storage } = await many()
+    await attachPdf(storage, ariey(), new File([PDF], 'a.pdf'))
+    const user = userEvent.setup()
+    app(storage)
+    await user.click(await screen.findByRole('button', { name: 'Open the PDF of A molecular marker' }))
+    expect(await screen.findByText('elsewhere')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Open the PDF of Alpha/ })).toBeNull()
   })
 })
 

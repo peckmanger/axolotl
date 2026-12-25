@@ -149,7 +149,7 @@ export function ImportLibrary({ papers, onClose }: { papers: Paper[]; onClose: (
       if (!lib || !plan) return
       setProgress([0, plan.fresh.length + plan.known.length])
       try {
-        setDone(await runImport(storage, lib.library, plan, (n, of) => setProgress([n, of])))
+        setDone(await storage.cache.together('papers', () => runImport(storage, lib.library, plan, (n, of) => setProgress([n, of]))))
       } finally {
         setProgress(null)
       }

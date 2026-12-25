@@ -1520,3 +1520,23 @@ Run `supabase/migrations/20261224090000_together.sql` in the SQL editor
 * A project that was moved out of the cloud after two months is only in the
   leaver's folder too. The page says so; let them back in and press **Bring back
   to phone** first.
+
+## Part 32 · Papers: several at once, and links in PDFs (V2.36.0)
+
+Nothing to set up, and no SQL.
+
+* **Several papers at once.** Tick the boxes in front of the papers, or the one
+  in the header for all that the table shows. Shift-click takes a range,
+  Cmd-click adds one. A bar then offers folder, tags, relevance, status, type,
+  export and delete. **Undo** appears after each change, and deleted papers stay
+  in Settings → **Archived and deleted**.
+* **Columns that stay.** Folders and tags on the left, the table, and the details
+  on the right each scroll by themselves.
+* **The PDF icon** in front of a paper means that it has a PDF. Click it to open it.
+* **Links in a PDF.** Click a citation or a figure's name and it opens in a new
+  tab at that place. A web link opens in the browser. Switch it off in Settings →
+  **Papers**.
+* Axolotl uses the links the publisher put into the file. A PDF without them, such
+  as a scan and some journals' files, has nothing to click. Where a link is there
+  but its target is missing, Axolotl looks for the caption or the numbered
+  reference in the text, and says so if it finds none.

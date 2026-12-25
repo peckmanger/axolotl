@@ -1,7 +1,7 @@
 import { cite, inText, spansHtml, spansText } from '../../src/domain/citationStyles'
 import { fromLatex, guessFromText, plainText, readCitations, splitReferences, toBibtex, toRis } from '../../src/domain/citations'
 import { fileFinder, NotALibraryError, readLibrary } from '../../src/domain/libraryImport'
-import { asQuote, findIn, pageWords } from '../../src/domain/paperFind'
+import { asQuote, citedAnywhere, citedLine, findIn, pageWords } from '../../src/domain/paperFind'
 import { around, calloutStart, highlightAt, isEmptyMark, marksRow, mergeLines, moveMark, newMark, strong, thin, toMarks } from '../../src/domain/paperMarks'
 import {
   ALL_PAPERS,
@@ -156,11 +156,17 @@ describe('the library', () => {
     expect(parseKeywords('a; b, A\nc')).toEqual(['a', 'b', 'c'])
   })
 
+  it('shows a title without the tags a catalogue spelled out', () => {
+    expect(toPaper({ ...paperRow(a), title: 'A CD4<sup>+\n</sup> response, n < 5 and p > 1' }).title).toBe('A CD4+ response, n < 5 and p > 1')
+    expect(toPaper({ ...paperRow(a), title: 'A <su<sub>p>B</su</sub>p>' }).title).toBe('A B')
+  })
+
   it('makes saved settings whole again', () => {
     expect(toPaperSettings(null)).toBe(PAPER_SETTINGS_DEFAULTS)
     const s = toPaperSettings({ columns: [{ id: 'title', shown: false }, { id: 'gone', shown: true }], labels: [{ id: 'x', name: 'X', colour: 'red' }], lookup: false, style: 'nope' })
     expect(s.columns).toHaveLength(PAPER_SETTINGS_DEFAULTS.columns.length)
-    expect(s.columns[0]).toEqual({ id: 'title', shown: true })
+    // The PDF's icon always stands in front; the rest keep the order they were given.
+    expect(s.columns.slice(0, 2)).toEqual([{ id: 'file', shown: true }, { id: 'title', shown: true }])
     expect(s.labels).toEqual(PAPER_SETTINGS_DEFAULTS.labels)
     expect([s.lookup, s.style]).toEqual([false, 'apa'])
   })
@@ -209,6 +215,29 @@ describe('finding words in a PDF', () => {
   })
   it('quotes a selection as one would write it', () => {
     expect(asQuote('a precise synchro-\nnization of\ncultures')).toBe('a precise synchronization of cultures')
+  })
+})
+
+describe('where a link in a PDF leads (V2.36.0)', () => {
+  const at = (str: string, y: number, x = 0.1) => ({ str, x, y })
+  const list = [at('3. Lengeler C.', 0.3), at('4. ', 0.42), at('14. Moon RW', 0.5), at('Fry AE, Griffiths A', 0.62), at('Fryer B', 0.6), at('4 parasites', 0.41)]
+
+  it('finds the reference a number or a name means, near where the publisher aimed', () => {
+    expect(citedLine('4', list, 0.25)?.y).toBe(0.42)
+    expect(citedLine('[14–17]', list, 0.5)?.str).toBe('14. Moon RW')
+    expect(citedLine('Fry et al., 2008', list, 0.61)?.str).toBe('Fry AE, Griffiths A')
+    // Too far off to be what was meant, or a figure, which is aimed at from above.
+    expect(citedLine('4', list, 0.9)).toBeNull()
+    expect(citedLine('Fig. 4', list, 0.42)).toBeNull()
+    expect(citedLine('', list, 0.42)).toBeNull()
+  })
+
+  it('looks for the target itself when the PDF has none', () => {
+    const pages = [[at('as shown (', 0.1), at('Fig. 1A', 0.1, 0.5), at('Fig. 1A and B). Mice', 0.15), at('Fig. 1 shows', 0.2)], [at('FIG 12 Growth', 0.2), at('FIG 1 Survival', 0.7), at('4. First, wash', 0.8)], list]
+    expect(citedAnywhere('Fig. 1A', pages)).toMatchObject({ page: 2, caption: true, line: { y: 0.7 } })
+    expect(citedAnywhere('4', pages)).toMatchObject({ page: 3, caption: false })
+    expect(citedAnywhere('Fig. 9', pages)).toBeNull()
+    expect(citedAnywhere('see below', pages)).toBeNull()
   })
 })
 

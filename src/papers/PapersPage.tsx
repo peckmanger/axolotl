@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { cite, spansHtml, spansText, styleLabel } from '../domain/citationStyles'
 import { toBibtex, toRis } from '../domain/citations'
@@ -31,44 +31,33 @@ import { useRevealTab } from '../shell/tabs'
 import type { Row } from '../storage/kinds'
 import { useCanWrite, useStorage } from '../storage/StorageProvider'
 import { AddPapers } from './AddPapers'
+import { BulkBar, type PaperChange } from './BulkBar'
 import { Dialog } from './Dialog'
+import { Drop } from './Drop'
 import { niceDay } from './format'
 import { ImportLibrary } from './ImportLibrary'
 import { PaperDetails } from './PaperDetails'
 import { PaperEditor } from './PaperEditor'
+import { ReaderIcon } from './ReaderIcon'
 import { copyRich, download } from './share'
-import { attachPdf, indexText, isPdf, removeFolder, savePaper, useFolderTree, usePaperFolders, usePapers, usePaperSettings } from './usePapers'
+import { attachPdf, changePapers, indexText, isPdf, removeFolder, savePaper, useFolderTree, usePaperFolders, usePapers, usePaperSettings } from './usePapers'
 
 // The paper library (V2.31.0): folders and tags on the left, the table in the
-// middle, the paper you clicked on the right. Double-click opens its PDF in a
-// tab of its own.
+// middle, the paper you clicked on the right, each with its own scrolling
+// (V2.36.0). Double-click opens the PDF in a tab of its own; ticking papers
+// brings up what can be done to several at once.
 
 const DRAG = 'application/x-axolotl-paper'
 const label = <T extends string>(options: readonly { id: T; label: string }[], v: T | null) => options.find((o) => o.id === v)?.label ?? ''
 
-/** A small panel under a button, closed by a click anywhere else or Escape. */
-function Drop({ name, children, className = 'btn sm' }: { name: string; children: (close: () => void) => ReactNode; className?: string }) {
-  const [open, setOpen] = useState(false)
-  const box = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const out = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false)
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
-    window.addEventListener('pointerdown', out)
-    window.addEventListener('keydown', esc)
-    return () => {
-      window.removeEventListener('pointerdown', out)
-      window.removeEventListener('keydown', esc)
-    }
-  }, [open])
-  return (
-    <div className="pdrop" ref={box}>
-      <button className={className} aria-expanded={open} onClick={() => setOpen(!open)}>
-        {name}
-      </button>
-      {open && <div className="pdrop-panel">{children(() => setOpen(false))}</div>}
-    </div>
-  )
+/**
+ * Where you were in the library. Only the open tab is on the page, so without
+ * this a long list would start at the top again after every paper you read.
+ */
+const FRESH = { folder: ALL_PAPERS as string, keywords: [] as string[], viewId: 'all', q: '', top: 0 }
+let was = FRESH
+export const forgetLibraryPlaceForTests = () => {
+  was = FRESH
 }
 
 export function PapersPage() {
@@ -96,18 +85,26 @@ function Library() {
   const reveal = useRevealTab()
   const [params, setParams] = useSearchParams()
 
-  const [folder, setFolder] = useState(ALL_PAPERS)
-  const [keywords, setKeywords] = useState<string[]>([])
-  const [viewId, setViewId] = useState('all')
-  const [q, setQ] = useState('')
+  const [folder, setFolder] = useState(was.folder)
+  const [keywords, setKeywords] = useState<string[]>(was.keywords)
+  const [viewId, setViewId] = useState(was.viewId)
+  const [q, setQ] = useState(was.q)
   const [picked, setPicked] = useState<string | null>(() => params.get('paper'))
   const [adding, setAdding] = useState<File[] | null>(null)
   const [importing, setImporting] = useState(false)
   const [editing, setEditing] = useState<{ paper: Paper; isNew: boolean } | null>(null)
   const [naming, setNaming] = useState<{ folder: PaperFolder; isNew: boolean } | null>(null)
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
+  const [progress, setProgress] = useState<[number, number] | null>(null)
+  const [done, setDone] = useState<{ text: string; back: Map<string, Partial<Paper>> } | null>(null)
   const [overRow, setOverRow] = useState<string | null>(null)
   const [overFolder, setOverFolder] = useState<string | null>(null)
   const [overPage, setOverPage] = useState(false)
+
+  const list = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    was = { ...was, folder, keywords, viewId, q }
+  }, [folder, keywords, viewId, q])
 
   // A paper found through Search arrives as ?paper=…
   const asked = params.get('paper')
@@ -157,8 +154,14 @@ function Library() {
 
   const shown = useMemo(() => sortPapers(filterPapers(papers, [view.filter, filter], tree, pdfText), settings.sort), [papers, view, filter, tree, pdfText, settings.sort])
   const paper = papers.find((p) => p.id === picked) ?? null
-  const columns = settings.columns.filter((c) => c.shown).map((c) => PAPER_COLUMNS.find((x) => x.id === c.id)!)
+  // Only what you can see counts as ticked: a filter must not leave papers
+  // behind it that Delete would take along.
+  const chosen = useMemo(() => shown.filter((p) => ticked.has(p.id)), [shown, ticked])
+  // The PDF's icon has its own place in front, so it is never scrolled out of sight.
+  const pdfIcon = settings.columns.some((c) => c.id === 'file' && c.shown)
+  const columns = settings.columns.filter((c) => c.shown && c.id !== 'file').map((c) => PAPER_COLUMNS.find((x) => x.id === c.id)!)
   const tags = useMemo(() => allKeywords(papers.filter((p) => inFolder(p, folder, tree))), [papers, folder, tree])
+  const everyTag = useMemo(() => allKeywords(papers), [papers])
   const [allTags, setAllTags] = useState(false)
   const tagList = allTags ? tags : tags.slice(0, 24)
 
@@ -172,6 +175,61 @@ function Library() {
       setPicked(null)
     })
   }
+  // ---------------------------------------------------------------- several at once
+
+  const lastTick = useRef<string | null>(null)
+  /** Ticks a paper, or with Shift everything from the last one to here. */
+  const tick = (id: string, range: boolean) => {
+    const next = new Set(ticked)
+    const [a, b] = [shown.findIndex((p) => p.id === lastTick.current), shown.findIndex((p) => p.id === id)]
+    if (range && a >= 0) for (const p of shown.slice(Math.min(a, b), Math.max(a, b) + 1)) next.add(p.id)
+    else if (!next.delete(id)) next.add(id)
+    lastTick.current = id
+    setTicked(next)
+  }
+  const tickAll = () => setTicked(new Set(chosen.length === shown.length ? [] : shown.map((p) => p.id)))
+  // The whole table is drawn again for each number, so not for every paper.
+  const told = useRef(0)
+  const tell = (n: number, of: number) => {
+    if (Date.now() - told.current < 300) return
+    told.current = Date.now()
+    setProgress([n, of])
+  }
+  const changeAll = (list: Paper[], text: string, what: PaperChange, after?: () => void) => {
+    setDone(null)
+    void run(async () => {
+      const back = new Map<string, Partial<Paper>>()
+      try {
+        await changePapers(storage, list.map((p) => p.id), what, back, tell)
+        after?.()
+      } finally {
+        setProgress(null)
+        // Also when it stopped half way: what was done can still be undone.
+        if (back.size) setDone({ text, back })
+      }
+    })
+  }
+  const removeAll = () => {
+    if (chosen.length === 1) return remove(chosen[0])
+    if (!confirm(`Delete ${chosen.length} papers? They go to Settings → Archive with their PDFs and annotations, where you can put them back or delete them for good.`)) return
+    const now = new Date().toISOString()
+    changeAll(
+      chosen,
+      `${chosen.length} papers deleted`,
+      () => ({ deleted_at: now }),
+      () => {
+        setTicked(new Set())
+        if (chosen.some((p) => p.id === picked)) setPicked(null)
+      },
+    )
+  }
+  const putBack = () => {
+    if (!done) return
+    const { back } = done
+    setDone(null)
+    void run(() => changePapers(storage, [...back.keys()], (p) => back.get(p.id) ?? null, new Map(), tell)).finally(() => setProgress(null))
+  }
+
   const saveEdit = (p: Paper) => {
     const twin = findDuplicate(p, papers.filter((x) => x.id !== p.id))
     if (twin && editing?.isNew && !confirm(`“${twin.title}” is already in the library. Add this one as well?`)) return
@@ -196,10 +254,16 @@ function Library() {
   }
   const dropOnFolder = (e: DragEvent, id: string) => {
     setOverFolder(null)
-    const p = papers.find((x) => x.id === e.dataTransfer.getData(DRAG))
-    if (!p) return
+    const ids = e.dataTransfer.getData(DRAG).split(' ')
+    const moved = papers.filter((p) => ids.includes(p.id))
+    if (!moved.length) return
     e.preventDefault()
-    if (id === UNFILED ? p.folders.length : !p.folders.includes(id)) void run(() => savePaper(storage, { ...p, folders: id === UNFILED ? [] : [...p.folders, id] }))
+    const some = moved.length === 1 ? '1 paper' : `${moved.length} papers`
+    changeAll(
+      moved,
+      id === UNFILED ? `${some} taken out of all folders` : `${some} added to ${tree.find((n) => n.id === id)?.name ?? 'the folder'}`,
+      (p) => (id === UNFILED ? (p.folders.length ? { folders: [] } : null) : p.folders.includes(id) ? null : { folders: [...p.folders, id] }),
+    )
   }
   const hasFiles = (e: DragEvent) => e.dataTransfer.types.includes('Files')
 
@@ -217,8 +281,8 @@ function Library() {
   }
 
   const today = new Date().toISOString().slice(0, 10)
-  const references = () => {
-    const list = shown.slice().sort((a, b) => shortName(a).localeCompare(shortName(b))).map((p) => cite(p, settings.style))
+  const references = (papers: Paper[]) => {
+    const list = papers.slice().sort((a, b) => shortName(a).localeCompare(shortName(b))).map((p) => cite(p, settings.style))
     return { html: list.map((s) => `<p>${spansHtml(s)}</p>`).join(''), text: `${list.map(spansText).join('\n\n')}\n` }
   }
 
@@ -247,13 +311,44 @@ function Library() {
         return p.relevance === 'high' ? <strong>High</strong> : label(RELEVANCES, p.relevance)
       case 'comments':
         return <span className="soft">{p.comments}</span>
-      case 'file':
-        return p.file ? <strong>PDF</strong> : ''
+      case 'file': // the icon in front of the row
+        return null
       case 'journal':
         return p.journal_abbrev ?? p.journal
       case 'added':
         return <span className="num">{niceDay(p.added_at)}</span>
     }
+  }
+
+  const exportMenu = (list: Paper[], what: string) => (
+    <Drop name="Export">
+      {(close) => (
+        <>
+          <div className="plabel">{list.length === 1 ? `The paper ${what}` : `The ${list.length} papers ${what}`}</div>
+          <button className="linkbtn" onClick={() => (download(`papers-${today}.bib`, toBibtex(list)), close())}>
+            BibTeX file
+          </button>
+          <button className="linkbtn" onClick={() => (download(`papers-${today}.ris`, toRis(list)), close())}>
+            RIS file, for EndNote or Zotero
+          </button>
+          <button
+            className="linkbtn"
+            onClick={() => {
+              const r = references(list)
+              void run(() => copyRich(r.html, r.text)).then(close)
+            }}
+          >
+            Copy as a reference list ({styleLabel(settings.style)})
+          </button>
+        </>
+      )}
+    </Drop>
+  )
+  const clickRow = (e: MouseEvent, p: Paper) => {
+    if (e.shiftKey || e.metaKey || e.ctrlKey) {
+      window.getSelection()?.removeAllRanges() // Shift also selects the words in between
+      tick(p.id, e.shiftKey)
+    } else setPicked(p.id)
   }
 
   const folderItem = (id: string, name: string, depth: number, colour?: string, own?: PaperFolder) => (
@@ -358,69 +453,80 @@ function Library() {
             </p>
           )}
           {!canWrite && <p className="hint">{reason}</p>}
-          <div className="pbar">
-            <div className="pviews" role="group" aria-label="Views">
-              {views.map((v) => (
-                <button key={v.id} className={view.id === v.id ? 'on' : ''} aria-pressed={view.id === v.id} onClick={() => setViewId(v.id)}>
-                  {v.name}
-                </button>
-              ))}
-            </div>
-            <div className="actions tight">
-              {isFiltering(filter) && (
-                <>
-                  <button className="linkbtn" onClick={() => (setFolder(ALL_PAPERS), setKeywords([]), setQ(''))}>
-                    Clear filter
+          {chosen.length > 0 ? (
+            <BulkBar
+              papers={chosen}
+              shown={shown.length}
+              known={everyTag}
+              tree={tree}
+              folder={tree.find((n) => n.id === folder) ?? null}
+              canWrite={canWrite}
+              busy={busy}
+              exports={exportMenu(chosen, 'selected')}
+              onAll={() => setTicked(new Set(shown.map((p) => p.id)))}
+              onClear={() => setTicked(new Set())}
+              onChange={(text, what) => changeAll(chosen, text, what)}
+              onDelete={removeAll}
+            />
+          ) : (
+            <div className="pbar">
+              <div className="pviews" role="group" aria-label="Views">
+                {views.map((v) => (
+                  <button key={v.id} className={view.id === v.id ? 'on' : ''} aria-pressed={view.id === v.id} onClick={() => setViewId(v.id)}>
+                    {v.name}
                   </button>
-                  <button className="linkbtn" onClick={saveView}>
-                    Save as view
-                  </button>
-                </>
-              )}
-              {shown.length > 0 && (
-                <Drop name="Export">
-                  {(close) => (
+                ))}
+              </div>
+              <div className="actions tight">
+                {isFiltering(filter) && (
+                  <>
+                    <button className="linkbtn" onClick={() => (setFolder(ALL_PAPERS), setKeywords([]), setQ(''))}>
+                      Clear filter
+                    </button>
+                    <button className="linkbtn" onClick={saveView}>
+                      Save as view
+                    </button>
+                  </>
+                )}
+                {shown.length > 0 && exportMenu(shown, 'shown')}
+                <Drop name="Columns">
+                  {() => (
                     <>
-                      <div className="plabel">{shown.length === 1 ? 'The paper shown' : `The ${shown.length} papers shown`}</div>
-                      <button className="linkbtn" onClick={() => (download(`papers-${today}.bib`, toBibtex(shown)), close())}>
-                        BibTeX file
-                      </button>
-                      <button className="linkbtn" onClick={() => (download(`papers-${today}.ris`, toRis(shown)), close())}>
-                        RIS file, for EndNote or Zotero
-                      </button>
-                      <button
-                        className="linkbtn"
-                        onClick={() => {
-                          const r = references()
-                          void run(() => copyRich(r.html, r.text)).then(close)
-                        }}
-                      >
-                        Copy as a reference list ({styleLabel(settings.style)})
-                      </button>
+                      <div className="plabel">Show in the table</div>
+                      {settings.columns.map((c) => (
+                        <label className="checkline" key={c.id}>
+                          <input
+                            type="checkbox"
+                            checked={c.shown}
+                            disabled={c.id === 'title'}
+                            onChange={(e) => change({ columns: settings.columns.map((x) => (x.id === c.id ? { ...x, shown: e.target.checked } : x)) })}
+                          />
+                          <span>{PAPER_COLUMNS.find((x) => x.id === c.id)!.label}</span>
+                        </label>
+                      ))}
                     </>
                   )}
                 </Drop>
-              )}
-              <Drop name="Columns">
-                {() => (
-                  <>
-                    <div className="plabel">Show in the table</div>
-                    {settings.columns.map((c) => (
-                      <label className="checkline" key={c.id}>
-                        <input
-                          type="checkbox"
-                          checked={c.shown}
-                          disabled={c.id === 'title'}
-                          onChange={(e) => change({ columns: settings.columns.map((x) => (x.id === c.id ? { ...x, shown: e.target.checked } : x)) })}
-                        />
-                        <span>{PAPER_COLUMNS.find((x) => x.id === c.id)!.label}</span>
-                      </label>
-                    ))}
-                  </>
-                )}
-              </Drop>
+              </div>
             </div>
-          </div>
+          )}
+          {(progress || done) && (
+            <p className="notice pdone" role="status">
+              {progress ? (
+                `${progress[0]} of ${progress[1]} papers…`
+              ) : (
+                <>
+                  {done!.text}.{' '}
+                  <button className="linkbtn" onClick={putBack}>
+                    Undo
+                  </button>
+                  <button className="linkbtn" onClick={() => setDone(null)}>
+                    Close
+                  </button>
+                </>
+              )}
+            </p>
+          )}
           {searching && toRead > 0 && <p className="hint">Reading the PDFs for this search, {toRead} to go. They are read once.</p>}
 
           {papers.length === 0 ? (
@@ -432,10 +538,36 @@ function Library() {
             <Empty title="Nothing here">{keywords.length || q.trim() || view.id !== 'all' ? 'No paper matches this view and filter.' : 'Drag papers here from the table, or add new ones.'}</Empty>
           ) : (
             <>
-              <div className="ptable-wrap">
-                <table className="ptable" style={{ minWidth: 200 + columns.reduce((n, c) => n + c.width, 0) }}>
+              <div
+                className="ptable-wrap"
+                ref={(el) => {
+                  if (el && list.current !== el) el.scrollTop = was.top
+                  list.current = el
+                }}
+                onScroll={(e) => (was = { ...was, top: e.currentTarget.scrollTop })}
+              >
+                <table className="ptable" style={{ minWidth: 200 + 34 + (pdfIcon ? 34 : 0) + columns.reduce((n, c) => n + c.width, 0) }}>
                   <thead>
                     <tr>
+                      <th scope="col" className="ptick">
+                        <input
+                          type="checkbox"
+                          aria-label={chosen.length === shown.length ? 'Select none' : `Select all ${shown.length} papers shown`}
+                          title="Select all"
+                          checked={chosen.length === shown.length}
+                          ref={(el) => {
+                            if (el) el.indeterminate = chosen.length > 0 && chosen.length < shown.length
+                          }}
+                          onChange={tickAll}
+                        />
+                      </th>
+                      {pdfIcon && (
+                        <th scope="col" className="ppdf" aria-sort={settings.sort.column === 'file' ? (settings.sort.down ? 'descending' : 'ascending') : undefined}>
+                          <button aria-label="PDF" title="Sort by whether there is a PDF" onClick={() => sortBy('file')}>
+                            <ReaderIcon name="pdf" />
+                          </button>
+                        </th>
+                      )}
                       {columns.map((c) => (
                         <th key={c.id} scope="col" style={c.width ? { width: c.width } : undefined} aria-sort={settings.sort.column === c.id ? (settings.sort.down ? 'descending' : 'ascending') : undefined}>
                           <button onClick={() => sortBy(c.id)}>
@@ -452,10 +584,11 @@ function Library() {
                         key={p.id}
                         tabIndex={0}
                         aria-selected={p.id === picked}
-                        className={`${p.id === picked ? 'on' : ''}${overRow === p.id ? ' over' : ''}`}
+                        className={`${p.id === picked ? 'on' : ''}${ticked.has(p.id) ? ' ticked' : ''}${overRow === p.id ? ' over' : ''}`}
                         draggable={canWrite}
                         onDragStart={(e) => {
-                          e.dataTransfer.setData(DRAG, p.id)
+                          // Dragging a ticked paper takes the others along.
+                          e.dataTransfer.setData(DRAG, (ticked.has(p.id) ? chosen : [p]).map((x) => x.id).join(' '))
                           e.dataTransfer.effectAllowed = 'copy'
                         }}
                         onDragOver={(e) => {
@@ -465,9 +598,19 @@ function Library() {
                         }}
                         onDragLeave={() => setOverRow(null)}
                         onDrop={(e) => dropOnRow(e, p)}
-                        onClick={() => setPicked(p.id)}
+                        onClick={(e) => clickRow(e, p)}
                         onDoubleClick={() => open(p)}
                         onKeyDown={(e) => {
+                          if (e.target !== e.currentTarget) return
+                          if (e.key === ' ') {
+                            e.preventDefault()
+                            return tick(p.id, e.shiftKey)
+                          }
+                          if ((e.metaKey || e.ctrlKey) && e.key === 'a') {
+                            e.preventDefault()
+                            return setTicked(new Set(shown.map((x) => x.id)))
+                          }
+                          if (e.key === 'Escape') return setTicked(new Set())
                           if (e.key === 'Enter') {
                             if (picked === p.id) open(p)
                             setPicked(p.id)
@@ -480,6 +623,27 @@ function Library() {
                           if (to) setPicked(to.id)
                         }}
                       >
+                        <td className="ptick" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+                          <label>
+                            <input type="checkbox" aria-label={`Select ${p.title || 'this paper'}`} checked={ticked.has(p.id)} onChange={(e) => tick(p.id, (e.nativeEvent as unknown as MouseEvent).shiftKey)} />
+                          </label>
+                        </td>
+                        {pdfIcon && (
+                          <td className="ppdf">
+                            {p.file && (
+                              <button
+                                aria-label={`Open the PDF of ${p.title || 'this paper'}`}
+                                title="Open the PDF"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  open(p)
+                                }}
+                              >
+                                <ReaderIcon name="pdf" />
+                              </button>
+                            )}
+                          </td>
+                        )}
                         {columns.map((c) => (
                           <td key={c.id}>{cell(p, c.id)}</td>
                         ))}
@@ -489,8 +653,8 @@ function Library() {
                 </table>
               </div>
               <p className="hint pfoot">
-                {shown.length === papers.length ? `${papers.length} ${papers.length === 1 ? 'paper' : 'papers'}.` : `${shown.length} of ${papers.length} papers.`} Double-click to open the PDF in a new tab. Drop a PDF on a
-                row to attach it, or drag a row onto a folder.
+                {shown.length === papers.length ? `${papers.length} ${papers.length === 1 ? 'paper' : 'papers'}.` : `${shown.length} of ${papers.length} papers.`} Double-click to open the PDF in a new tab. Drop a PDF on a row
+                to attach it, or drag a row onto a folder. Tick papers, or Shift-click for a range, to change several at once.
               </p>
             </>
           )}
@@ -501,16 +665,17 @@ function Library() {
             <button className="iconbtn pright-x" aria-label="Close details" onClick={() => setPicked(null)}>
               ×
             </button>
-            <PaperDetails
-              key={paper.id}
-              paper={paper}
-              papers={papers}
-              tree={tree}
-              canWrite={canWrite}
-              onOpen={() => open(paper)}
-              onEdit={() => setEditing({ paper, isNew: false })}
-              onDelete={() => remove(paper)}
-            />
+            <div className="pright-body" key={paper.id}>
+              <PaperDetails
+                paper={paper}
+                papers={papers}
+                tree={tree}
+                canWrite={canWrite}
+                onOpen={() => open(paper)}
+                onEdit={() => setEditing({ paper, isNew: false })}
+                onDelete={() => remove(paper)}
+              />
+            </div>
           </aside>
         )}
       </div>
