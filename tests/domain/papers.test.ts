@@ -158,6 +158,7 @@ describe('the library', () => {
 
   it('shows a title without the tags a catalogue spelled out', () => {
     expect(toPaper({ ...paperRow(a), title: 'A CD4<sup>+\n</sup> response, n < 5 and p > 1' }).title).toBe('A CD4+ response, n < 5 and p > 1')
+    expect(toPaper({ ...paperRow(a), title: 'A <su<sub>p>B</su</sub>p>' }).title).toBe('A B')
   })
 
   it('makes saved settings whole again', () => {

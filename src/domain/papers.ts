@@ -260,7 +260,16 @@ export const webUrl = (raw: string | null | undefined): string | null => {
 }
 
 /** Catalogues sometimes hand out a title with its tags spelled out, as "CD4<sup>+</sup>". */
-export const cleanTitle = (t: string) => t.replace(/<\/?(sup|sub|i|b|em|strong|scp|sc|u|span|italic|bold)\b[^<>]*>/gi, '').replace(/\s+/g, ' ')
+export function cleanTitle(title: string): string {
+  let before
+  let t = title
+  // Again until nothing changes: taking one tag out can leave another behind.
+  do {
+    before = t
+    t = t.replace(/<\/?(sup|sub|i|b|em|strong|scp|sc|u|span|italic|bold)\b[^<>]*>/gi, '')
+  } while (t !== before)
+  return t.replace(/\s+/g, ' ')
+}
 
 export const titleKey = (t: string) =>
   stripTags(t)
