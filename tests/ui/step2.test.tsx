@@ -68,6 +68,11 @@ it('a run on the phone: steps, timer, deviation, finish, and the Mac writes it t
   const p = await phone(remote)
   await p.syncNow()
   const user = userEvent.setup()
+  // The buttons rest while something is being saved, and a press then is lost.
+  const press = async (name: string) => {
+    await waitFor(() => expect(screen.getByRole('button', { name })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name }))
+  }
   app(p, `/protocols/${v.template_id}`)
 
   await user.click(await screen.findByRole('button', { name: 'Run v1' }))
@@ -79,17 +84,17 @@ it('a run on the phone: steps, timer, deviation, finish, and the Mac writes it t
   await user.click(screen.getByRole('button', { name: 'Save deviation' }))
   await screen.findByText('Spun 6 min')
 
-  await user.click(screen.getByRole('button', { name: '✓ Done' }))
+  await press('✓ Done')
   expect(await screen.findByRole('heading', { name: 'Step 2 of 3' })).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Start timer' }))
   // the timer shows in the status bar on every screen
   expect(await screen.findByRole('status', { name: 'Running timers' })).toHaveTextContent(/Sorbitol\s*(10:00|9:5\d)/)
-  await user.click(screen.getByRole('button', { name: '✓ Done' }))
+  await press('✓ Done')
 
   await screen.findByRole('heading', { name: 'Step 3 of 3' })
   await user.click(screen.getByLabelText('Label flasks'))
-  await user.click(screen.getByRole('button', { name: '✓ Done' }))
-  await user.click(screen.getByRole('button', { name: 'Finish run' }))
+  await press('✓ Done')
+  await press('Finish run')
   expect(await screen.findByText('finished')).toBeInTheDocument()
   // finishing stops the timer
   await waitFor(() => expect(screen.queryByRole('status', { name: 'Running timers' })).toBeNull())
