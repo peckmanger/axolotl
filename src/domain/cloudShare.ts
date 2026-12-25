@@ -1,4 +1,4 @@
-// Who may fill how much of the cloud database (V2.36.1). Half of the plan's
+// Who may fill how much of the cloud database (V2.36.2). Half of the plan's
 // allowance is the admin's and everybody else divides the other half equally.
 // Should there be several admins, they divide the admin half between them.
 //
