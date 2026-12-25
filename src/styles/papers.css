@@ -43,9 +43,12 @@
 .pmain > * { flex: none; }
 .pbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-top: 12px; }
 .pviews { display: flex; flex-wrap: wrap; gap: 4px; }
-.pviews button { border: 0; background: none; padding: 7px 11px; font-weight: 700; font-size: 13px; cursor: pointer; }
-.pviews button:hover { background: var(--wash); }
-.pviews button.on { background: var(--ink); color: var(--paper); }
+.pview { display: inline-flex; }
+.pviews button { border: 0; background: none; color: inherit; padding: 7px 11px; font-weight: 700; font-size: 13px; cursor: pointer; }
+.pview:not(.on):hover { background: var(--wash); }
+.pviews .pview-x { padding: 7px 10px 7px 0; font-weight: 400; opacity: 0.6; }
+.pviews .pview-x:hover, .pviews .pview-x:focus-visible { opacity: 1; }
+.pview.on { background: var(--ink); color: var(--paper); }
 .pdrop { position: relative; }
 .pdrop-panel { position: absolute; right: 0; top: calc(100% + 6px); z-index: 12; width: 250px; background: var(--paper); border: var(--rule); padding: 12px 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 .pdrop-panel select, .pdrop-panel form { width: 100%; }

@@ -22,6 +22,7 @@ import {
   type PaperColumn,
   type PaperFilter,
   type PaperFolder,
+  type PaperView,
 } from '../domain/papers'
 import { COMPUTER } from '../lib/platform'
 import { useAction } from '../lib/useAction'
@@ -269,6 +270,12 @@ function Library() {
 
   const sortBy = (id: PaperColumn) => change({ sort: { column: id, down: settings.sort.column === id ? !settings.sort.down : id === 'added' } })
 
+  const deleteView = (v: PaperView) => {
+    if (!confirm(`Delete the view “${v.name}”? No paper is deleted.`)) return
+    change({ views: settings.views.filter((x) => x.id !== v.id) })
+    if (viewId === v.id) setViewId('all')
+  }
+
   const saveView = () => {
     const name = prompt('Name of the view')?.trim()
     if (!name) return
@@ -472,9 +479,16 @@ function Library() {
             <div className="pbar">
               <div className="pviews" role="group" aria-label="Views">
                 {views.map((v) => (
-                  <button key={v.id} className={view.id === v.id ? 'on' : ''} aria-pressed={view.id === v.id} onClick={() => setViewId(v.id)}>
-                    {v.name}
-                  </button>
+                  <span key={v.id} className={view.id === v.id ? 'pview on' : 'pview'}>
+                    <button aria-pressed={view.id === v.id} onClick={() => setViewId(v.id)}>
+                      {v.name}
+                    </button>
+                    {!v.builtIn && (
+                      <button className="pview-x" aria-label={`Delete the view ${v.name}`} title="Delete this view" onClick={() => deleteView(v)}>
+                        ×
+                      </button>
+                    )}
+                  </span>
                 ))}
               </div>
               <div className="actions tight">

@@ -116,6 +116,24 @@ describe('the library', () => {
     await waitFor(async () => expect(await storage.cache.list('paper_folders')).toEqual([]))
   })
 
+  it('deletes a view from the table, and only one you made', async () => {
+    const { storage } = await mac()
+    await storage.save('papers', paperRow(ariey()))
+    vi.spyOn(window, 'prompt').mockReturnValue('Kelch')
+    const user = userEvent.setup()
+    app(storage)
+    await screen.findByRole('row', { name: /A molecular marker/ })
+    await user.type(screen.getByLabelText('Search papers'), 'nothing like it')
+    await user.click(await screen.findByRole('button', { name: 'Save as view' }))
+    const views = screen.getByRole('group', { name: 'Views' })
+    expect(within(views).getByRole('button', { name: 'Kelch' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(views).getAllByRole('button', { name: /^Delete the view/ })).toHaveLength(1)
+    await user.click(within(views).getByRole('button', { name: 'Delete the view Kelch' }))
+    expect(within(views).queryByRole('button', { name: 'Kelch' })).toBeNull()
+    expect(within(views).getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true')
+    expect(await screen.findByRole('row', { name: /A molecular marker/ })).toBeInTheDocument()
+  })
+
   it('takes a deleted paper back, and removes its PDF only when it is deleted for good', async () => {
     const { storage, disk } = await mac()
     await attachPdf(storage, ariey(), new File([PDF], 'a.pdf', { type: 'application/pdf' }))
