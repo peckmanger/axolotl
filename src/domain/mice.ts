@@ -1,6 +1,6 @@
 import { toCsv } from './csv'
 
-// Mouse House (V2.31.0): cages, the mice in them, and what happened to each.
+// Mouse House (V2.37.0): cages, the mice in them, and what happened to each.
 //
 //   * Cages and mice carry a permanent number (C-014, M-0248) that is never
 //     reused; your own lab number sits beside it.
