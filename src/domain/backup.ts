@@ -55,7 +55,7 @@ a copy.
 | lab-book/runs | the runs, as JSON and as Markdown |
 | recipes, reagents | the recipe book and the reagent shelf |
 | cultures | culture lines and their logs |
-| plasmids, storage, instruments | the repositories |
+| plasmids, storage, mice, instruments | the repositories |
 | calendar, todos, notes | planning and writing |
 | attachments/files | the images and documents, when the folder was connected |
 | papers | the paper library, its folders and annotations |
