@@ -176,10 +176,14 @@ describe('the discard log', () => {
     const log = await storage.list('mouse_discards')
     expect(log).toHaveLength(1)
     expect(log[0].data.approval_ref).toBe('PPL 70/1234')
-    // The mouse leaves the colony and its cage, keeping its number.
-    const saved = (await storage.list('mice')).find((r) => r.id === mouse.id)!
-    expect(saved.data.status).toBe('left')
-    expect(saved.data.cage_id).toBeNull()
+    // The mouse leaves the colony and its cage, keeping its number. The line
+    // is on the page before the save has finished writing the mouse, so wait
+    // for the record rather than reading it straight away.
+    await waitFor(async () => {
+      const saved = (await storage.list('mice')).find((r) => r.id === mouse.id)!
+      expect(saved.data.status).toBe('left')
+      expect(saved.data.cage_id).toBeNull()
+    })
   })
 
   it('adds a correction as a second line, leaving the first as it was', async () => {
