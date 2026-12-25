@@ -2492,6 +2492,7 @@ tr.dim td { color: var(--grey); }
 .code-box { display: flex; gap: 14px; align-items: flex-start; }
 .code-box .qr { width: 104px; height: 104px; flex: none; background: #fff; }
 .barcode { display: block; width: 100%; max-width: 190px; height: 30px; margin: 8px 0; }
+.two-col > div > .ov-region { margin-bottom: 22px; }
 .two-col { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 28px; align-items: start; }
 
 @media (max-width: 820px) {

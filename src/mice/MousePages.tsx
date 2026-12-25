@@ -512,31 +512,34 @@ export function MouseForm({
   const rules = useMouseRules()
   const look = useLookups()
   const { busy, error, run } = useAction()
-  const [draft, setDraft] = useState<Mouse>(
-    () =>
-      editing ?? newMouse(0, { cage_id: into ?? null, marking_scheme: rulesScheme, marking: freeMarking(mice, into ?? null, rulesScheme), arrived_on: today() }),
-  )
+  const [draft, setDraft] = useState<Mouse>(() => editing ?? newMouse(0, { cage_id: into ?? null, marking_scheme: rulesScheme, arrived_on: today() }))
+  // Until the marking is chosen by hand it follows the cage: the first number
+  // nobody in it carries, worked out again whenever the cage or the cage's
+  // mice change.
+  const [ownMarking, setOwnMarking] = useState(!!editing)
+  const marking = ownMarking ? draft.marking : freeMarking(mice, draft.cage_id, draft.marking_scheme, draft.id)
   const set = (patch: Partial<Mouse>) => setDraft({ ...draft, ...patch })
   const cage = cages.find((c) => c.id === draft.cage_id)
-  const warnings = cage ? moveWarnings(draft, cage, mice, rules) : []
+  const warnings = cage ? moveWarnings({ ...draft, marking }, cage, mice, rules) : []
   const others = mice.filter((m) => m.id !== draft.id && isHere(m))
 
   const save = () =>
     void run(async () => {
       if (warnings.length && !confirm(`${warnings.join('\n')}\n\nSave anyway?`)) return
+      const ready = { ...draft, marking }
       if (editing) {
-        await storage.save('mice', row(mouseRow(draft)))
-        const change = changeEvent(editing, draft)
+        await storage.save('mice', row(mouseRow(ready)))
+        const change = changeEvent(editing, ready)
         if (change) await storage.save('mouse_events', row(mouseEventRow(change)))
         if (editing.cage_id !== draft.cage_id) {
           const move = moveMouse(editing, cages.find((c) => c.id === draft.cage_id) ?? null, cages)
           if (move) await storage.save('mouse_events', row(mouseEventRow(move.event)))
         }
-        onDone(draft)
+        onDone(ready)
         return
       }
       const list = await storage.list('mice')
-      const m = { ...draft, number: nextNumber(list.map((r) => ({ number: Number(r.data.number) || 0 }))) }
+      const m = { ...ready, number: nextNumber(list.map((r) => ({ number: Number(r.data.number) || 0 }))) }
       await storage.save('mice', row(mouseRow(m)))
       await storage.save(
         'mouse_events',
@@ -566,7 +569,7 @@ export function MouseForm({
       </div>
       <div className="field">
         <label htmlFor="m-cage">Cage</label>
-        <select id="m-cage" className="input" value={draft.cage_id ?? ''} onChange={(e) => set({ cage_id: e.target.value || null, marking: freeMarking(mice, e.target.value || null, draft.marking_scheme, draft.id) })}>
+        <select id="m-cage" className="input" value={draft.cage_id ?? ''} onChange={(e) => set({ cage_id: e.target.value || null })}>
           <option value="">No cage yet</option>
           {cages.map((c) => (
             <option key={c.id} value={c.id}>
@@ -579,7 +582,15 @@ export function MouseForm({
       <div className="grid-two">
         <div className="field">
           <label htmlFor="m-mark">Marking in the cage</label>
-          <select id="m-mark" className="input" value={draft.marking ?? ''} onChange={(e) => set({ marking: e.target.value ? Number(e.target.value) : null })}>
+          <select
+            id="m-mark"
+            className="input"
+            value={marking ?? ''}
+            onChange={(e) => {
+              setOwnMarking(true)
+              set({ marking: e.target.value ? Number(e.target.value) : null })
+            }}
+          >
             <option value="">Not marked</option>
             {[1, 2, 3].map((n) => (
               <option key={n} value={n}>
@@ -823,14 +834,14 @@ export function MousePage() {
                           <FurDot fur={mouse.fur} />
                           {f.value}
                         </>
+                      ) : f.label === 'Born' || f.label === 'Arrived' ? (
+                        niceDay(f.value)
                       ) : (
                         f.value
                       )}
                     </dd>
                   </Fragment>
                 ))}
-              <dt>Born</dt>
-              <dd>{niceDay(mouse.born_on)}</dd>
             </dl>
           </div>
           <CodeBlock path={`/mice/${mouse.id}`} label={showMouse(mouse.number)} blurb="Works with the phone's own camera. A cage has one too, which opens the cage." />
