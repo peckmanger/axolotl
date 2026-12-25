@@ -25,6 +25,8 @@ interface Section {
   describe: (row: Row) => { title: string; detail: string; to?: string }
   /** Where more than the record itself has to go. */
   purge?: (storage: Storage, row: Row) => Promise<void>
+  /** Why this kind is only ever hidden, never removed. Hides "delete for good". */
+  kept?: string
 }
 
 /**
@@ -80,6 +82,20 @@ const SECTIONS: Section[] = [
     label: 'Samples',
     blurb: 'Tubes you removed.',
     describe: (s) => ({ title: joined(text(s, 'code'), text(s, 'name')) || 'Sample', detail: joined(text(s, 'kind'), text(s, 'position')), to: `/samples/${s.id}` }),
+  },
+  {
+    kind: 'mice',
+    label: 'Mice',
+    blurb: 'Mice you took off the list. Their numbers and their history stay.',
+    describe: (m) => ({ title: `M-${String(Number(m.number) || 0).padStart(4, '0')}`, detail: joined(text(m, 'strain'), text(m, 'lab_no') && `lab no. ${text(m, 'lab_no')}`), to: `/mice/${m.id}` }),
+    kept: 'A mouse is a record the animal facility may be asked about, so it is only ever hidden here, never removed.',
+  },
+  {
+    kind: 'mouse_cages',
+    label: 'Cages',
+    blurb: 'Cages you closed.',
+    describe: (c) => ({ title: `C-${String(Number(c.number) || 0).padStart(3, '0')}`, detail: joined(text(c, 'name'), text(c, 'location')) }),
+    kept: 'A cage is named in the history of every mouse that lived in it, so it stays.',
   },
   {
     kind: 'sample_boxes',
@@ -219,11 +235,13 @@ function KindSection({ section, open, onToggle }: { section: Section; open: bool
             <button className="btn" disabled={!canWrite || busy || !chosen.length} onClick={() => void putBack()}>
               Put back{chosen.length ? ` (${chosen.length})` : ''}
             </button>
-            <button className="btn danger" disabled={!canWrite || busy || !chosen.length} onClick={deleteForGood}>
-              Delete for good{chosen.length ? ` (${chosen.length})` : ''}
-            </button>
+            {!section.kept && (
+              <button className="btn danger" disabled={!canWrite || busy || !chosen.length} onClick={deleteForGood}>
+                Delete for good{chosen.length ? ` (${chosen.length})` : ''}
+              </button>
+            )}
           </div>
-          <p className="hint">{section.blurb}</p>
+          <p className="hint">{section.kept ?? section.blurb}</p>
         </>
       )}
     </div>

@@ -10,6 +10,7 @@ import { usePlasmids, usePrimers } from '../plasmids/PlasmidsPages'
 import { usePapers } from '../papers/usePapers'
 import { useNotes } from '../notes/NotesPages'
 import { useCultures } from '../cultures/useCultures'
+import { useMouseHouse } from '../mice/useMice'
 import { opt, useShortcutsOn } from '../shell/shortcuts'
 
 // The Search tab (V2.4.0): one bar, everything in Axolotl searched as you
@@ -42,12 +43,13 @@ export function SearchPage() {
   const primers = usePrimers()
   const notes = useNotes()
   const cultures = useCultures(true).lines
+  const { cages, mice } = useMouseHouse()
   const events = useEvents()
   const tasks = useTasks()
   const papers = usePapers()
   const items = useMemo(
-    () => searchItems({ projects, experiments, templates, reagents, recipes, plasmids, primers, notes, cultures, events, tasks, papers }),
-    [projects, experiments, templates, reagents, recipes, plasmids, primers, notes, cultures, events, tasks, papers],
+    () => searchItems({ projects, experiments, templates, reagents, recipes, plasmids, primers, notes, cultures, mice, cages, events, tasks, papers }),
+    [projects, experiments, templates, reagents, recipes, plasmids, primers, notes, cultures, mice, cages, events, tasks, papers],
   )
   const all = useMemo(() => search(items, q, { sort }), [items, q, sort])
   const counts = countKinds(all)

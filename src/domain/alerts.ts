@@ -3,6 +3,7 @@ import type { CultureLine, CultureLog } from './cultures'
 import { careWeek } from './cultureCare'
 import type { Task } from './tasks'
 import type { Sample } from './samples'
+import { showCage, type Cage, type Mouse } from './mice'
 import type { WorkingHours } from './workingHours'
 
 // V2.9.0: the alert area above the sync line. One short list of what the app
@@ -36,6 +37,8 @@ export interface AlertInput {
   tasks: Task[]
   /** Your tubes (V2.14.0): the ones with nowhere to go need you. */
   samples?: Sample[]
+  /** The Mouse House (V2.37.0): cages that hold one mouse, if that warning is on. */
+  lonely?: { cage: Cage; mouse: Mouse }[]
   hours?: WorkingHours
   /** Problems the app already knows about by itself. */
   sync?: { error?: boolean; offline?: boolean; pending?: number }
@@ -97,6 +100,9 @@ export function alertsFor(input: AlertInput): Alert[] {
 
   // Tubes a run made that have not been given a box yet (V2.14.0). They
   // exist and they have numbers, but nobody could find them.
+  for (const { cage, mouse } of input.lonely ?? [])
+    out.push({ id: `alone-${cage.id}`, level: 'warn', text: `${showCage(cage.number)} has only one mouse in it`, to: `/mice?cage=${cage.id}`, about: [`alone:${mouse.id}`] })
+
   const homeless = (input.samples ?? []).filter((s) => !s.deleted_at && (!s.box_id || !s.position))
   if (homeless.length) out.push({ id: 'unplaced', level: 'warn', text: `${plural(homeless.length, 'sample')} with no place yet`, to: '/samples?place=1', about: homeless.map((s) => `unplaced:${s.id}`) })
 

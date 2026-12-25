@@ -365,7 +365,9 @@ export function sortMice(list: Mouse[], by: MouseSort, up: boolean, cageNo: (id:
     const x = key(a)
     const y = key(b)
     const c = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })
-    return (c || a.number - b.number) * (up ? 1 : -1)
+    // The column turns around, the tie-break does not: two mice in the same
+    // cage stay in number order whichever way the column points.
+    return c * (up ? 1 : -1) || a.number - b.number
   })
 }
 

@@ -14,6 +14,7 @@ import { PushServerSetup } from '../notify/PushServerSetup'
 import { EditorSettings } from './EditorSettings'
 import { EnzymeSettings } from './EnzymeSettings'
 import { ParasiteSettings } from './ParasiteSettings'
+import { MouseSettings } from './MouseSettings'
 import { CalcRulesSettings } from './CalcRulesSettings'
 import { NavSettings } from './NavSettings'
 import { WorkingHoursSettings } from './WorkingHoursSettings'
@@ -60,6 +61,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   },
   { id: 'editor', label: 'Protocol editor', blurb: '# commands, chained calculators, incubators, ladders', render: () => <EditorSettings /> },
   { id: 'calculations', label: 'Calculation rules', blurb: 'Melting temperature, primer design, digests, Gibson, gels', render: () => <CalcRulesSettings /> },
+  { id: 'mice', label: 'Mouse House', blurb: 'Mice per cage, marking scheme, which warnings show', render: () => <MouseSettings /> },
   { id: 'parasites', label: 'Parasite lines', blurb: 'Replication time and the stages of each line', render: () => <ParasiteSettings /> },
   { id: 'papers', label: 'Papers', blurb: 'Table columns, views, labels for annotations, citation style, online lookup', render: () => <PaperSettings /> },
   { id: 'instruments', label: 'Instruments', blurb: 'The machines in the lab, where they stand and when service is due', render: () => <InstrumentsSettings /> },

@@ -441,6 +441,29 @@ export function demoRecords(now = new Date()): { kind: Kind; row: Row }[] {
   sample(32, 21, 'Gel-purified K13 insert', 'dna', 3, 'C3', id('project', 2), null, d(-4))
   sample(33, 22, 'Second RSA supernatant', 'protein', null, null, id('project', 1), null, d(-1))
 
+  // ---------------------------------------------------------- mouse house
+  const cage = (n: number, name: string | null, location: string) =>
+    add('mouse_cages', { id: id('cage', n), number: n, name, location, closed_on: null, notes: null, deleted_at: null })
+  for (let i = 1; i <= 5; i++) cage(i, i === 1 ? 'Breeding' : null, `Rack ${i <= 3 ? 2 : 3}, shelf ${((i - 1) % 3) + 1}`)
+
+  const mouseIn = (n: number, cageNo: number | null, mark: number | null, fur: string, sex: string, bornDays: number, fields: Partial<Row> = {}) =>
+    add('mice', {
+      id: id('mouse', n), number: n, lab_no: String(30 + n), marking_scheme: 'tail', marking: mark, ear_tag: null,
+      sex, born_on: d(-bornDays), arrived_on: null, strain: 'C57BL/6J', line: null, genotype: 'WT', fur,
+      mother_id: null, father_id: null, litter: `L-0${40 + (n % 3)}`, cage_id: cageNo ? id('cage', cageNo) : null,
+      status: 'active', experiment_ref: null, responsible: 'Paul', features: null, notes: null, deleted_at: null, ...fields,
+    })
+  const furs = ['black', 'black', 'brown', 'white', 'white', 'brown']
+  let mouseNo = 0
+  for (let c = 1; c <= 5; c++) {
+    const many = c === 4 ? 1 : 3
+    for (let k = 1; k <= many; k++) {
+      mouseNo++
+      mouseIn(mouseNo, c, k, furs[mouseNo % furs.length], mouseNo % 3 === 0 ? 'male' : 'female', 70 + mouseNo)
+      add('mouse_events', { id: id('mouse-event', mouseNo), mouse_id: id('mouse', mouseNo), kind: 'added', text: `Added to C-${String(c).padStart(3, '0')}`, from_cage: null, to_cage: id('cage', c), experiment_ref: null, at: at(d(-40 + mouseNo), '09:30') })
+    }
+  }
+
   // ---------------------------------------------------------- papers
   for (const { kind, row } of demoPapers((n) => at(d(-n), '10:15'))) add(kind, row)
 
