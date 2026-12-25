@@ -270,7 +270,7 @@ function CagesTab({
               )
             })}
             {canWrite && (
-              <button className="cage-add" onClick={onNewCage} disabled={busy} aria-label="New cage">
+              <button className="cage-add" onClick={onNewCage} disabled={busy} aria-label="Add a cage">
                 +
               </button>
             )}
