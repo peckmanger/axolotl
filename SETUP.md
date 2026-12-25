@@ -1332,7 +1332,8 @@ paste the file → **Run**.
 4. `supabase/migrations/20261222170000_cloud_usage.sql` — a `storage_usage()`
    function that reports how many rows and bytes you hold, per kind. Settings →
    Backup and security reads it to draw the usage bar. It only ever counts your
-   own rows.
+   own rows. Since V2.36.2 the bar is your share of the plan: half for the
+   admin, the other half divided equally over everybody else.
 
 V2.27.0 (prep-ahead) needs no migration: it is computed from the plan.
 
@@ -1532,6 +1533,8 @@ Nothing to set up, and no SQL.
   in Settings → **Archived and deleted**.
 * **Columns that stay.** Folders and tags on the left, the table, and the details
   on the right each scroll by themselves.
+* **Views you made** have a × beside their name that deletes them (V2.36.1). No paper
+  is deleted with it.
 * **The PDF icon** in front of a paper means that it has a PDF. Click it to open it.
 * **Links in a PDF.** Click a citation or a figure's name and it opens in a new
   tab at that place. A web link opens in the browser. Switch it off in Settings →

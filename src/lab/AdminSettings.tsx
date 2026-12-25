@@ -1,5 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState, type FormEvent } from 'react'
 import { hashInviteCode, newInviteCode, normaliseEmail } from '../../supabase/functions/_shared/people'
+import { cloudSize, shareBytes, shareUsed } from '../domain/cloudShare'
+import { useBackupSettings } from '../lib/backupStore'
 import { useAction } from '../lib/useAction'
 import { SidePanel } from '../shell/SidePanel'
 import { useStorage } from '../storage/StorageProvider'
@@ -43,7 +45,6 @@ interface Made {
 }
 
 const day = (d: Date | string) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
-const size = (bytes: number) => (bytes < 1e5 ? `${Math.max(bytes ? 1 : 0, Math.round(bytes / 1000))} kB` : `${(bytes / 1e6).toFixed(1)} MB`)
 
 /** The message to paste into a mail or a chat. */
 export function inviteMessage(m: Made, origin: string): string {
@@ -76,6 +77,7 @@ function MadeCode({ made }: { made: Made }) {
 export function AdminSettings() {
   const { storage } = useStorage()
   const state = useLabState()
+  const { cloudMb } = useBackupSettings()
   const [all, setAll] = useState<Overview | null>(null)
   const { busy, error, setError, run } = useAction()
   const [panel, setPanel] = useState<{ what: 'invite' } | { what: 'person'; id: string } | { what: 'lab'; lab: Lab | null } | null>(null)
@@ -122,7 +124,10 @@ export function AdminSettings() {
       ].filter((g) => g.people.length)
     : []
   const asking = all?.people.filter((p) => p.wants && !p.deactivated_at) ?? []
-  const most = Math.max(1, ...(all?.people.map((p) => p.bytes) ?? []))
+  const active = all?.people.filter((p) => !p.deactivated_at) ?? []
+  const admins = active.filter((p) => p.admin).length
+  const members = active.length - admins
+  const shareOf = (p: Person) => shareBytes(cloudMb, { admin: p.admin, admins, members })
   const chosen = panel?.what === 'person' ? all?.people.find((p) => p.id === panel.id) : undefined
 
   return (
@@ -194,10 +199,18 @@ export function AdminSettings() {
                     <td>{p.admin ? 'Admin' : 'Member'}</td>
                     <td>{p.last_sign_in_at ? day(p.last_sign_in_at) : 'never'}</td>
                     <td className="num">
-                      <span className="keepcase">{size(p.bytes)}</span>
-                      <div className="meter thin">
-                        <span style={{ width: `${(100 * p.bytes) / most}%` }} />
-                      </div>
+                      {p.deactivated_at ? (
+                        <span className="keepcase">{cloudSize(p.bytes)}</span>
+                      ) : (
+                        <>
+                          <span className="keepcase">
+                            {cloudSize(p.bytes)} of {cloudSize(shareOf(p))}
+                          </span>
+                          <div className="meter thin" role="img" aria-label={`${shareUsed(p.bytes, shareOf(p))} of their share used`}>
+                            <span style={{ width: `${Math.min(100, (100 * p.bytes) / shareOf(p))}%` }} />
+                          </div>
+                        </>
+                      )}
                     </td>
                     <td>
                       <button className="linkbtn" aria-label={`Change ${p.name ?? p.email}`} onClick={() => open({ what: 'person', id: p.id })}>
@@ -211,6 +224,12 @@ export function AdminSettings() {
           </div>
         </section>
       ))}
+
+      {all && (
+        <p className="hint">
+          Cloud use: half of the {cloudMb} MB is the admin’s, and everybody else shares the other half equally. The bar is how full that share is. Nothing is blocked when somebody goes over.
+        </p>
+      )}
 
       {all && (
         <section className="section" aria-labelledby="a-labs">
