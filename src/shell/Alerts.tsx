@@ -13,6 +13,9 @@ import { useWaiting } from '../lab/useLab'
 import { useAskedToWitness } from '../sharing/useShares'
 import { useOffers } from '../sharing/SharedPage'
 import { useStorageUnits } from '../samples/useSamples'
+import { useMouseHouse } from '../mice/useMice'
+import { useMouseRules } from '../lib/mouseStore'
+import { isAlone, miceIn } from '../domain/mice'
 
 // V2.9.0: the alert area, the strip above the sync line. What the app has
 // noticed and you have not — a lot past its date, a culture that needed
@@ -25,6 +28,9 @@ export function useAlerts(): Alert[] {
   const lotRecords = useRecords('reagent_lots')
   const taskRecords = useRecords('tasks')
   const { samples } = useStorageUnits()
+  const { cages, mice } = useMouseHouse()
+  const mouseRules = useMouseRules()
+  const lonely = cages.filter((c) => isAlone(mice, c.id, mouseRules)).map((c) => ({ cage: c, mouse: miceIn(mice, c.id)[0] }))
   const hours = useWorkingHours()
   const today = localToday()
   const folderMissing = storage.role === 'master' && !storage.readOnly && folder.state !== 'ready'
@@ -60,6 +66,7 @@ export function useAlerts(): Alert[] {
         logs,
         tasks: taskRecords.map((r) => toTask(r.data)),
         samples,
+        lonely,
         hours,
         sync: { error: sync.state === 'error', offline: !online || sync.state === 'offline', pending: sync.pending },
         folderMissing,
@@ -69,7 +76,7 @@ export function useAlerts(): Alert[] {
         offers,
         witness,
       }),
-    [today, reagentRecords, lotRecords, lines, logs, taskRecords, samples, hours, sync.state, sync.pending, online, folderMissing, held, backup, waiting, offers, witness],
+    [today, reagentRecords, lotRecords, lines, logs, taskRecords, samples, cages, mice, mouseRules, hours, sync.state, sync.pending, online, folderMissing, held, backup, waiting, offers, witness],
   )
 }
 

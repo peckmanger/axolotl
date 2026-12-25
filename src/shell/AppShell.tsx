@@ -20,6 +20,7 @@ import { NavIcon, type IconName } from './NavIcons'
 import { createPortal } from 'react-dom'
 import { desktopEntries, phoneEntries, useNavPrefs } from './navPrefs'
 import { WorkingHoursSync } from '../lib/workingHoursStore'
+import { MouseRulesSync } from '../lib/mouseStore'
 import { ParasiteLinesSync } from '../lib/parasiteStore'
 import { PaperSettingsSync } from '../papers/usePapers'
 import { usePlanLabel } from '../domain/planView'
@@ -53,6 +54,7 @@ export const NAV: NavPlace[] = [
   { to: '/reagents', label: 'Reagents', short: 'Reag', icon: 'reagents' },
   { to: '/recipes', label: 'Recipes', short: 'Recip', icon: 'recipes' },
   { to: '/samples', label: 'Samples', short: 'Samp', icon: 'samples' },
+  { to: '/mice', label: 'Mouse House', short: 'Mice', icon: 'mice' },
   { to: '/plasmids', label: 'Plasmids', short: 'DNA', icon: 'plasmids' },
   { to: '/primers', label: 'Primers', short: 'Prim', icon: 'primers' },
   { to: '/calendar', label: 'Calendar', short: 'Cal', icon: 'plan', phone: true },
@@ -378,6 +380,7 @@ export function AppShell() {
       <ContextMenu />
       <SelectMenus />
       <WorkingHoursSync />
+      <MouseRulesSync />
       <ParasiteLinesSync />
       <PaperSettingsSync />
     </div>

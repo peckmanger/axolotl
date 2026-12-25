@@ -39,6 +39,8 @@ import { LastStep, leftBehind, Registration } from './welcome/Registration'
 import { isPhone } from './welcome/steps'
 
 // Fetched when the tab is first opened, so the rest of the app stays as light as it was.
+const MouseHousePage = lazy(() => import('./mice/MousePages').then((m) => ({ default: m.MouseHousePage })))
+const MousePage = lazy(() => import('./mice/MousePages').then((m) => ({ default: m.MousePage })))
 const PapersPage = lazy(() => import('./papers/PapersPage').then((m) => ({ default: m.PapersPage })))
 const ReaderPage = lazy(() => import('./papers/Reader').then((m) => ({ default: m.ReaderPage })))
 const later = (page: ReactNode) => <Suspense fallback={<div className="page muted" role="status">Opening…</div>}>{page}</Suspense>
@@ -121,6 +123,8 @@ function SignedIn({ services, userId }: { services: Services; userId: string }) 
               <Route path="primers/design" element={<PrimerDesignerPage />} />
               <Route path="instruments" element={<Navigate to="/settings/instruments" replace />} />
               <Route path="primers/:id" element={<PrimerPage />} />
+              <Route path="mice" element={later(<MouseHousePage />)} />
+              <Route path="mice/:id" element={later(<MousePage />)} />
               <Route path="papers" element={later(<PapersPage />)} />
               <Route path="papers/:id" element={later(<ReaderPage />)} />
               <Route path="shared" element={<SharedPage />} />

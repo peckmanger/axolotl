@@ -1543,3 +1543,45 @@ Nothing to set up, and no SQL.
   as a scan and some journals' files, has nothing to click. Where a link is there
   but its target is missing, Axolotl looks for the caption or the numbered
   reference in the text, and says so if it finds none.
+
+## Part 33 · Mouse House, first part (V2.M1.0)
+
+**Run the SQL first.** Supabase → SQL Editor → paste
+`supabase/migrations/20261223090000_mouse_house.sql` → Run. It makes three
+tables, `mouse_cages`, `mice` and `mouse_events`, and counts them in
+Settings → Backup and security. Safe to run twice.
+
+* **Mouse House** is a new place in the sidebar. Hide it, or move it, in
+  Settings → Sidebar, like any other.
+* **Cages** stand on a shelf, drawn from the front. Click one and it comes
+  forward and shows the mice in it, a card each. A cage with only one mouse in
+  it gets a red mark, and the mouse is listed under **Needs you**.
+* **Numbers.** A cage is C-001 upwards and a mouse M-0001 upwards. Axolotl
+  gives them, they never change, and they are never used again. Your own lab
+  number sits beside them.
+* **Marking.** Which mouse is which inside a cage: tail stripes, 1 to 3, drawn
+  on the card. The next free stripe is suggested when you add a mouse. Ear
+  clipping is not offered: the numbering differs between facilities, and
+  Axolotl will not guess yours. The groundwork for it is in place, so say the
+  word and bring your facility's chart.
+* **Moving a mouse.** Drag its card, or its row in the table, onto another
+  cage. It asks first when the cage would go over your limit, when the old
+  cage would be left with one mouse, or when two in a cage would share a
+  marking. It never refuses.
+* **The history** of a mouse is written by the app: added, moved, every field
+  that changed, and the notes you add. It can only be added to — the database
+  grants no change and no delete — so it is a record the facility can be shown.
+  A correction is a new line under the old one.
+* **Codes.** Every mouse and every cage has a QR code that the phone's own
+  camera opens, and a Code 128 barcode of its number. Copy the address, or
+  download the code as a picture.
+* **Print card / CSV.** A card on A5 with the facts, the marking and both
+  codes, through the print dialogue, which is also how it is saved as a PDF.
+  CSV holds one column per fact.
+* **Settings → Mouse House**: how many mice a cage holds, the marking scheme,
+  and whether each warning shows.
+* Mice are yours alone. They are not in the lab library, they are not shared,
+  and a handover leaves them with you, as with your samples.
+* **Not here yet** (the next part): experiments with mice, the readings and the
+  chart, scheduled tail bleeds, the endpoint, the discard log and the mouse
+  calendar.

@@ -84,6 +84,7 @@ describe('settings', () => {
       'Notifications',
       'Protocol editor',
       'Calculation rules',
+      'Mouse House',
       'Parasite lines',
       'Papers',
       'Instruments',

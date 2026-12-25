@@ -5,7 +5,7 @@
 
 const box = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
 
-export type IconName = 'today' | 'projects' | 'experiments' | 'protocols' | 'notes' | 'book' | 'plan' | 'todos' | 'calc' | 'cultures' | 'plasmids' | 'primers' | 'reagents' | 'recipes' | 'samples' | 'instruments' | 'settings' | 'more' | 'features' | 'cuts' | 'strands' | 'search' | 'papers' | 'people'
+export type IconName = 'today' | 'projects' | 'experiments' | 'protocols' | 'notes' | 'book' | 'plan' | 'todos' | 'calc' | 'cultures' | 'plasmids' | 'primers' | 'reagents' | 'recipes' | 'samples' | 'instruments' | 'settings' | 'more' | 'features' | 'cuts' | 'strands' | 'search' | 'papers' | 'people' | 'mice'
 
 export function NavIcon({ name }: { name: IconName }) {
   switch (name) {
@@ -104,6 +104,16 @@ export function NavIcon({ name }: { name: IconName }) {
           <path d="M3.5 9.5h17v11h-17z" />
           <path d="M3.5 9.5 6 5.5h12l2.5 4" />
           <path d="M9.5 13v4.5a2.5 2.5 0 0 0 5 0V13z" />
+        </svg>
+      )
+    case 'mice':
+      // A cage seen from the front at an angle, with its wire lid.
+      return (
+        <svg {...box} aria-hidden="true">
+          <path d="M4 9.5h13v10H4z" />
+          <path d="M4 9.5 7 5.5h13l-3 4" />
+          <path d="M17 9.5 20 5.5v10l-3 4" />
+          <path d="M8 13v3M12.5 13v3" />
         </svg>
       )
     case 'instruments':

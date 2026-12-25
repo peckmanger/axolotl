@@ -1,5 +1,6 @@
 import type { CalendarEvent } from './calendar'
 import type { CultureLine } from './cultures'
+import { showCage, showMouse, type Cage, type Mouse } from './mice'
 import { moduleSummary } from './modules'
 import type { Note } from './notes'
 import type { Plasmid, Primer } from './plasmids'
@@ -17,7 +18,7 @@ import { showCode } from './codes'
 // query matches when every word in it is found somewhere in the item, and
 // the score prefers the title, then tags and codes, then the rest.
 
-export type SearchKind = 'project' | 'experiment' | 'protocol' | 'reagent' | 'recipe' | 'plasmid' | 'primer' | 'note' | 'culture' | 'event' | 'task' | 'paper' | 'overview'
+export type SearchKind = 'project' | 'experiment' | 'protocol' | 'reagent' | 'recipe' | 'plasmid' | 'primer' | 'note' | 'culture' | 'mouse' | 'event' | 'task' | 'paper' | 'overview'
 
 export const SEARCH_KINDS: { id: SearchKind; label: string }[] = [
   { id: 'experiment', label: 'Experiment' },
@@ -29,6 +30,7 @@ export const SEARCH_KINDS: { id: SearchKind; label: string }[] = [
   { id: 'primer', label: 'Primer' },
   { id: 'note', label: 'Note' },
   { id: 'culture', label: 'Culture' },
+  { id: 'mouse', label: 'Mouse' },
   { id: 'event', label: 'Calendar' },
   { id: 'task', label: 'To-do' },
   { id: 'paper', label: 'Paper' },
@@ -167,6 +169,8 @@ export interface SearchSources {
   primers: Primer[]
   notes: Note[]
   cultures: CultureLine[]
+  mice?: Mouse[]
+  cages?: Cage[]
   events: CalendarEvent[]
   tasks: Task[]
   /** Empty on the phone, which has no papers. */
@@ -218,6 +222,19 @@ export function searchItems(s: SearchSources): SearchItem[] {
   for (const p of s.primers) out.push({ kind: 'primer', id: p.id, title: p.name, keys: [p.sequence, p.binds ?? ''], body: plain(p.notes ?? ''), path: `/primers/${p.id}`, sub: joined(p.direction === 'fwd' ? 'Forward' : 'Reverse', p.binds) })
   for (const n of s.notes) out.push({ kind: 'note', id: n.id, title: n.title || 'Untitled note', keys: [...n.tags, ...n.tags.map((t) => `#${t}`), n.category ?? ''], body: plain(n.body), path: `/notes/${n.id}`, date: n.due, sub: joined(n.category, projectName(n.project_id)) })
   for (const c of s.cultures) out.push({ kind: 'culture', id: c.id, title: c.name, keys: [c.organism ?? '', c.strain ?? ''], body: plain(c.source ?? ''), path: `/cultures/${c.id}`, date: c.thawed_on, sub: joined(c.organism, c.strain) })
+  for (const m of s.mice ?? []) {
+    const cage = (s.cages ?? []).find((c) => c.id === m.cage_id)
+    out.push({
+      kind: 'mouse',
+      id: m.id,
+      title: showMouse(m.number),
+      keys: [m.lab_no ?? '', m.ear_tag ?? '', m.strain ?? '', m.line ?? '', m.genotype ?? '', m.litter ?? '', cage ? showCage(cage.number) : ''],
+      body: plain(joined(m.features, m.notes, m.responsible)),
+      path: `/mice/${m.id}`,
+      date: m.born_on,
+      sub: joined(cage ? showCage(cage.number) : null, m.strain, m.fur),
+    })
+  }
   for (const e of s.events) out.push({ kind: 'event', id: e.id, title: e.title, keys: [], body: '', path: `/calendar?day=${e.day}`, date: e.day, sub: joined(e.day, e.time, projectName(e.project_id)) })
   for (const t of s.tasks) out.push({ kind: 'task', id: t.id, title: t.title, keys: [], body: plain(t.notes ?? ''), path: '/todos', date: t.due, sub: joined(t.due ? `due ${t.due}` : null, t.done ? 'done' : null, projectName(t.project_id)) })
   for (const p of s.papers)
