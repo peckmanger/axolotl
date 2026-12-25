@@ -1,5 +1,5 @@
 import type { Kind, Row } from '../../src/storage/kinds'
-import { RemoteError, type ForeignRemote, type LabRemote, type LabState, type RemoteStore, type SharedRemote, type ShareState, type TogetherState, type ServerRow, type SyncPosition } from '../../src/storage/sync/remote'
+import { RemoteError, type CloudUsage, type ForeignRemote, type LabRemote, type LabState, type RemoteStore, type SharedRemote, type ShareState, type TogetherState, type ServerRow, type SyncPosition } from '../../src/storage/sync/remote'
 import { as, type Db } from '../db/pg'
 
 // A RemoteStore that talks SQL to PGlite as a signed-in user. It stands in for
@@ -94,6 +94,11 @@ export class PgliteRemote implements RemoteStore {
 
   insert(kind: Kind, row: Row) {
     return this.write(kind, row, false)
+  }
+
+  async usage(): Promise<CloudUsage[]> {
+    const res = await this.run(() => this.db.query<CloudUsage>('select kind, rows::int as rows, bytes::int as bytes from storage_usage()'))
+    return res.rows
   }
 
   async purge(kind: Kind, id: string): Promise<void> {
