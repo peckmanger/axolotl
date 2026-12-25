@@ -5,7 +5,7 @@ import type { Row } from '../storage/kinds'
 import { useOptionalRecords } from '../storage/StorageProvider'
 import type { Storage } from '../storage/storage'
 
-// The Mouse House settings (V2.37.0), kept the way the working hours and the
+// The Mouse House settings (V2.M1.0), kept the way the working hours and the
 // parasite lines are: one synced user_settings record, so the computer and
 // the phone warn about the same things, with a copy in localStorage so the
 // first render already has them.

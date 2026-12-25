@@ -2446,7 +2446,7 @@ tr.dim td { color: var(--grey); }
 .handover label.check { flex-wrap: nowrap; align-items: flex-start; }
 .handover .check input { flex: none; }
 
-/* ---------------------------------------------------- Mouse House (V2.37.0) */
+/* ---------------------------------------------------- Mouse House (V2.M1.0) */
 
 :root { --cage-front: rgba(205, 226, 236, .5); --cage-side: rgba(150, 184, 200, .55); --signal-deep: #c93f00; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { --cage-front: rgba(60, 86, 100, .55); --cage-side: rgba(40, 62, 74, .6); } }

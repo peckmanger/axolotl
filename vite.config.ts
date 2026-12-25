@@ -64,8 +64,12 @@ const demoSite = process.env.VITE_DEMO_SITE === '1'
 
 // Shown on the sign-in and settings screens, so you can tell which version is running.
 // The release (V2.0.1, …) comes from package.json and leads, as it is what a bug report names.
-const release = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version
-const build = `V${release} · ${(process.env.GITHUB_SHA ?? 'local').slice(0, 7)} · ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC`
+// `version` is what npm needs and must stay plain numbers; `release` is what
+// the app shows, for a line of releases numbered another way (V2.M1.0, the
+// Mouse House). Without one, the version is shown as it stands.
+const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string; release?: string }
+const release = pkg.release ?? `V${pkg.version}`
+const build = `${release} · ${(process.env.GITHUB_SHA ?? 'local').slice(0, 7)} · ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC`
 
 export default defineConfig({
   base,

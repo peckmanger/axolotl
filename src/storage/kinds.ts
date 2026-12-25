@@ -58,7 +58,7 @@ export const RULES: Record<Kind, KindRule> = {
   // A tube's history (V2.16.0). Only ever added to, like run entries: a
   // history that can be rewritten is not a history.
   sample_events: { write: 'insert', phoneWritable: true, folderAuthored: true },
-  // The Mouse House (V2.37.0): the cages, the mice in them, and what has
+  // The Mouse House (V2.M1.0): the cages, the mice in them, and what has
   // happened to each. Mice are moved and looked over in the animal room, so
   // the phone may write them; a mouse's history is only ever added to.
   mouse_cages: { write: 'upsert', phoneWritable: true, folderAuthored: true },

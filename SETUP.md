@@ -1541,7 +1541,7 @@ Nothing to set up, and no SQL.
   but its target is missing, Axolotl looks for the caption or the numbered
   reference in the text, and says so if it finds none.
 
-## Part 33 · Mouse House, first part (V2.37.0)
+## Part 33 · Mouse House, first part (V2.M1.0)
 
 **Run the SQL first.** Supabase → SQL Editor → paste
 `supabase/migrations/20261223090000_mouse_house.sql` → Run. It makes three

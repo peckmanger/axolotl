@@ -2,6 +2,7 @@
   "name": "lab-companion",
   "private": true,
   "version": "2.37.0",
+  "release": "V2.M1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",

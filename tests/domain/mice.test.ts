@@ -25,7 +25,7 @@ import {
 import { code128Bars, code128Values } from '../../src/domain/code128'
 import { toCsv } from '../../src/domain/csv'
 
-// The Mouse House (V2.37.0): the rules behind the cages and the cards.
+// The Mouse House (V2.M1.0): the rules behind the cages and the cards.
 
 const cage = (n: number, fields: Partial<Cage> = {}) => ({ ...newCage(n), id: `c${n}`, ...fields })
 const mouse = (n: number, fields: Partial<Mouse> = {}) => ({ ...newMouse(n), id: `m${n}`, ...fields })

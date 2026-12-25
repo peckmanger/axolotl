@@ -4,7 +4,7 @@ import { saveMouseRules, useMouseRules } from '../lib/mouseStore'
 import { useAction } from '../lib/useAction'
 import { useCanWrite, useStorage } from '../storage/StorageProvider'
 
-// Settings → Mouse House (V2.37.0). Every automatic behaviour ships with the
+// Settings → Mouse House (V2.M1.0). Every automatic behaviour ships with the
 // setting that governs it, so the limit the cages warn about, and the
 // warnings themselves, are here.
 

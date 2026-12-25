@@ -37,7 +37,7 @@ export interface AlertInput {
   tasks: Task[]
   /** Your tubes (V2.14.0): the ones with nowhere to go need you. */
   samples?: Sample[]
-  /** The Mouse House (V2.37.0): cages that hold one mouse, if that warning is on. */
+  /** The Mouse House (V2.M1.0): cages that hold one mouse, if that warning is on. */
   lonely?: { cage: Cage; mouse: Mouse }[]
   hours?: WorkingHours
   /** Problems the app already knows about by itself. */

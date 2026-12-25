@@ -14,7 +14,7 @@ import type { Row } from '../../src/storage/kinds'
 import { FakeDirHandle, FakeDisk, memoryHandleStore } from '../fakes/fakeFs'
 import { quietSync } from '../fakes/quietSync'
 
-// The Mouse House through the screens (V2.37.0): the shelf, the cards a cage
+// The Mouse House through the screens (V2.M1.0): the shelf, the cards a cage
 // shows, the page for one mouse, and the two settings that govern them.
 
 let n = 0

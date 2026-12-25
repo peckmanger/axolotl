@@ -1,6 +1,6 @@
 import { as, freshDb, USER_A, USER_B, type Db } from './pg'
 
-// The Mouse House in Postgres (V2.37.0): each person sees only their own
+// The Mouse House in Postgres (V2.M1.0): each person sees only their own
 // cages and mice, a mouse sits in a cage of the same owner, and the history
 // can only be added to — it is the record an animal facility may be asked
 // about, so nothing in it can be rewritten or removed.

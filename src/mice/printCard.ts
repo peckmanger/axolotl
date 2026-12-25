@@ -4,7 +4,7 @@ import { markingText, showMouse, type Mouse, type MouseLookups } from '../domain
 import { printPage } from '../export/ExportPanel'
 import { appUrl } from './MouseCodes'
 
-// The printed card for a mouse (V2.37.0): the facts, the marking and the two
+// The printed card for a mouse (V2.M1.0): the facts, the marking and the two
 // codes on one sheet, through the browser's own print dialogue — which is
 // also how it is saved as a PDF.
 

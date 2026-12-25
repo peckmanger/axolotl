@@ -58,7 +58,7 @@ import { CodeBlock } from './MouseCodes'
 import { printCard } from './printCard'
 import { useAllCages, useMouseEvents, useMouseHouse } from './useMice'
 
-// The Mouse House (V2.37.0): the cages as they stand on the shelf, the mice
+// The Mouse House (V2.M1.0): the cages as they stand on the shelf, the mice
 // in the one you pick, and a table of every mouse under them. A mouse's
 // number is permanent — M-0248 is that mouse for ever — and your own lab
 // number sits beside it.

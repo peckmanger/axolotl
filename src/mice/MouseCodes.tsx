@@ -2,7 +2,7 @@ import QRCode from 'qrcode'
 import { useEffect, useState } from 'react'
 import { code128Bars } from '../domain/code128'
 
-// A code per cage and per mouse (V2.37.0). The QR holds the address of the
+// A code per cage and per mouse (V2.M1.0). The QR holds the address of the
 // page in Axolotl, so the phone's own camera opens it; the barcode holds the
 // number itself, for a reader at the bench.
 
