@@ -256,6 +256,8 @@ const RESTORE_ORDER: Kind[] = [
   'mouse_cages',
   'mice',
   'mouse_events',
+  'mouse_readings',
+  'mouse_discards',
   'calendar_events',
   'tasks',
   'notes',

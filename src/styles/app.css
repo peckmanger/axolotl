@@ -31,6 +31,7 @@
   --k-digest: #b24a00;
   --k-gibson: #0f766e;
   --k-instrument: #4a4a4a;
+  --k-mice: #a0522d;
   /* What kind of sample a tube holds, as a dot in a box (V2.13.3). */
   --s-dna: #2f6fed;
   --s-rna: #00a9cc;
@@ -105,6 +106,7 @@
   --k-digest: #ff8a3d;
   --k-gibson: #35c4b4;
   --k-instrument: #c2c2c2;
+  --k-mice: #d9a07a;
     --k-incub: #f06bb2;
     --k-imaging: #2fc2ae;
     --k-gel: #8e9bff;
@@ -113,6 +115,7 @@
     --k-digest: #ff8a3d;
     --k-gibson: #35c4b4;
     --k-instrument: #c2c2c2;
+  --k-mice: #d9a07a;
     /* Sample kinds, lifted for black (V2.13.3). */
     --s-dna: #5b92ff;
     --s-rna: #35c6ea;
@@ -164,6 +167,7 @@
   --k-digest: #ff8a3d;
   --k-gibson: #35c4b4;
   --k-instrument: #c2c2c2;
+  --k-mice: #d9a07a;
   /* Sample kinds, lifted for black (V2.13.3). */
   --s-dna: #5b92ff;
   --s-rna: #35c6ea;
@@ -207,6 +211,8 @@ a { color: inherit; }
   font-size: 10.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase;
 }
 .eyebrow.signal { color: var(--signal); }
+/* A unit keeps its own case: µL uppercased reads as ML. */
+.eyebrow .unit { text-transform: none; }
 .h1 {
   font-family: var(--f-display); font-weight: 900; letter-spacing: -.03em;
   font-size: clamp(26px, 4vw, 34px); line-height: 1.05; margin: 4px 0 0;
@@ -2495,8 +2501,23 @@ tr.dim td { color: var(--grey); }
 .two-col > div > .ov-region { margin-bottom: 22px; }
 .two-col { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 28px; align-items: start; }
 
+/* ------------------------------------------ a mouse on a study (V2.M2.0) */
+
+/* The Mice element in a protocol, and the panels on a mouse's page. */
+.mice-step { border: var(--rule); padding: 10px 12px; }
+.mice-step .plain { margin: 6px 0 0; }
+.big-line { margin: 4px 0 10px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.actions.wrap { flex-wrap: wrap; row-gap: 8px; }
+.field.tight { margin: 0; min-width: 92px; }
+.field.tight .eyebrow { display: block; margin-bottom: 2px; }
+.discard-line { border-left: 3px solid var(--ink); padding: 6px 0 6px 10px; margin-bottom: 8px; }
+.discard-line.corrected { border-left-color: var(--grey); color: var(--soft); }
+.discard-line .row { gap: 8px; }
+
 @media (max-width: 820px) {
   .two-col { grid-template-columns: 1fr; gap: 16px; }
   .shelf { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
   .fan { grid-template-columns: 1fr; }
+  .field.tight { min-width: 72px; }
+  .field.tight .input.sm { width: 100%; }
 }

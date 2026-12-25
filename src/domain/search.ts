@@ -228,11 +228,11 @@ export function searchItems(s: SearchSources): SearchItem[] {
       kind: 'mouse',
       id: m.id,
       title: showMouse(m.number),
-      keys: [m.lab_no ?? '', m.ear_tag ?? '', m.strain ?? '', m.line ?? '', m.genotype ?? '', m.litter ?? '', cage ? showCage(cage.number) : ''],
+      keys: [m.lab_no ?? '', m.ear_tag ?? '', m.strain ?? '', m.line ?? '', m.genotype ?? '', m.litter ?? '', m.study_group ?? '', m.infecting_parasite ?? '', m.cell_line ?? '', cage ? showCage(cage.number) : ''],
       body: plain(joined(m.features, m.notes, m.responsible)),
       path: `/mice/${m.id}`,
       date: m.born_on,
-      sub: joined(cage ? showCage(cage.number) : null, m.strain, m.fur),
+      sub: joined(cage ? showCage(cage.number) : null, m.strain, m.fur, m.study_group),
     })
   }
   for (const e of s.events) out.push({ kind: 'event', id: e.id, title: e.title, keys: [], body: '', path: `/calendar?day=${e.day}`, date: e.day, sub: joined(e.day, e.time, projectName(e.project_id)) })

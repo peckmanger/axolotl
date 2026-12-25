@@ -3,7 +3,7 @@ import type { CultureLine, CultureLog } from './cultures'
 import { careWeek } from './cultureCare'
 import type { Task } from './tasks'
 import type { Sample } from './samples'
-import { showCage, type Cage, type Mouse } from './mice'
+import { showCage, showMouse, type Cage, type Mouse } from './mice'
 import type { WorkingHours } from './workingHours'
 
 // V2.9.0: the alert area above the sync line. One short list of what the app
@@ -39,6 +39,9 @@ export interface AlertInput {
   samples?: Sample[]
   /** The Mouse House (V2.M1.0): cages that hold one mouse, if that warning is on. */
   lonely?: { cage: Cage; mouse: Mouse }[]
+  /** Mice at or above the endpoint, and mice whose tail bleed is overdue (V2.M2.0). */
+  atEndpoint?: { mouse: Mouse; value: number; endpoint: number }[]
+  bleedOverdue?: { mouse: Mouse; days: number }[]
   hours?: WorkingHours
   /** Problems the app already knows about by itself. */
   sync?: { error?: boolean; offline?: boolean; pending?: number }
@@ -102,6 +105,25 @@ export function alertsFor(input: AlertInput): Alert[] {
   // exist and they have numbers, but nobody could find them.
   for (const { cage, mouse } of input.lonely ?? [])
     out.push({ id: `alone-${cage.id}`, level: 'warn', text: `${showCage(cage.number)} has only one mouse in it`, to: `/mice?cage=${cage.id}`, about: [`alone:${mouse.id}`] })
+
+  // A mouse at its endpoint is the one line here that is about an animal's
+  // welfare, so it comes before the housekeeping.
+  for (const { mouse, value, endpoint } of input.atEndpoint ?? [])
+    out.push({
+      id: `endpoint-${mouse.id}`,
+      level: 'warn',
+      text: `${showMouse(mouse.number)} is at ${value >= 10 ? value.toFixed(1) : value.toFixed(2)} %, its endpoint is ${endpoint} %`,
+      to: `/mice/${mouse.id}`,
+      about: [`endpoint:${mouse.id}`],
+    })
+  for (const { mouse, days } of input.bleedOverdue ?? [])
+    out.push({
+      id: `bleed-${mouse.id}`,
+      level: 'note',
+      text: `${showMouse(mouse.number)} was due a tail bleed ${days === 1 ? 'yesterday' : `${days} days ago`}`,
+      to: `/mice/${mouse.id}`,
+      about: [`bleed:${mouse.id}:${days}`],
+    })
 
   const homeless = (input.samples ?? []).filter((s) => !s.deleted_at && (!s.box_id || !s.position))
   if (homeless.length) out.push({ id: 'unplaced', level: 'warn', text: `${plural(homeless.length, 'sample')} with no place yet`, to: '/samples?place=1', about: homeless.map((s) => `unplaced:${s.id}`) })

@@ -74,6 +74,18 @@ export interface Mouse {
   responsible: string | null
   features: string | null
   notes: string | null
+  // V2.M2.0: what a mouse is in a study for.
+  /** The arm of the study it belongs to, as the protocol's element names it. */
+  study_group: string | null
+  /** The day it was infected: day 0 of its counts. */
+  infected_on: string | null
+  infecting_parasite: string | null
+  /** The cell line it was given, and whether that line came from a transfection. */
+  cell_line: string | null
+  transfected: boolean
+  /** Its own endpoint and bleed interval, where they differ from Settings. */
+  endpoint_percent: number | null
+  bleed_every_days: number | null
   deleted_at?: string | null
 }
 
@@ -93,6 +105,7 @@ export interface MouseEvent {
 
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v : null)
 const day = (v: unknown) => str(v)?.slice(0, 10) ?? null
+const num = (v: unknown) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v))
 const oneOf = <T extends string>(v: unknown, list: readonly { id: T }[], fallback: T): T => (list.some((x) => x.id === v) ? (v as T) : fallback)
 
 export const toCage = (d: Record<string, unknown>): Cage => ({
@@ -128,6 +141,13 @@ export const toMouse = (d: Record<string, unknown>): Mouse => ({
   responsible: str(d.responsible),
   features: str(d.features),
   notes: str(d.notes),
+  study_group: str(d.study_group),
+  infected_on: day(d.infected_on),
+  infecting_parasite: str(d.infecting_parasite),
+  cell_line: str(d.cell_line),
+  transfected: d.transfected === true,
+  endpoint_percent: num(d.endpoint_percent),
+  bleed_every_days: num(d.bleed_every_days),
   deleted_at: str(d.deleted_at),
 })
 
@@ -187,6 +207,13 @@ export const newMouse = (number: number, fields: Partial<Mouse> = {}): Mouse => 
   responsible: null,
   features: null,
   notes: null,
+  study_group: null,
+  infected_on: null,
+  infecting_parasite: null,
+  cell_line: null,
+  transfected: false,
+  endpoint_percent: null,
+  bleed_every_days: null,
   deleted_at: null,
   ...fields,
 })
@@ -212,17 +239,41 @@ export interface MouseRules {
   warnFull: boolean
   warnAlone: boolean
   scheme: MarkingScheme
+  /** The count above which a mouse should be taken off the study soon, %. */
+  endpointPercent: number
+  warnEndpoint: boolean
+  /** How many days between tail bleeds while a study runs. */
+  bleedEveryDays: number
+  /** Weeks without a positive count after which a mouse can be used again. */
+  reuseWeeks: number
 }
-export const DEFAULT_MOUSE_RULES: MouseRules = { cageLimit: 3, warnFull: true, warnAlone: true, scheme: 'tail' }
+export const DEFAULT_MOUSE_RULES: MouseRules = {
+  cageLimit: 3,
+  warnFull: true,
+  warnAlone: true,
+  scheme: 'tail',
+  endpointPercent: 20,
+  warnEndpoint: true,
+  bleedEveryDays: 2,
+  reuseWeeks: 6,
+}
 
 export function cleanMouseRules(v: unknown): MouseRules {
   const d = (v ?? {}) as Partial<MouseRules>
-  const n = Math.round(Number(d.cageLimit))
+  const whole = (x: unknown, fallback: number, lo: number, hi: number) => {
+    const n = Math.round(Number(x))
+    return Number.isFinite(n) && n >= lo ? Math.min(n, hi) : fallback
+  }
+  const pc = Number(d.endpointPercent)
   return {
-    cageLimit: Number.isFinite(n) && n >= 1 ? Math.min(n, 20) : DEFAULT_MOUSE_RULES.cageLimit,
+    cageLimit: whole(d.cageLimit, DEFAULT_MOUSE_RULES.cageLimit, 1, 20),
     warnFull: typeof d.warnFull === 'boolean' ? d.warnFull : true,
     warnAlone: typeof d.warnAlone === 'boolean' ? d.warnAlone : true,
     scheme: MARKING_SCHEMES.some((s) => s.id === d.scheme && s.offered) ? d.scheme! : 'tail',
+    endpointPercent: Number.isFinite(pc) && pc > 0 && pc <= 100 ? pc : DEFAULT_MOUSE_RULES.endpointPercent,
+    warnEndpoint: typeof d.warnEndpoint === 'boolean' ? d.warnEndpoint : true,
+    bleedEveryDays: whole(d.bleedEveryDays, DEFAULT_MOUSE_RULES.bleedEveryDays, 1, 365),
+    reuseWeeks: whole(d.reuseWeeks, DEFAULT_MOUSE_RULES.reuseWeeks, 1, 52),
   }
 }
 
@@ -288,11 +339,18 @@ const WATCHED: { key: keyof Mouse; label: string }[] = [
   { key: 'status', label: 'Status' },
   { key: 'responsible', label: 'Responsible' },
   { key: 'features', label: 'Features' },
+  { key: 'study_group', label: 'Study group' },
+  { key: 'infected_on', label: 'Infected' },
+  { key: 'infecting_parasite', label: 'Infecting parasite' },
+  { key: 'cell_line', label: 'Cell line' },
+  { key: 'transfected', label: 'From a transfection' },
+  { key: 'endpoint_percent', label: 'Endpoint' },
+  { key: 'bleed_every_days', label: 'Bleed every' },
 ]
 
 /** One history line per edit, naming what changed; null when nothing watched did. */
 export function changeEvent(before: Mouse, after: Mouse): MouseEvent | null {
-  const say = (v: unknown) => (v === null || v === undefined || v === '' ? 'empty' : String(v))
+  const say = (v: unknown) => (v === null || v === undefined || v === '' ? 'empty' : v === true ? 'yes' : v === false ? 'no' : String(v))
   const parts = WATCHED.filter((w) => before[w.key] !== after[w.key]).map((w) => `${w.label}: ${say(before[w.key])} → ${say(after[w.key])}`)
   if (before.mother_id !== after.mother_id || before.father_id !== after.father_id) parts.push('Parents changed')
   if (!parts.length) return null
@@ -372,7 +430,7 @@ export function sortMice(list: Mouse[], by: MouseSort, up: boolean, cageNo: (id:
 }
 
 export const mouseMatches = (m: Mouse, cage: Cage | undefined, q: string) => {
-  const hay = [showMouse(m.number), m.lab_no, m.ear_tag, m.strain, m.line, m.genotype, m.litter, m.responsible, cage && showCage(cage.number), cage?.name].filter(Boolean).join(' ').toLowerCase()
+  const hay = [showMouse(m.number), m.lab_no, m.ear_tag, m.strain, m.line, m.genotype, m.litter, m.responsible, m.study_group, m.infecting_parasite, m.cell_line, cage && showCage(cage.number), cage?.name].filter(Boolean).join(' ').toLowerCase()
   return q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w))
 }
 
@@ -406,6 +464,11 @@ export function mouseFacts(m: Mouse, look: MouseLookups): { label: string; value
     { label: 'Father', value: parent(m.father_id) },
     { label: 'Litter', value: m.litter ?? '' },
     { label: 'Status', value: statusLabel(m.status) },
+    { label: 'Study group', value: m.study_group ?? '' },
+    { label: 'Infected', value: m.infected_on ?? '' },
+    { label: 'Infecting parasite', value: m.infecting_parasite ?? '' },
+    { label: 'Cell line', value: m.cell_line ?? '' },
+    { label: 'From a transfection', value: m.transfected ? 'yes' : '' },
     { label: 'Latest experiment', value: look.experiment(m.experiment_ref) },
     { label: 'Responsible', value: m.responsible ?? '' },
     { label: 'Features', value: m.features ?? '' },

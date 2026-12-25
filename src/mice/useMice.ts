@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { toCage, toMouse, toMouseEvent, type Cage, type Mouse, type MouseEvent } from '../domain/mice'
+import { toDiscard, toReading, type MouseDiscard, type MouseReading } from '../domain/miceWatch'
 import { useOptionalRecords } from '../storage/StorageProvider'
 
 /**
@@ -24,4 +25,16 @@ export function useAllCages(): Cage[] {
 export function useMouseEvents(): MouseEvent[] {
   const rows = useOptionalRecords('mouse_events')
   return useMemo(() => rows.map((r) => toMouseEvent(r.data)), [rows])
+}
+
+/** Counts, bleeds and weights (V2.M2.0). Append-only, so nothing is filtered out. */
+export function useMouseReadings(): MouseReading[] {
+  const rows = useOptionalRecords('mouse_readings')
+  return useMemo(() => rows.map((r) => toReading(r.data)), [rows])
+}
+
+/** The discard log, corrections and all. */
+export function useMouseDiscards(): MouseDiscard[] {
+  const rows = useOptionalRecords('mouse_discards')
+  return useMemo(() => rows.map((r) => toDiscard(r.data)), [rows])
 }

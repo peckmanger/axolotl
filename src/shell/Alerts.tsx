@@ -16,6 +16,8 @@ import { useStorageUnits } from '../samples/useSamples'
 import { useMouseHouse } from '../mice/useMice'
 import { useMouseRules } from '../lib/mouseStore'
 import { isAlone, miceIn } from '../domain/mice'
+import { bleedDue, endpointState, readingsOf } from '../domain/miceWatch'
+import { useMouseReadings } from '../mice/useMice'
 
 // V2.9.0: the alert area, the strip above the sync line. What the app has
 // noticed and you have not — a lot past its date, a culture that needed
@@ -31,6 +33,7 @@ export function useAlerts(): Alert[] {
   const { cages, mice } = useMouseHouse()
   const mouseRules = useMouseRules()
   const lonely = cages.filter((c) => isAlone(mice, c.id, mouseRules)).map((c) => ({ cage: c, mouse: miceIn(mice, c.id)[0] }))
+  const readings = useMouseReadings()
   const hours = useWorkingHours()
   const today = localToday()
   const folderMissing = storage.role === 'master' && !storage.readOnly && folder.state !== 'ready'
@@ -56,6 +59,23 @@ export function useAlerts(): Alert[] {
   const offers = useOffers()
   const witness = useAskedToWitness()
   const held = storage.held?.items.length ?? 0
+  // The two Mouse House lines that are about an animal rather than a cage.
+  const atEndpoint = useMemo(() => {
+    if (!mouseRules.warnEndpoint) return []
+    const now = new Date()
+    return mice.flatMap((m) => {
+      const end = endpointState(m, readingsOf(readings, m.id), mouseRules, now)
+      return end.state === 'over' && end.value !== null ? [{ mouse: m, value: end.value, endpoint: end.endpoint }] : []
+    })
+  }, [mice, readings, mouseRules])
+  const bleedOverdue = useMemo(
+    () =>
+      mice.flatMap((m) => {
+        const due = bleedDue(m, readings, mouseRules, today)
+        return due && due.overdueDays > 0 ? [{ mouse: m, days: due.overdueDays }] : []
+      }),
+    [mice, readings, mouseRules, today],
+  )
   return useMemo(
     () =>
       alertsFor({
@@ -67,6 +87,8 @@ export function useAlerts(): Alert[] {
         tasks: taskRecords.map((r) => toTask(r.data)),
         samples,
         lonely,
+        atEndpoint,
+        bleedOverdue,
         hours,
         sync: { error: sync.state === 'error', offline: !online || sync.state === 'offline', pending: sync.pending },
         folderMissing,
@@ -76,7 +98,7 @@ export function useAlerts(): Alert[] {
         offers,
         witness,
       }),
-    [today, reagentRecords, lotRecords, lines, logs, taskRecords, samples, cages, mice, mouseRules, hours, sync.state, sync.pending, online, folderMissing, held, backup, waiting, offers, witness],
+    [today, reagentRecords, lotRecords, lines, logs, taskRecords, samples, cages, mice, mouseRules, atEndpoint, bleedOverdue, hours, sync.state, sync.pending, online, folderMissing, held, backup, waiting, offers, witness],
   )
 }
 

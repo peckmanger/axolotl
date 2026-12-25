@@ -55,6 +55,7 @@ import { useCanWrite, useStorage } from '../storage/StorageProvider'
 import type { Row } from '../storage/kinds'
 import { CageBox, FurDot, Marking } from './Drawings'
 import { CodeBlock } from './MouseCodes'
+import { MouseBleeds, MouseCounts, MouseDiscardLog } from './MouseWatch'
 import { printCard } from './printCard'
 import { useAllCages, useMouseEvents, useMouseHouse } from './useMice'
 
@@ -681,6 +682,24 @@ export function MouseForm({
         </select>
       </div>
       <div className="grid-two">
+        {field('group', 'Study group', draft.study_group, (v) => set({ study_group: v.trim() || null }), 'text', 'Treated, control…')}
+        {field('inf', 'Infected on', draft.infected_on, (v) => set({ infected_on: v || null }), 'date')}
+      </div>
+      <div className="grid-two">
+        {field('par', 'Infecting parasite', draft.infecting_parasite, (v) => set({ infecting_parasite: v.trim() || null }), 'text', 'P. berghei ANKA')}
+        {field('cell', 'Cell line', draft.cell_line, (v) => set({ cell_line: v.trim() || null }))}
+      </div>
+      <label className="checkline">
+        <input type="checkbox" checked={draft.transfected} onChange={(e) => set({ transfected: e.target.checked })} />
+        <span>The line it was given came from a transfection</span>
+      </label>
+      <div className="grid-two">
+        {field('end', `Endpoint %, its own (Settings says ${rules.endpointPercent})`, draft.endpoint_percent === null ? null : String(draft.endpoint_percent), (v) =>
+          set({ endpoint_percent: v.trim() === '' ? null : Number(v) }), 'number')}
+        {field('bleed', `Bleed every days, its own (Settings says ${rules.bleedEveryDays})`, draft.bleed_every_days === null ? null : String(draft.bleed_every_days), (v) =>
+          set({ bleed_every_days: v.trim() === '' ? null : Math.round(Number(v)) }), 'number')}
+      </div>
+      <div className="grid-two">
         {field('resp', 'Responsible', draft.responsible, (v) => set({ responsible: v.trim() || null }))}
         {field('feat', 'Special features', draft.features, (v) => set({ features: v.trim() || null }))}
       </div>
@@ -788,6 +807,8 @@ export function MousePage() {
             <Marking scheme={mouse.marking_scheme} marking={mouse.marking} />
             <p className="mark-caption">{markingText(mouse)}</p>
           </section>
+          <MouseCounts mouse={mouse} />
+          <MouseBleeds mouse={mouse} />
           <section className="ov-region">
             <div className="ov-head">
               <h2 className="h3">History</h2>
@@ -819,6 +840,7 @@ export function MousePage() {
               </ul>
             </section>
           )}
+          <MouseDiscardLog mouse={mouse} />
         </div>
         <aside>
           <div className="panel-box">

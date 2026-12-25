@@ -1582,6 +1582,51 @@ Settings → Backup and security. Safe to run twice.
   and whether each warning shows.
 * Mice are yours alone. They are not in the lab library, they are not shared,
   and a handover leaves them with you, as with your samples.
-* **Not here yet** (the next part): experiments with mice, the readings and the
-  chart, scheduled tail bleeds, the endpoint, the discard log and the mouse
-  calendar.
+* The rest came in the second part, below.
+
+## Part 34 · Mouse House, second part (V2.M2.0)
+
+**Run the SQL first.** Supabase → SQL Editor → paste
+`supabase/migrations/20261225140000_mouse_house_two.sql` → Run. It adds seven
+columns to `mice` and makes two tables, `mouse_readings` and `mouse_discards`,
+and counts them in Settings → Backup and security. Safe to run twice.
+
+* **The Mice element.** In the protocol builder, under **Animals**, an element
+  that names the mice a protocol works on, splits them into study groups, and
+  says what they are given: the infecting parasite, the cell line, and whether
+  that line came from a transfection. Tick **This step is the infection** and
+  the day the run starts becomes day 0 for those animals.
+* **Starting a run links them.** The mice named by the element are put on the
+  study, linked to the experiment, given their group and their day 0, and a
+  line goes into each one's history. Starting the same protocol again changes
+  nothing and writes nothing twice; day 0 is never moved. The experiment page
+  has a **Mice** section, with a button for the case where the element changed
+  after the run began.
+* **Parasitaemia.** A mouse's page takes a count, the stage, the blood taken
+  and a note. The chart is the culture chart: the counts joined by a solid
+  line, then a dashed estimate through now and up to two days ahead, at the
+  rate measured between the last two counts. A count older than three days is
+  shown as it was read rather than carried forward.
+* **The endpoint** is the count above which a mouse should come off the study
+  soon. You set it in Settings; a single mouse can have its own. At or above
+  it, the page says so and so does the Notification Center. "Near" means the
+  estimate reaches it within a day.
+* **Tail bleeds** are due at the interval you set, counted from the last bleed
+  or from the day of infection. While the experiment is running the next one
+  goes on the calendar; the entry disappears when the experiment finishes or
+  the mouse leaves. That is the mouse's own calendar: it exists only while a
+  study does.
+* **Reuse after a transfection.** A mouse given a transfected line that has
+  never been positive can be used again after six weeks, which is settable. A
+  single positive count ends that for good, and the page says when it was.
+* **The discard log** is the legal record: the day it happened, the reason, the
+  method, who carried it out, the approval or licence number, the witness and
+  where the carcass went. Writing it takes the mouse off the list and out of
+  its cage, keeping its number, history and counts. Nothing in the log can be
+  changed or removed — the database grants no update and no delete — so a
+  correction is a new line that names the line it corrects, and both are shown.
+  **CSV** writes the log out, corrections and all.
+* **Settings → Mouse House** gained the endpoint, the bleed interval, the weeks
+  before reuse, and the switch for the endpoint warning.
+* Readings and the discard log are yours alone, like the mice themselves, and
+  they are in the backup under `mice/readings` and `mice/discards`.

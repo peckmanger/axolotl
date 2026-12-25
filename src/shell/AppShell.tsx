@@ -15,6 +15,7 @@ import { useNotes } from '../notes/NotesPages'
 import { noteTitle } from '../domain/notes'
 import { Renumber } from '../projects/Renumber'
 import { CultureReminders } from '../cultures/CultureReminders'
+import { MouseReminders } from '../mice/MouseReminders'
 import { ScrollTop } from './ScrollTop'
 import { NavIcon, type IconName } from './NavIcons'
 import { createPortal } from 'react-dom'
@@ -373,6 +374,7 @@ export function AppShell() {
         <FolderBanner />
         <Renumber />
         <CultureReminders />
+        <MouseReminders />
         <ScrollTop />
         <Outlet />
       </div>

@@ -221,6 +221,8 @@ export function demoRecords(now = new Date()): { kind: Kind; row: Row }[] {
   experiment(4, id('project', 3), '0002-0000-0001', 'Choline depletion, conversion over 96 h', 'running', d(-3), null, 'Day 3 smears are made, counts on Monday.')
   experiment(5, id('project', 3), '0002-0000-0002', 'Serum vs AlbuMAX conversion', 'planned', d(6), null)
   experiment(6, id('project', 1), '0001-0000-0004', 'RSA on isolate PF-2026-12', 'planned', d(3), id('tmpl', 'srsa'))
+  // A running study on mice (V2.M2.0), so the Mouse House has counts to draw.
+  experiment(7, id('project', 3), '0002-0000-0003', 'Berghei ANKA, treated against vehicle', 'running', d(-5), null, 'Day 5 counts are in; the vehicle group is climbing.')
 
   // ---------------------------------------------------------- a finished run
   add('runs', { id: id('run', 1), protocol_version_id: id('pv', 'srsa1'), experiment_ref: id('experiment', 1), protocol_snapshot: { id: id('pv', 'srsa1'), name: 'Ring-stage survival assay (0–3 h)', version_no: 1, modules: [] }, status: 'finished', started_at: at(d(-9), '08:34'), finished_at: at(d(-8), '17:05'), device: 'iPhone' })
@@ -462,6 +464,69 @@ export function demoRecords(now = new Date()): { kind: Kind; row: Row }[] {
       mouseIn(mouseNo, c, k, furs[mouseNo % furs.length], mouseNo % 3 === 0 ? 'male' : 'female', 70 + mouseNo)
       add('mouse_events', { id: id('mouse-event', mouseNo), mouse_id: id('mouse', mouseNo), kind: 'added', text: `Added to C-${String(c).padStart(3, '0')}`, from_cage: null, to_cage: id('cage', c), experiment_ref: null, at: at(d(-40 + mouseNo), '09:30') })
     }
+  }
+
+  // Six of them are on a study (V2.M2.0): infected five days ago, counted
+  // daily, bled every other day. One has run past the endpoint, and one that
+  // was discarded keeps its log.
+  const infected = d(-5)
+  const study = [
+    { n: 4, group: 'Treated', counts: [0.2, 0.4, 0.5, 0.6, 0.7] },
+    { n: 5, group: 'Treated', counts: [0.3, 0.4, 0.4, 0.5, 0.6] },
+    { n: 6, group: 'Treated', counts: [0.2, 0.3, 0.4, 0.4, 0.5] },
+    { n: 8, group: 'Vehicle', counts: [0.3, 0.9, 2.6, 7.4, 18.5] },
+    { n: 9, group: 'Vehicle', counts: [0.2, 0.7, 2.1, 6.0, 14.8] },
+    { n: 10, group: 'Vehicle', counts: [0.3, 1.0, 3.1, 9.2, 23.4] },
+  ]
+  let readingNo = 0
+  for (const { n, group, counts } of study) {
+    const mouse = id('mouse', n)
+    if (!out.some((r) => r.kind === 'mice' && r.row.id === mouse)) continue
+    const was = out.find((r) => r.kind === 'mice' && r.row.id === mouse)!
+    was.row.status = 'study'
+    was.row.experiment_ref = id('experiment', 7)
+    was.row.study_group = group
+    was.row.infected_on = infected
+    was.row.infecting_parasite = 'P. berghei ANKA'
+    was.row.cell_line = 'ANKA-GFP'
+    was.row.transfected = true
+    counts.forEach((value, i) => {
+      readingNo++
+      add('mouse_readings', {
+        id: id('reading', readingNo), mouse_id: mouse, kind: 'parasitaemia', parasitaemia: value,
+        stage: 'rings', volume_ul: i % 2 === 0 ? 5 : null, weight_g: null, note: null,
+        experiment_ref: id('experiment', 7), at: at(d(-4 + i), '09:20'),
+      })
+    })
+    readingNo++
+    add('mouse_readings', {
+      id: id('reading', readingNo), mouse_id: mouse, kind: 'bleed', parasitaemia: null, stage: null,
+      volume_ul: 20, weight_g: null, note: 'Tail bleed for the smear', experiment_ref: id('experiment', 7), at: at(d(-2), '09:25'),
+    })
+    add('mouse_events', {
+      id: id('mouse-event', 100 + n), mouse_id: mouse, kind: 'experiment',
+      text: `Put on the study, group ${group}, infected on ${infected} with P. berghei ANKA`,
+      from_cage: null, to_cage: null, experiment_ref: id('experiment', 7), at: at(infected, '09:00'),
+    })
+  }
+  // One animal that reached the endpoint and was taken off the study.
+  const discarded = out.find((r) => r.kind === 'mice' && r.row.id === id('mouse', 11))
+  if (discarded) {
+    discarded.row.status = 'left'
+    discarded.row.cage_id = null
+    discarded.row.infected_on = d(-12)
+    discarded.row.infecting_parasite = 'P. berghei ANKA'
+    add('mouse_discards', {
+      id: id('discard', 1), mouse_id: id('mouse', 11), at: at(d(-6), '11:40'), happened_on: d(-6),
+      reason: 'Parasitaemia above the endpoint of 20 %', method: 'Schedule 1, cervical dislocation after anaesthesia',
+      carried_out_by: 'Paul', approval_ref: 'PPL 70/1234', witness: 'Amith', carcass: 'Facility incinerator run of that day',
+      notes: null, corrects: null,
+    })
+    add('mouse_events', {
+      id: id('mouse-event', 111), mouse_id: id('mouse', 11), kind: 'left',
+      text: `Discarded on ${d(-6)}: parasitaemia above the endpoint of 20 % (Schedule 1, cervical dislocation after anaesthesia)`,
+      from_cage: null, to_cage: null, experiment_ref: null, at: at(d(-6), '11:40'),
+    })
   }
 
   // ---------------------------------------------------------- papers

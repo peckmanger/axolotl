@@ -12,6 +12,7 @@ import { GelPlanSummary } from '../gels/GelPlanBar'
 import { SequencePreview } from '../dna/SequenceStep'
 import { DigestView, GibsonView, PcrView } from '../dna/DnaSteps'
 import { InstrumentView } from '../instruments/InstrumentStep'
+import { MiceView } from '../mice/MiceStep'
 
 /** Small coloured square marking a module type. */
 export function TypeMark({ type }: { type: Module['type'] }) {
@@ -175,6 +176,8 @@ function ModuleBody({ m, ctx }: { m: Module; ctx: ViewCtx }) {
       return <GibsonView m={m} modules={modules} ctx={ctx} />
     case 'instrument':
       return <InstrumentView m={m} />
+    case 'mice':
+      return <MiceView m={m} />
     case 'conditions':
       return <ConditionsView set={m.set} />
   }
