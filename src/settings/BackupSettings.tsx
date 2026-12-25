@@ -10,7 +10,9 @@ import {
   restoreDrill,
   type RestoreReport,
 } from '../domain/backup'
-import { allowanceBytes, setBackupSettings, useBackupSettings } from '../lib/backupStore'
+import { cloudSize, shareBytes, shareUsed } from '../domain/cloudShare'
+import { useLabState } from '../lab/useLab'
+import { setBackupSettings, useBackupSettings } from '../lib/backupStore'
 import { appVersion } from './About'
 import { useAction } from '../lib/useAction'
 import { RichText } from '../notes/RichText'
@@ -21,18 +23,19 @@ import { useStorage } from '../storage/StorageProvider'
 // drill for putting it back, what the cloud is holding, and the switch that
 // stops this device syncing.
 
-const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(bytes > 10 * 1024 * 1024 ? 0 : 1)} MB`
 const niceDay = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'never')
 
 export function BackupSettings() {
   const { storage, sync } = useStorage()
   const settings = useBackupSettings()
+  const lab = useLabState()
   const { busy, error, run } = useAction()
   const [last, setLast] = useState<string | null>(null)
   const [report, setReport] = useState<RestoreReport | null>(null)
   const [said, setSaid] = useState<string | null>(null)
   const [usage, setUsage] = useState<CloudUsage[] | null>(null)
   const [usageProblem, setUsageProblem] = useState<string | null>(null)
+  const [admins, setAdmins] = useState(1)
   const [drill, setDrill] = useState(false)
   const file = useRef<HTMLInputElement>(null)
 
@@ -62,10 +65,26 @@ export function BackupSettings() {
     }
   }, [storage])
 
+  const isAdmin = !!lab?.admin
+  useEffect(() => {
+    if (!isAdmin || !storage.lab) return
+    let live = true
+    storage.lab.remote
+      .call<{ people: { admin: boolean; deactivated_at: string | null }[] }>('admin_overview')
+      .then((o) => live && setAdmins(o.people.filter((p) => p.admin && !p.deactivated_at).length))
+      .catch(() => undefined) // offline: one admin is the usual case
+    return () => {
+      live = false
+    }
+  }, [storage, isAdmin])
+
   const due = backupDue(last, sync.pending ?? 0, new Date(), settings.everyDays)
   const used = usage?.reduce((n, u) => n + u.bytes, 0) ?? 0
-  const allowance = allowanceBytes(settings)
-  const share = allowance > 0 ? Math.min(used / allowance, 1) : 0
+  // Without labs on the server there is one account, and it is the admin's.
+  // The server tells only admins who else is one, so members count with one.
+  const admin = lab?.admin ?? true
+  const members = Math.max(1, (lab?.people.length ?? 1) - 1)
+  const share = shareBytes(settings.cloudMb, { admin, admins, members })
 
   const download = () =>
     run(async () => {
@@ -200,17 +219,23 @@ export function BackupSettings() {
 
       <h3 className="h3">What the cloud is holding</h3>
       {usageProblem && <p className="hint">{usageProblem}</p>}
-      {usage && (
+      {usage && lab !== undefined && (
         <>
           <p>
             <strong>
-              {mb(used)} of your {mb(allowance)} share
+              {cloudSize(used)} of your {cloudSize(share)}
             </strong>{' '}
-            <span className="muted">· approximate, counting the rows themselves</span>
+            <span className="muted">· {shareUsed(used, share)} · approximate, counting the rows themselves</span>
           </p>
-          <div className="meter" role="img" aria-label={`${Math.round(share * 100)} per cent of your share used`}>
-            <span style={{ width: `${Math.round(share * 100)}%` }} />
+          <div className="meter" role="img" aria-label={`${shareUsed(used, share)} of your share used`}>
+            <span style={{ width: `${Math.min(100, (100 * used) / share)}%` }} />
           </div>
+          <p className="hint">
+            {admin
+              ? 'Half of the plan is the admin’s. Everybody else shares the other half equally.'
+              : `Half of the plan is the admin’s. The other half is shared equally by everybody else, now ${members === 1 ? '1 person' : `${members} people`}.`}{' '}
+            Nothing is blocked when somebody goes over their share.
+          </p>
           <div className="table-wrap">
             <table className="tbl rows">
               <thead>
@@ -228,7 +253,7 @@ export function BackupSettings() {
                     <tr key={u.kind}>
                       <td>{u.kind.replace(/_/g, ' ')}</td>
                       <td className="num">{u.rows.toLocaleString('en-GB')}</td>
-                      <td className="num">{mb(u.bytes)}</td>
+                      <td className="num">{cloudSize(u.bytes)}</td>
                     </tr>
                   ))}
               </tbody>
@@ -252,22 +277,7 @@ export function BackupSettings() {
           </div>
           <p className="hint">Supabase&rsquo;s free plan gives 500 MB.</p>
         </div>
-        <div className="field">
-          <label htmlFor="cloud-people">People sharing it</label>
-          <input
-            id="cloud-people"
-            className="input sm num"
-            type="number"
-            min={1}
-            value={settings.people}
-            onChange={(e) => setBackupSettings({ people: Math.max(1, Math.round(Number(e.target.value) || 1)) })}
-          />
-        </div>
       </div>
-      <label className="checkline">
-        <input type="checkbox" checked={settings.doubleShare} onChange={(e) => setBackupSettings({ doubleShare: e.target.checked })} />
-        <span>My share counts double</span>
-      </label>
 
       <h3 className="h3">This device</h3>
       <label className="checkline">

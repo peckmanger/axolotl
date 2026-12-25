@@ -11,15 +11,11 @@ export interface BackupSettings {
   everyDays: number
   /** The cloud's whole allowance, in MB (Supabase's free plan gives 500). */
   cloudMb: number
-  /** How many people share it. */
-  people: number
-  /** Your own share counts double, because you are the one filling it. */
-  doubleShare: boolean
   /** Put the PDFs of the paper library in the zip. They are most of its size (V2.31.0). */
   paperPdfs: boolean
 }
 
-export const BACKUP_SETTINGS_DEFAULTS: BackupSettings = { syncPaused: false, everyDays: 30, cloudMb: 500, people: 1, doubleShare: true, paperPdfs: true }
+export const BACKUP_SETTINGS_DEFAULTS: BackupSettings = { syncPaused: false, everyDays: 30, cloudMb: 500, paperPdfs: true }
 
 const KEY = 'axolotl:backup'
 const listeners = new Set<() => void>()
@@ -33,8 +29,6 @@ export function backupSettings(): BackupSettings {
       syncPaused: saved.syncPaused === true,
       everyDays: Number.isFinite(Number(saved.everyDays)) ? Math.min(Math.max(Math.round(Number(saved.everyDays)), 1), 365) : 30,
       cloudMb: Number.isFinite(Number(saved.cloudMb)) ? Math.min(Math.max(Number(saved.cloudMb), 1), 1_000_000) : 500,
-      people: Number.isFinite(Number(saved.people)) ? Math.min(Math.max(Math.round(Number(saved.people)), 1), 500) : 1,
-      doubleShare: saved.doubleShare ?? true,
       paperPdfs: saved.paperPdfs ?? true,
     }
   } catch {
@@ -64,17 +58,6 @@ export function useBackupSettings(): BackupSettings {
     backupSettings,
     backupSettings,
   )
-}
-
-/**
- * Your share of the cloud, in bytes. With one person it is the whole thing;
- * with several, an equal share each and a double one for you, because the
- * person who runs the lab book fills most of it.
- */
-export function allowanceBytes(s: BackupSettings = backupSettings()): number {
-  const shares = s.doubleShare ? s.people + 1 : s.people
-  const mine = s.doubleShare ? 2 : 1
-  return (s.cloudMb * 1024 * 1024 * mine) / shares
 }
 
 /** For tests. */

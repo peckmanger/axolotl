@@ -1332,7 +1332,8 @@ paste the file → **Run**.
 4. `supabase/migrations/20261222170000_cloud_usage.sql` — a `storage_usage()`
    function that reports how many rows and bytes you hold, per kind. Settings →
    Backup and security reads it to draw the usage bar. It only ever counts your
-   own rows.
+   own rows. Since V2.36.1 the bar is your share of the plan: half for the
+   admin, the other half divided equally over everybody else.
 
 V2.27.0 (prep-ahead) needs no migration: it is computed from the plan.
 

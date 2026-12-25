@@ -151,3 +151,31 @@ it('writes a message with everything somebody needs', () => {
   expect(m).toContain('jonas@example.org')
   expect(m).toContain('30 Dec')
 })
+
+it('gives the admin half of the cloud and divides the rest over everybody else', async () => {
+  const C = '00000000-0000-4000-8000-00000000000c'
+  const D = '00000000-0000-4000-8000-00000000000d'
+  await db.exec(`insert into auth.users (id, email) values ('${C}', 'c@x.org'), ('${D}', 'd@x.org');
+    update profiles set display_name = 'Jonas' where id = '${C}';
+    update profiles set display_name = 'Gone', deactivated_at = now() where id = '${D}'`)
+  const admin = await phone(USER_A)
+  await admin.save('reagents', reagentRow(newReagent('Percoll')) as Row)
+  await admin.syncNow()
+
+  const view = app(admin, '/settings/admin')
+  const row = async (name: string) => (await screen.findByRole('button', { name: `Change ${name}` })).closest('tr')!
+  expect(await row('a@x.org')).toHaveTextContent(/1 kB of 250 MB/)
+  // A nearly empty share is a nearly empty bar, also for the fullest account.
+  const bar = within(await row('a@x.org')).getByRole('img', { name: 'less than 1% of their share used' }).firstElementChild as HTMLElement
+  expect(parseFloat(bar.style.width)).toBeLessThan(1)
+  expect(await row('Lena')).toHaveTextContent('0 kB of 125 MB')
+  expect(await row('Jonas')).toHaveTextContent('0 kB of 125 MB')
+  expect(await row('Gone')).not.toHaveTextContent('of 125 MB')
+  view.unmount()
+
+  const own = app(admin, '/settings/backup')
+  expect(await screen.findByText(/^1 kB of your 250 MB$/)).toBeInTheDocument()
+  own.unmount()
+  app(await phone(USER_B), '/settings/backup')
+  expect(await screen.findByText(/^0 kB of your 125 MB$/)).toBeInTheDocument()
+})
