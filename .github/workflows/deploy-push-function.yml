@@ -47,7 +47,7 @@ jobs:
           else
             echo "ready=yes" >> "$GITHUB_OUTPUT"
           fi
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@v3
         if: steps.settings.outputs.ready == 'yes'
         with:
           version: latest
